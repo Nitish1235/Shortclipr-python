@@ -183,12 +183,18 @@ function camera(g, env, o = {}) {
     const minRotZoom = absRot > 0.001 ? (Math.cos(absRot) + Math.sin(absRot) * aspectMax) * 1.03 : 1;
     const rawCx = Number.isFinite(o.cx) ? o.cx : W / 2;
     const rawCy = Number.isFinite(o.cy) ? o.cy : H / 2;
-    // Allow smooth camera pans up to ±18% of canvas size even if zoom=1 was passed,
-    // automatically scaling zoom slightly so 0..W backgrounds/floors never expose edges.
-    const panX = clamp(rawCx - W / 2, -W * 0.18, W * 0.18);
-    const panY = clamp(rawCy - H / 2, -H * 0.18, H * 0.18);
-    const minPanZoom = 1 / Math.max(0.55, 1 - 2 * Math.max(Math.abs(panX) / W, Math.abs(panY) / H));
-    const zoom = clamp(Math.max(1, Number(o.zoom) || 1, minRotZoom, minPanZoom), 1, 4);
+    const requestedZoom = Math.max(1, Number(o.zoom) || 1, minRotZoom);
+    // When zoom ~= 1, keep a ±18% auto-zoom-for-pan cushion; when zooming in, allow
+    // full panning anywhere inside the safe zoom bounds (up to 6x for macro close-ups).
+    let panX = rawCx - W / 2;
+    let panY = rawCy - H / 2;
+    let minPanZoom = 1;
+    if (requestedZoom <= 1.01) {
+        panX = clamp(panX, -W * 0.18, W * 0.18);
+        panY = clamp(panY, -H * 0.18, H * 0.18);
+        minPanZoom = 1 / Math.max(0.55, 1 - 2 * Math.max(Math.abs(panX) / W, Math.abs(panY) / H));
+    }
+    const zoom = clamp(Math.max(requestedZoom, minPanZoom), 1, 6);
     const maxPanX = Math.max(0, (W / 2) * (1 - minRotZoom / zoom));
     const maxPanY = Math.max(0, (H / 2) * (1 - minRotZoom / zoom));
     const cx = clamp(W / 2 + panX, W / 2 - maxPanX, W / 2 + maxPanX);
@@ -214,7 +220,7 @@ function parallaxLayers(g, env, camState = {}, layers = []) {
     const H = Math.max(1, Number(env.H) || 1600);
     const cx = Number.isFinite(camState.cx) ? camState.cx : W / 2;
     const cy = Number.isFinite(camState.cy) ? camState.cy : H / 2;
-    const zoom = clamp(Math.max(1, Number(camState.zoom) || 1), 1, 3.5);
+    const zoom = clamp(Math.max(1, Number(camState.zoom) || 1), 1, 6);
     const rot = Number(camState.rotation) || 0;
     const dx = cx - W / 2;
     const dy = cy - H / 2;
@@ -227,10 +233,16 @@ function parallaxLayers(g, env, camState = {}, layers = []) {
         const layerRot = rot * depth;
         const absRot = Math.abs(layerRot);
         const minRotZoom = absRot > 0.001 ? (Math.cos(absRot) + Math.sin(absRot) * aspectMax) * 1.03 : 1;
-        const layerPanX = clamp(dx * depth, -W * 0.18, W * 0.18);
-        const layerPanY = clamp(dy * depth, -H * 0.18, H * 0.18);
-        const minPanZoom = 1 / Math.max(0.55, 1 - 2 * Math.max(Math.abs(layerPanX) / W, Math.abs(layerPanY) / H));
-        const layerZoom = Math.max(1, 1 + (zoom - 1) * depth, minRotZoom, minPanZoom);
+        const baseLayerZoom = Math.max(1, 1 + (zoom - 1) * depth, minRotZoom);
+        let layerPanX = dx * depth;
+        let layerPanY = dy * depth;
+        let minPanZoom = 1;
+        if (baseLayerZoom <= 1.01) {
+            layerPanX = clamp(layerPanX, -W * 0.18, W * 0.18);
+            layerPanY = clamp(layerPanY, -H * 0.18, H * 0.18);
+            minPanZoom = 1 / Math.max(0.55, 1 - 2 * Math.max(Math.abs(layerPanX) / W, Math.abs(layerPanY) / H));
+        }
+        const layerZoom = clamp(Math.max(baseLayerZoom, minPanZoom), 1, 6);
         const maxPanX = Math.max(0, (W / 2) * (1 - minRotZoom / layerZoom));
         const maxPanY = Math.max(0, (H / 2) * (1 - minRotZoom / layerZoom));
         const lx = clamp(W / 2 + layerPanX, W / 2 - maxPanX, W / 2 + maxPanX);
