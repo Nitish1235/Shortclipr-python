@@ -59,11 +59,14 @@ AVAILABLE PURE RUNTIME HELPERS (pre-loaded globals — never redefine them):
    - Motion.rng(seed) -> returns deterministic PRNG fn returning [0, 1)
    - Motion.noise1(seed, x) -> smooth deterministic noise in [-1, 1]
    - Motion.keys(frames, t, Ease.inOut) -> interpolates [[t0, v0], [t1, v1], ...]
-3. ShortcliprStyles (math & camera utilities ONLY):
+3. ShortcliprStyles (pure math, path & camera utilities ONLY):
    - ShortcliprStyles.palette(styleId) -> { bg, bg2, ink, paper, primary, accent, secondary, shadow, highlight }
    - ShortcliprStyles.spring(t, start=0, stiffness=180, damping=14) -> damped spring 0 -> 1
    - ShortcliprStyles.cameraRig(g, env, { cx, cy, zoom, rotation, shake, t }) -> smooth 2D zoom/pan camera (always wrap in g.save()/g.restore(); defaults cx=env.W/2, cy=env.H/2)
    - ShortcliprStyles.solveIK(x0, y0, tx, ty, L1, L2, bendDir=1) -> pure 2-bone IK math returning { jx, jy, ex, ey, a1, a2 } (draws nothing; use if drawing articulated limbs/linkages)
+   - ShortcliprStyles.smoothPath(g, points, { closed=false, tension=0.5 }) -> traces a smooth Catmull-Rom cubic bezier spline through [[x0,y0],[x1,y1],...] onto `g` (caller then fills, strokes, or clips)
+   - ShortcliprStyles.pointOnPath(points, u) -> returns { x, y, angle, nx, ny } at normalized distance `u` (0..1) along [[x0,y0],...] for animating cells/particles/streams along curves
+   - ShortcliprStyles.limbPath(g, x0, y0, jx, jy, ex, ey, w0=28, w1=22, w2=15) -> traces a closed, anatomically tapered 2-bone limb contour from root -> joint -> extremity onto `g` (caller can fill, stroke, or g.clip() internal veins/bones inside the limb)
 """.strip()
 
 _CRAFT_REFERENCE_SNIPPET = """
@@ -72,13 +75,15 @@ CANVAS 2D CRAFT PRINCIPLES:
    - Paint edge-to-edge (0..env.W, 0..env.H) on every shot with atmospheric background, midground, and foreground depth planes.
    - NEVER draw a small floating rectangular box/cube in the center of the screen to represent a landscape, ice block, organ, or room — draw the actual continuous environment or full-frame macro cross-section filling the canvas.
 2. Topic-Native Organic Geometry & Lighting:
-   - Build mountains, terrain, anatomy, clouds, waves, and structures with multi-point curves (bezierCurveTo, quadraticCurveTo, Path2D) or 12–24+ vertex silhouettes modulated by Motion.noise1(seed, i), shaded with multi-stop directional linear/radial gradients plus distinct lit and shadow faces. Never draw 3-vertex triangle mountains or flat single-color blobs.
-   - Animate flows (blood cells inside branching veins, meltwater streams, wind/force currents, signals) as continuous particles/pulses traveling along smooth bezier curves driven by time `t`, never crude static arrows or thick worm strokes.
-   - When the story includes people, never draw stick figures or circle-on-box mannequins: draw proportional anatomical silhouettes (head, hair, facial direction, neck, clothed torso, pelvis, and 2-bone IK limbs via ShortcliprStyles.solveIK with tapered filled limb shapes, hands, and feet grounded on the floor/chair at 35%–55% of canvas height).
-3. Smooth Zooms, Cutaways & Spatial Continuity:
+   - Use `ShortcliprStyles.smoothPath(g, points, { closed })` (or multi-point bezierCurveTo / quadraticCurveTo / Motion.noise1-modulated contours) for mountains, terrain, organs, veins, clouds, and waves, shaded with multi-stop directional linear/radial gradients plus distinct lit and shadow faces. Never draw 3-vertex triangle mountains or flat single-color blobs.
+   - Animate flows (blood cells inside branching veins, meltwater streams, wind/force currents, signals) by sampling `ShortcliprStyles.pointOnPath(curvePoints, (i / N + t * speed) % 1)` so particles/pulses travel smoothly along curved paths, never crude static arrows or thick worm strokes.
+   - When the story includes people, never draw stick figures or circle-on-box mannequins: compute joint coordinates with `ShortcliprStyles.solveIK` and trace tapered anatomical limbs with `ShortcliprStyles.limbPath(g, x0, y0, ik.jx, ik.jy, ik.ex, ik.ey, w0, w1, w2)` (plus head, hair, facial direction, neck, clothed torso, hands, and feet grounded on the floor/chair at 35%–55% of canvas height).
+3. Seamless Zoom-In & Cutaway Continuity Pattern:
    - In your thinking phase, first plan a top-level `STAGE` object (`horizonY`, `groundY`, and exact `(x, y)` focal anchors such as a seated character's knee or a glacier's base) so every shot shares the same coordinate map.
-   - For zoom-in / zoom-out shots, focus `ShortcliprStyles.cameraRig(g, env, { cx, cy, zoom })` directly on the target anchor from `STAGE` (e.g. zooming from 1.0x to 2.8x onto a knee or mechanism).
-   - For internal anatomy or cross-section reveals (veins, joint cartilage, internal chambers, subsurface layers), clip (`g.save(); g.beginPath(); ... g.clip();`) inside the subject's outer silhouette or a soft radial cutaway mask so the internal structure sits naturally inside the body/object.
+   - When Shot B zooms into or reveals the internal anatomy/mechanism of a subject from Shot A (e.g. zooming into a seated person's painful knee to reveal internal veins/cartilage, or zooming into a glacier's base), do NOT cut to a disconnected flat diagram:
+     1) Wrap the shot in `g.save(); ShortcliprStyles.cameraRig(g, env, { cx: STAGE.targetX, cy: STAGE.targetY, zoom: Ease.lerp(1.0, 2.8, ...) });`
+     2) Draw the shared environment/subject helper at its canonical `STAGE` coordinates so the camera push-in is continuous.
+     3) Open an internal cutaway window by clipping (`g.save(); ... g.clip();`) either to the limb/object contour (`limbPath` / `smoothPath`) or a soft radial cutaway around `(STAGE.targetX, STAGE.targetY)`, and draw the internal bones, cartilage, branching veins, and `pointOnPath` pulsing blood cells/fluids directly inside that clipped space.
 4. Pure Visual Storytelling (Zero Text Clutter) & Living Motion:
    - Do NOT draw on-screen title headers, banners, or sentence captions with `fillText` (narration captions are rendered separately; only draw tiny 1–2 word/number markings if a map/axis strictly requires it).
    - Start motion immediately at t=0 and keep primary transformations + subtle secondary life (breathing, pulsing, drifting mist, ripples) active through the final frame. Keep primary subjects above y = 74% of env.H on wide/medium shots.
@@ -1379,7 +1384,8 @@ RULES:
         style_exports = [
             name for name in (
                 "backdrop", "palette", "shadedShape", "glow", "lightBeam", "bloomLayer",
-                "parallaxLayers", "solveIK", "drawLimb", "drawCharacterRig", "squash", "spring",
+                "parallaxLayers", "solveIK", "smoothPath", "pointOnPath", "limbPath",
+                "drawLimb", "drawCharacterRig", "squash", "spring",
                 "stagger", "anticipation", "oscillate", "hitStop", "parabola", "bounceDrop", "strideCycle",
                 "posterize", "strokeReveal", "organicPath", "sketchPath", "clayShape", "glassCard",
                 "hudReticle", "neonGrid", "watercolorBlob",

@@ -2198,6 +2198,118 @@ function watercolorBlob(g, cx, cy, r, seed = 'wc', color = '#38bdf8', alpha = 0.
     g.restore();
 }
 
+function _normPts(points) {
+    if (!Array.isArray(points)) return [];
+    const out = [];
+    for (let i = 0; i < points.length; i++) {
+        const p = points[i];
+        const x = Array.isArray(p) ? Number(p[0]) : Number(p?.x);
+        const y = Array.isArray(p) ? Number(p[1]) : Number(p?.y);
+        if (Number.isFinite(x) && Number.isFinite(y)) out.push([x, y]);
+    }
+    return out;
+}
+
+/* Style-neutral Catmull-Rom cubic bezier spline tracer. Traces path on `g` without
+   filling or stroking so the caller can fill, stroke, or clip freely. */
+function smoothPath(g, points, opts = {}) {
+    if (!isCtx(g)) return;
+    const pts = _normPts(points);
+    if (pts.length < 2) return;
+    const closed = Boolean(opts.closed);
+    const tension = clamp(Number.isFinite(opts.tension) ? opts.tension : 0.5, 0, 1);
+    if (opts.begin !== false) g.beginPath();
+    g.moveTo(pts[0][0], pts[0][1]);
+    if (pts.length === 2) {
+        g.lineTo(pts[1][0], pts[1][1]);
+        if (closed) g.closePath();
+        return;
+    }
+    const n = pts.length;
+    const count = closed ? n : n - 1;
+    const k = tension / 3;
+    for (let i = 0; i < count; i++) {
+        const p0 = pts[(i - 1 + n) % n];
+        const p1 = pts[i];
+        const p2 = pts[(i + 1) % n];
+        const p3 = pts[(i + 2) % n];
+        const prev = (!closed && i === 0) ? p1 : p0;
+        const next = (!closed && i + 1 === n - 1) ? p2 : p3;
+        const cp1x = p1[0] + (p2[0] - prev[0]) * k;
+        const cp1y = p1[1] + (p2[1] - prev[1]) * k;
+        const cp2x = p2[0] - (next[0] - p1[0]) * k;
+        const cp2y = p2[1] - (next[1] - p1[1]) * k;
+        g.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, p2[0], p2[1]);
+    }
+    if (closed) g.closePath();
+}
+
+/* Pure arc-length sampler along a multi-point path at normalized progress `u` (0..1).
+   Returns { x, y, angle, nx, ny } for animating cells, particles, or arrows along curves. */
+function pointOnPath(points, u = 0) {
+    const pts = _normPts(points);
+    if (!pts.length) return { x: 0, y: 0, angle: 0, nx: 0, ny: -1 };
+    if (pts.length === 1) return { x: pts[0][0], y: pts[0][1], angle: 0, nx: 0, ny: -1 };
+    const t = clamp(Number.isFinite(u) ? u : 0, 0, 1);
+    const lengths = [];
+    let total = 0;
+    for (let i = 1; i < pts.length; i++) {
+        const len = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+        lengths.push(len);
+        total += len;
+    }
+    if (total <= 1e-6) {
+        return { x: pts[0][0], y: pts[0][1], angle: 0, nx: 0, ny: -1 };
+    }
+    const target = t * total;
+    let acc = 0;
+    for (let i = 0; i < lengths.length; i++) {
+        const segLen = lengths[i];
+        if (acc + segLen >= target || i === lengths.length - 1) {
+            const frac = segLen > 1e-6 ? clamp((target - acc) / segLen, 0, 1) : 0;
+            const p0 = pts[i], p1 = pts[i + 1];
+            const dx = p1[0] - p0[0], dy = p1[1] - p0[1];
+            const angle = Math.atan2(dy, dx);
+            return {
+                x: p0[0] + dx * frac,
+                y: p0[1] + dy * frac,
+                angle,
+                nx: -Math.sin(angle),
+                ny: Math.cos(angle),
+            };
+        }
+        acc += segLen;
+    }
+    const last = pts[pts.length - 1];
+    return { x: last[0], y: last[1], angle: 0, nx: 0, ny: -1 };
+}
+
+/* Style-neutral tapered 2-bone limb path builder from root (x0,y0) -> joint (jx,jy) -> tip (ex,ey).
+   Traces a closed anatomical contour on `g` so the caller can fill, stroke, or g.clip() internal veins/bones. */
+function limbPath(g, x0, y0, jx, jy, ex, ey, w0 = 28, w1 = 22, w2 = 15) {
+    if (!isCtx(g)) return;
+    const r0 = Math.max(2, (Number(w0) || 28) * 0.5);
+    const r1 = Math.max(2, (Number(w1) || 22) * 0.5);
+    const r2 = Math.max(1.5, (Number(w2) || 15) * 0.5);
+    const a1 = Math.atan2(jy - y0, jx - x0);
+    const a2 = Math.atan2(ey - jy, ex - jx);
+    const n1x = -Math.sin(a1), n1y = Math.cos(a1);
+    const n2x = -Math.sin(a2), n2y = Math.cos(a2);
+    let jnx = (n1x + n2x) * 0.5;
+    let jny = (n1y + n2y) * 0.5;
+    const jLen = Math.hypot(jnx, jny) || 1;
+    jnx /= jLen;
+    jny /= jLen;
+
+    g.beginPath();
+    g.moveTo(x0 + n1x * r0, y0 + n1y * r0);
+    g.quadraticCurveTo(jx + jnx * r1, jy + jny * r1, ex + n2x * r2, ey + n2y * r2);
+    g.arc(ex, ey, r2, a2 + Math.PI * 0.5, a2 - Math.PI * 0.5, false);
+    g.quadraticCurveTo(jx - jnx * r1, jy - jny * r1, x0 - n1x * r0, y0 - n1y * r0);
+    g.arc(x0, y0, r0, a1 - Math.PI * 0.5, a1 + Math.PI * 0.5, false);
+    g.closePath();
+}
+
 window.ShortcliprStyles = Object.freeze({
     mechanismPose,
     palette,
@@ -2221,6 +2333,9 @@ window.ShortcliprStyles = Object.freeze({
     posterize,
     squash,
     solveIK,
+    smoothPath,
+    pointOnPath,
+    limbPath,
     drawLimb,
     drawCharacterRig,
     strokeReveal,

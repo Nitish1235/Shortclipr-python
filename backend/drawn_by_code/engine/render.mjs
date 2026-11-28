@@ -32,6 +32,29 @@ const assertNoPageErrors = () => {
         throw new Error('[page error] ' + errors.slice(-8).join('\n'));
     }
 };
+const reportFrameRuntimeError = (i, rawMessage, errorName = 'Error', phase = 'video_render') => {
+    const timeSeconds = i / fps;
+    const shotIndex = Array.isArray(info.shots)
+        ? info.shots.findIndex(([start, end], idx) => (
+            idx === info.shots.length - 1
+                ? timeSeconds >= start
+                : timeSeconds >= start && timeSeconds < end
+        ))
+        : -1;
+    const message = String(rawMessage || 'Unknown frame error');
+    const typed = /^(ReferenceError|TypeError|SyntaxError|RangeError):/.exec(message);
+    console.error(JSON.stringify({
+        event: 'drawn_by_code.runtime_error',
+        error_type: typed?.[1] || errorName || 'Error',
+        message: message.slice(0, 1200),
+        frame: i,
+        time_seconds: Number(timeSeconds.toFixed(6)),
+        shot_index: shotIndex >= 0 ? shotIndex : null,
+        shot_name: shotIndex >= 0 ? info.shots[shotIndex]?.[2] ?? null : null,
+        phase,
+    }));
+    throw new Error(`Generated scene runtime failure during ${phase} at frame ${i} (${timeSeconds.toFixed(3)}s): ${message}`);
+};
 const grab = async (i, type, phase = 'video_render') => {
     let data;
     try {
@@ -40,32 +63,42 @@ const grab = async (i, type, phase = 'video_render') => {
             return document.getElementById('c').toDataURL(type, 0.85).split(',')[1];
         }, [i, type]);
     } catch (error) {
-        const timeSeconds = i / fps;
-        const shotIndex = Array.isArray(info.shots)
-            ? info.shots.findIndex(([start, end], idx) => (
-                idx === info.shots.length - 1
-                    ? timeSeconds >= start
-                    : timeSeconds >= start && timeSeconds < end
-            ))
-            : -1;
-        const message = String(error?.message || error);
-        const typed = /^(ReferenceError|TypeError|SyntaxError|RangeError):/.exec(message);
-        console.error(JSON.stringify({
-            event: 'drawn_by_code.runtime_error',
-            error_type: typed?.[1] || error?.name || 'Error',
-            message: message.slice(0, 1200),
-            frame: i,
-            time_seconds: Number(timeSeconds.toFixed(6)),
-            shot_index: shotIndex >= 0 ? shotIndex : null,
-            shot_name: shotIndex >= 0 ? info.shots[shotIndex]?.[2] ?? null : null,
-            phase,
-        }));
-        throw new Error(`Generated scene runtime failure during ${phase} at frame ${i} (${timeSeconds.toFixed(3)}s): ${message}`);
+        reportFrameRuntimeError(i, error?.message || error, error?.name || 'Error', phase);
     }
     // Do not spend the remaining frame budget when Chromium reports an uncaught
     // browser error in addition to the directly captured frame exception.
     assertNoPageErrors();
     return data;
+};
+const grabBatch = async (indices, type, phase = 'video_render') => {
+    let result;
+    try {
+        result = await page.evaluate(([batch, mime]) => {
+            const c = document.getElementById('c');
+            const frames = [];
+            for (let k = 0; k < batch.length; k++) {
+                const idx = batch[k];
+                try {
+                    window.renderFrame(idx);
+                    frames.push(c.toDataURL(mime, 0.85).split(',')[1]);
+                } catch (err) {
+                    return {
+                        failedFrame: idx,
+                        errorName: err?.name || 'Error',
+                        message: String(err?.message || err),
+                    };
+                }
+            }
+            return { frames };
+        }, [indices, type]);
+    } catch (error) {
+        reportFrameRuntimeError(indices[0] ?? 0, error?.message || error, error?.name || 'Error', phase);
+    }
+    if (result && typeof result.failedFrame === 'number') {
+        reportFrameRuntimeError(result.failedFrame, result.message, result.errorName, phase);
+    }
+    assertNoPageErrors();
+    return result?.frames || [];
 };
 
 try {
@@ -171,30 +204,40 @@ try {
             // frame production, but FFmpeg may fail before the first frame.
             void done.catch(() => {});
             const frameCount = Math.max(1, Math.floor((to - from) / step) + 1);
+            const batchSize = Math.max(1, Math.min(30, Number(process.env.DRAWN_BY_CODE_BATCH_FRAMES || 12)));
+            const allFrameIndices = [];
+            for (let i = from; i <= to; i += step) {
+                allFrameIndices.push(i);
+            }
             let renderedFrames = 0;
             try {
-                for (let i = from; i <= to; i += step) {
+                for (let b = 0; b < allFrameIndices.length; b += batchSize) {
                     if (inputError) throw inputError;
-                    const buf = Buffer.from(await grab(i, 'image/jpeg'), 'base64');
-                    if (!ff.stdin.write(buf)) await new Promise((ok, ko) => {
-                        const cleanup = () => {
-                            ff.stdin.off('drain', onDrain);
-                            ff.stdin.off('error', onError);
-                        };
-                        const onDrain = () => { cleanup(); ok(); };
-                        const onError = (error) => { cleanup(); ko(error); };
-                        ff.stdin.once('drain', onDrain);
-                        ff.stdin.once('error', onError);
-                        if (inputError) onError(inputError);
-                    });
-                    renderedFrames += 1;
-                    if (renderedFrames === 1 || renderedFrames % (fps * 3) === 0) {
-                        console.log(JSON.stringify({
-                            event: 'drawn_by_code.progress',
-                            rendered_frames: renderedFrames,
-                            total_frames: frameCount,
-                            progress: Math.min(99, Math.round(renderedFrames / frameCount * 100)),
-                        }));
+                    const batch = allFrameIndices.slice(b, b + batchSize);
+                    const batchImages = await grabBatch(batch, 'image/jpeg');
+                    for (let k = 0; k < batchImages.length; k++) {
+                        if (inputError) throw inputError;
+                        const buf = Buffer.from(batchImages[k], 'base64');
+                        if (!ff.stdin.write(buf)) await new Promise((ok, ko) => {
+                            const cleanup = () => {
+                                ff.stdin.off('drain', onDrain);
+                                ff.stdin.off('error', onError);
+                            };
+                            const onDrain = () => { cleanup(); ok(); };
+                            const onError = (error) => { cleanup(); ko(error); };
+                            ff.stdin.once('drain', onDrain);
+                            ff.stdin.once('error', onError);
+                            if (inputError) onError(inputError);
+                        });
+                        renderedFrames += 1;
+                        if (renderedFrames === 1 || renderedFrames % (fps * 3) === 0) {
+                            console.log(JSON.stringify({
+                                event: 'drawn_by_code.progress',
+                                rendered_frames: renderedFrames,
+                                total_frames: frameCount,
+                                progress: Math.min(99, Math.round(renderedFrames / frameCount * 100)),
+                            }));
+                        }
                     }
                 }
                 ff.stdin.end();

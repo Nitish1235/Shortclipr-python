@@ -1,4 +1,6 @@
 import asyncio
+import json
+import re
 import time
 from typing import Any
 
@@ -71,12 +73,95 @@ class UnrealSpeech:
     def __init__(self, settings: Settings):
         self.settings = settings
 
+    @staticmethod
+    def _estimate_word_timestamps(text: str, audio_bytes: bytes) -> bytes:
+        """Build syllable- and punctuation-weighted word timestamps for 192kbps MP3 streams."""
+        words = [w for w in re.findall(r"\S+", text or "") if w.strip()]
+        if not words:
+            return b"[]"
+        # UnrealSpeech encodes stream/speech MP3s at 192 kbps (24,000 bytes/sec).
+        mp3_duration = (len(audio_bytes) / 24000.0) if len(audio_bytes) >= 4800 else 0.0
+        fallback_duration = max(1.2, len(words) / 2.45)
+        total_duration = mp3_duration if mp3_duration >= 0.8 else fallback_duration
+
+        lead_in = min(0.06, total_duration * 0.03)
+        tail_pad = min(0.16, total_duration * 0.05)
+        usable_span = max(0.4, total_duration - lead_in - tail_pad)
+
+        word_weights: list[float] = []
+        pause_weights: list[float] = []
+        for idx, token in enumerate(words):
+            core = re.sub(r"^[^\w]+|[^\w]+$", "", token, flags=re.UNICODE)
+            char_count = max(1, len(core))
+            speak_w = max(1.1, char_count ** 0.72)
+            pause_w = 0.0
+            if idx < len(words) - 1:
+                if re.search(r"[.!?…][\"')\]]*$", token):
+                    pause_w = 1.45
+                elif re.search(r"[,;:—–\-][\"')\]]*$", token):
+                    pause_w = 0.65
+            word_weights.append(speak_w)
+            pause_weights.append(pause_w)
+
+        total_units = sum(word_weights) + sum(pause_weights)
+        if total_units <= 0:
+            return b"[]"
+        sec_per_unit = usable_span / total_units
+
+        cursor = lead_in
+        stamps: list[dict[str, Any]] = []
+        for token, speak_w, pause_w in zip(words, word_weights, pause_weights):
+            start_s = cursor
+            dur_s = max(0.06, speak_w * sec_per_unit)
+            end_s = min(total_duration, start_s + dur_s)
+            stamps.append({
+                "word": token,
+                "start": round(start_s, 3),
+                "end": round(max(start_s + 0.05, end_s), 3),
+            })
+            cursor = end_s + pause_w * sec_per_unit
+
+        return json.dumps(stamps, ensure_ascii=False).encode("utf-8")
+
     async def synthesize(self, text: str, voice_id: str) -> tuple[bytes, bytes]:
         if not self.settings.UNREALSPEECH_API_KEY:
             raise RuntimeError("UNREALSPEECH_API_KEY is not configured")
         headers = {"Authorization": f"Bearer {self.settings.UNREALSPEECH_API_KEY}"}
         base = self.settings.UNREALSPEECH_API_BASE.rstrip("/")
+        normalized = voice_id.title() if voice_id.lower() in LEGACY_IDS else voice_id
         async with httpx.AsyncClient(timeout=90, follow_redirects=True) as client:
+            if len(text) <= 3000:
+                try:
+                    speech_response = await client.post(
+                        f"{base}/speech",
+                        headers=headers,
+                        json={
+                            "Text": text[:3000],
+                            "VoiceId": normalized,
+                            "Bitrate": "192k",
+                            "Speed": "0",
+                            "Pitch": "1",
+                            "TimestampType": "word",
+                        },
+                    )
+                    speech_response.raise_for_status()
+                    result = speech_response.json()
+                    audio_url = result.get("OutputUri") or result.get("outputUri")
+                    timestamps_url = result.get("TimestampsUri") or result.get("timestampsUri")
+                    if not audio_url:
+                        raise RuntimeError("UnrealSpeech /speech did not return an audio URL")
+                    audio_response = await client.get(audio_url)
+                    audio_response.raise_for_status()
+                    if timestamps_url:
+                        timestamps_response = await client.get(timestamps_url)
+                        timestamps_response.raise_for_status()
+                        if timestamps_response.content and timestamps_response.content.strip() not in {b"", b"[]"}:
+                            return audio_response.content, timestamps_response.content
+                    return audio_response.content, self._estimate_word_timestamps(text[:3000], audio_response.content)
+                except (httpx.HTTPError, RuntimeError, ValueError):
+                    if voice_id not in KOKORO_IDS:
+                        raise
+
             if voice_id in KOKORO_IDS:
                 if len(text) > 1000:
                     task_response = await client.post(f"{base}/synthesisTasks", headers=headers, json={"Text":text,"VoiceId":voice_id,"Bitrate":"192k","Speed":"0","Pitch":"1","TimestampType":"word"})
@@ -98,15 +183,15 @@ class UnrealSpeech:
                             audio = await client.get(audio_url); audio.raise_for_status()
                             if timestamps_url:
                                 stamps = await client.get(timestamps_url); stamps.raise_for_status()
-                                return audio.content, stamps.content
-                            return audio.content, b"[]"
+                                if stamps.content and stamps.content.strip() not in {b"", b"[]"}:
+                                    return audio.content, stamps.content
+                            return audio.content, self._estimate_word_timestamps(text, audio.content)
                         if state in {"failed", "cancelled"}:
                             raise RuntimeError(f"UnrealSpeech synthesis task {state}")
                     raise RuntimeError("UnrealSpeech synthesis task timed out")
                 response = await client.post(f"{base}/stream", headers=headers, json={"Text":text[:1000],"VoiceId":voice_id,"Bitrate":"192k","Speed":"0","Pitch":"1","Codec":"libmp3lame"})
                 response.raise_for_status()
-                return response.content, b"[]"
-            normalized = voice_id.title() if voice_id.lower() in LEGACY_IDS else voice_id
+                return response.content, self._estimate_word_timestamps(text[:1000], response.content)
             response = await client.post(f"{base}/speech", headers=headers, json={"Text":text[:3000],"VoiceId":normalized,"Bitrate":"192k","Speed":"0","Pitch":"1","TimestampType":"word"})
             response.raise_for_status()
             result = response.json()
@@ -117,5 +202,6 @@ class UnrealSpeech:
             audio_response = await client.get(audio_url); audio_response.raise_for_status()
             if timestamps_url:
                 timestamps_response = await client.get(timestamps_url); timestamps_response.raise_for_status()
-                return audio_response.content, timestamps_response.content
-            return audio_response.content, b"[]"
+                if timestamps_response.content and timestamps_response.content.strip() not in {b"", b"[]"}:
+                    return audio_response.content, timestamps_response.content
+            return audio_response.content, self._estimate_word_timestamps(text[:3000], audio_response.content)

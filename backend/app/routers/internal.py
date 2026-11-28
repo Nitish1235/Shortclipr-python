@@ -2,11 +2,13 @@ import asyncio
 import json
 import hashlib
 import os
+import re
 import shutil
 import tempfile
 import time as _time
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 import asyncpg
@@ -41,6 +43,84 @@ def decode_json_object(value: object) -> dict:
     if isinstance(value, dict):
         return value
     return dict(value)  # type: ignore[arg-type]
+
+
+def align_plan_scenes_to_timestamps(
+    plan: dict[str, Any],
+    raw_timestamps: bytes | str | list[Any] | dict[str, Any] | None,
+    duration_seconds: int,
+) -> bool:
+    """Snap shot start/end frames to real spoken TTS word timestamps when narration_beats exist."""
+    if not raw_timestamps or not isinstance(plan, dict):
+        return False
+    scenes = plan.get("scenes")
+    if not isinstance(scenes, list) or len(scenes) < 3:
+        return False
+    beats = [str(s.get("narration_beat") or "").strip() for s in scenes if isinstance(s, dict)]
+    if len(beats) != len(scenes) or sum(1 for b in beats if b) < max(1, len(scenes) // 2):
+        return False
+
+    try:
+        if isinstance(raw_timestamps, (bytes, bytearray)):
+            parsed = json.loads(raw_timestamps.decode("utf-8", errors="replace"))
+        elif isinstance(raw_timestamps, str):
+            parsed = json.loads(raw_timestamps)
+        else:
+            parsed = raw_timestamps
+    except Exception:
+        return False
+
+    if isinstance(parsed, dict):
+        words_raw = parsed.get("words") or parsed.get("timestamps") or []
+    elif isinstance(parsed, list):
+        words_raw = parsed
+    else:
+        return False
+
+    word_times: list[tuple[float, float]] = []
+    for item in words_raw:
+        if not isinstance(item, dict):
+            continue
+        start_v = item.get("start", item.get("start_time", item.get("startTime")))
+        end_v = item.get("end", item.get("end_time", item.get("endTime")))
+        if isinstance(start_v, (int, float)) and isinstance(end_v, (int, float)) and not isinstance(start_v, bool) and not isinstance(end_v, bool):
+            s_f = max(0.0, float(start_v))
+            e_f = max(s_f + 0.04, float(end_v))
+            word_times.append((s_f, e_f))
+
+    if len(word_times) < len(scenes):
+        return False
+
+    beat_word_counts = [max(1, len(re.findall(r"\S+", b))) for b in beats]
+    total_beat_words = sum(beat_word_counts)
+    if total_beat_words <= 0:
+        return False
+
+    total_frames = int(duration_seconds) * 30
+    min_shot_frames = min(24, max(1, total_frames // len(scenes)))
+    n_words = len(word_times)
+    cum_words = 0
+    cursor = 0
+    for index, (scene, count) in enumerate(zip(scenes, beat_word_counts, strict=True)):
+        cum_words += count
+        remaining = len(scenes) - index - 1
+        if remaining == 0:
+            end = total_frames
+        else:
+            w_idx = min(n_words - 1, max(0, round((cum_words / total_beat_words) * n_words) - 1))
+            w_end = word_times[w_idx][1]
+            if w_idx + 1 < n_words:
+                next_start = max(w_end, word_times[w_idx + 1][0])
+                cut_s = 0.5 * (w_end + next_start)
+            else:
+                cut_s = w_end
+            raw_end = round(cut_s * 30)
+            end = max(cursor + min_shot_frames, min(total_frames - remaining * min_shot_frames, raw_end))
+        scene["index"] = index
+        scene["start_frame"] = cursor
+        scene["end_frame"] = end
+        cursor = end
+    return True
 
 
 LEASE_SECONDS = {"api": 3 * 60, "render": 3 * 60}
@@ -363,8 +443,56 @@ async def run_planning(
             ctx["title"] = plan.get("title", "")[:60]
             ctx["cache_hit"] = bool(artifacts.get("story_plan"))
 
-        # ── Stage 2: animation code and narration audio (independent) ──────
+        # ── Stage 2: audio-first narration TTS + timestamp-synced animation codegen ──
         async with timed(logger, "planning.deepseek_animation_and_tts") as ctx:
+            async def synthesize_narration() -> tuple[str, str, bytes]:
+                cached_audio = artifacts.get("audio_object")
+                cached_timestamps = artifacts.get("timestamps_object")
+                if cached_audio and cached_timestamps:
+                    logger.info("planning.artifact_reused", extra={"artifact":"narration_audio"})
+                    cached_ts_bytes = b"[]"
+                    if not artifacts.get("animation_program") and hasattr(storage, "download_private"):
+                        ts_tmp = Path(tempfile.mkdtemp(prefix="shortclipr-plan-ts-")) / "timestamps.json"
+                        try:
+                            await storage.download_private(cached_timestamps, ts_tmp)
+                            if ts_tmp.is_file():
+                                cached_ts_bytes = ts_tmp.read_bytes()
+                        except Exception:
+                            cached_ts_bytes = b"[]"
+                        finally:
+                            shutil.rmtree(ts_tmp.parent, ignore_errors=True)
+                    return cached_audio, cached_timestamps, cached_ts_bytes
+                async with timed(logger, "planning.tts") as stage:
+                    audio_bytes, timestamp_bytes = await speech.synthesize(plan["narration"], project["voice_id"])
+                    await assert_worker_lease(pool, project_id, attempt_id, lease_token, "api")
+                    if not audio_bytes:
+                        raise RuntimeError("TTS returned empty narration audio")
+                    prefix = f"projects/{project['user_id']}/{project_id}/audio"
+                    ts_payload = timestamp_bytes or b"[]"
+                    audio_object, timestamps_object = await gather_cancel_on_error(
+                        storage.upload_bytes_private(audio_bytes, "audio/mpeg", prefix, ".mp3"),
+                        storage.upload_bytes_private(ts_payload, "application/json", prefix, ".json"),
+                    )
+                    try:
+                        await save_pipeline_artifacts(
+                            pool, project_id, attempt_id, lease_token,
+                            audio_object=audio_object,
+                            timestamps_object=timestamps_object,
+                        )
+                    except BaseException:
+                        # These objects have not been committed to the artifact
+                        # manifest, so clean up successful uploads if lease is lost.
+                        await asyncio.gather(
+                            storage.delete(audio_object),
+                            storage.delete(timestamps_object),
+                            return_exceptions=True,
+                        )
+                        raise
+                    stage["audio_bytes"] = len(audio_bytes)
+                    stage["timestamps_bytes"] = len(ts_payload)
+                    stage["audio_object"] = audio_object
+                    return audio_object, timestamps_object, ts_payload
+
             async def compile_animation():
                 cached = artifacts.get("animation_program")
                 if isinstance(cached, str):
@@ -410,46 +538,12 @@ async def run_planning(
                 )
                 return result
 
-            async def synthesize_narration():
-                cached_audio = artifacts.get("audio_object")
-                cached_timestamps = artifacts.get("timestamps_object")
-                if cached_audio and cached_timestamps:
-                    logger.info("planning.artifact_reused", extra={"artifact":"narration_audio"})
-                    return cached_audio, cached_timestamps
-                async with timed(logger, "planning.tts") as stage:
-                    audio_bytes, timestamp_bytes = await speech.synthesize(plan["narration"], project["voice_id"])
-                    await assert_worker_lease(pool, project_id, attempt_id, lease_token, "api")
-                    if not audio_bytes:
-                        raise RuntimeError("TTS returned empty narration audio")
-                    prefix = f"projects/{project['user_id']}/{project_id}/audio"
-                    audio_object, timestamps_object = await gather_cancel_on_error(
-                        storage.upload_bytes_private(audio_bytes, "audio/mpeg", prefix, ".mp3"),
-                        storage.upload_bytes_private(timestamp_bytes or b"[]", "application/json", prefix, ".json"),
-                    )
-                    try:
-                        await save_pipeline_artifacts(
-                            pool, project_id, attempt_id, lease_token,
-                            audio_object=audio_object,
-                            timestamps_object=timestamps_object,
-                        )
-                    except BaseException:
-                        # These objects have not been committed to the artifact
-                        # manifest, so clean up successful uploads if lease is lost.
-                        await asyncio.gather(
-                            storage.delete(audio_object),
-                            storage.delete(timestamps_object),
-                            return_exceptions=True,
-                        )
-                        raise
-                    stage["audio_bytes"] = len(audio_bytes)
-                    stage["timestamps_bytes"] = len(timestamp_bytes or b"[]")
-                    stage["audio_object"] = audio_object
-                    return audio_object, timestamps_object
-
-            compiled_film, narration_objects = await gather_cancel_on_error(
-                compile_animation(), synthesize_narration(),
+            audio_object, timestamps_object, timestamp_bytes = await synthesize_narration()
+            audio_aligned = align_plan_scenes_to_timestamps(
+                plan, timestamp_bytes, int(project["duration_seconds"]),
             )
-            audio_object, timestamps_object = narration_objects
+            ctx["audio_aligned_shots"] = audio_aligned
+            compiled_film = await compile_animation()
             total_frames = int(project["duration_seconds"]) * 30
             compiled_scenes = [{
                 "index": 0, "start_frame": 0, "end_frame": total_frames,
