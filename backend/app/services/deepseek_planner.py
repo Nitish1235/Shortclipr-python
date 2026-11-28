@@ -48,7 +48,11 @@ class DeepSeekStoryPlanner:
         style_instruction = (
             f"MANDATORY USER SELECTION: use style_id '{requested_style}'."
             if requested_style else
-            f"Choose the single best fitting style_id from: {', '.join(styles)}."
+            f"Choose the single best fitting style_id from: {', '.join(styles)} "
+            "(prefer rich full-color styles like 'cinematic-editorial', 'paper-cutout', 'layered-paper', "
+            "'70s-poster', 'risograph', or 'comic'; reserve 'blueprint', 'isometric-technical', 'line', "
+            "'engraving', and 'pixel-art' strictly for topics that are explicitly technical schematics, "
+            "etchings, or retro pixel art)."
         )
 
         prompt = f"""
@@ -70,8 +74,8 @@ CORE RULES
 1. Topic-First Visuals (No Forced Tropes):
    - Serve the user's exact topic. Only include `characters` when the story genuinely involves
      people or living actors; for nature, space, machines, or abstract processes set `characters: []`.
-   - NEVER inject stickmen, floating UI cards, comparison boxes, or title cards unless the
-     topic itself explicitly calls for them.
+   - NEVER inject stickmen, floating diagram boxes, UI cards, comparison tables, or title cards
+     unless the topic itself explicitly calls for them.
    - {style_instruction}
    - Craft a 6-color hex `palette` (`bg`, `bg2`, `ink`, `primary`, `accent`, `secondary`) whose
      colors naturally belong to this subject and keep strong contrast between subject and background.
@@ -81,14 +85,17 @@ CORE RULES
      so spoken TTS fills the {duration}s runtime cleanly with no awkward silent gaps.
    - Start with an immediate hook in Shot 0 (already in motion at frame 0), progress through clear
      cause-and-effect beats, and end on a clear visual payoff. Never invent dates, quotes, or stats.
-3. Natural Cinematography & Transformations:
+3. Natural Cinematography, Zooms & Cutaways:
    - Plan {target_shots} contiguous shots covering 0..{total_frames} frames at 30 FPS.
-   - Design each shot around ONE clear physical state change (`visual_change`), concrete spatial
-     composition (`background`, `midground`, `foreground`), and motivated camera direction (`camera`,
-     `shot_scale`, `camera_angle`) — e.g. wide establishing view -> smooth zoom-in into a specific
-     part/cutaway/interior -> macro mechanism/veins/flow -> zoom-out resolution when the story calls for it.
-   - Keep every shot full-bleed (no empty black voids, no floating slabs in darkness) and preserve
-     spatial/visual continuity across cuts. Keep JSON strings concise (1–2 sentences max per field).
+   - Design each shot as a full-bleed physical environment or edge-to-edge macro cross-section
+     (NEVER a floating rectangular diagram box hovering in empty space) around ONE clear physical
+     state change (`visual_change`).
+   - Use motivated camera progression across shots (`camera`, `shot_scale`, `camera_angle`,
+     `continuity_note`): e.g. wide/medium establishing shot -> smooth camera zoom-in onto the exact
+     focal part (a painful knee joint, a glacier base, an engine chamber) with an anatomical or
+     structural cutaway reveal -> macro internal view (branching veins with pulsing blood cells,
+     pressurized meltwater over bedrock, moving internal parts) -> zoom-out resolution.
+   - Keep JSON strings concise and concrete (1–2 sentences max per field).
 
 OUTPUT JSON ONLY (no Markdown):
 {{

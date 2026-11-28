@@ -68,11 +68,22 @@ AVAILABLE PURE RUNTIME HELPERS (pre-loaded globals — never redefine them):
 
 _CRAFT_REFERENCE_SNIPPET = """
 CANVAS 2D CRAFT PRINCIPLES:
-1. Full-Bleed World: Paint edge-to-edge (0..env.W, 0..env.H) on every shot with clear background, midground, and foreground depth layers. Never leave unpainted dark voids or floating disconnected boxes.
-2. Topic-Native Illustration: Invent custom drawing and motion functions tailored directly to THIS topic using smooth multi-point Canvas 2D curves (bezierCurveTo, quadraticCurveTo, Path2D), directional linear/radial gradients, cast shadows, and g.clip() masks (e.g. anatomical cutaways, cross-sections, flowing streams). Never force stick figures, 3-vertex triangle peaks, or UI cards unless the story genuinely calls for them.
-3. Camera & Spatial Continuity: Define a shared STAGE layout object (horizon, ground, focal anchors) so cuts, zoom-ins into details, and zoom-outs land smoothly on exact coordinates via ShortcliprStyles.cameraRig.
-4. Living Motion: Begin motion immediately at t=0 and keep purposeful subject transformation + subtle ambient life active through the final frame. Keep key subjects clear of the lower-third caption band (y > 74% of env.H) when framing wide/medium shots.
-5. Deterministic & CPU-Fast: Wrap transforms/clips in g.save()/g.restore(). Use Motion.rng/noise1 (never Math.random, Date, performance, window, document, fetch, eval, or timers). Avoid g.filter, getImageData/putImageData, and shadowBlur inside loops.
+1. Full-Bleed Physical World (Never Floating Diagram Boxes):
+   - Paint edge-to-edge (0..env.W, 0..env.H) on every shot with atmospheric background, midground, and foreground depth planes.
+   - NEVER draw a small floating rectangular box/cube in the center of the screen to represent a landscape, ice block, organ, or room — draw the actual continuous environment or full-frame macro cross-section filling the canvas.
+2. Topic-Native Organic Geometry & Lighting:
+   - Build mountains, terrain, anatomy, clouds, waves, and structures with multi-point curves (bezierCurveTo, quadraticCurveTo, Path2D) or 12–24+ vertex silhouettes modulated by Motion.noise1(seed, i), shaded with multi-stop directional linear/radial gradients plus distinct lit and shadow faces. Never draw 3-vertex triangle mountains or flat single-color blobs.
+   - Animate flows (blood cells inside branching veins, meltwater streams, wind/force currents, signals) as continuous particles/pulses traveling along smooth bezier curves driven by time `t`, never crude static arrows or thick worm strokes.
+   - When the story includes people, never draw stick figures or circle-on-box mannequins: draw proportional anatomical silhouettes (head, hair, facial direction, neck, clothed torso, pelvis, and 2-bone IK limbs via ShortcliprStyles.solveIK with tapered filled limb shapes, hands, and feet grounded on the floor/chair at 35%–55% of canvas height).
+3. Smooth Zooms, Cutaways & Spatial Continuity:
+   - In your thinking phase, first plan a top-level `STAGE` object (`horizonY`, `groundY`, and exact `(x, y)` focal anchors such as a seated character's knee or a glacier's base) so every shot shares the same coordinate map.
+   - For zoom-in / zoom-out shots, focus `ShortcliprStyles.cameraRig(g, env, { cx, cy, zoom })` directly on the target anchor from `STAGE` (e.g. zooming from 1.0x to 2.8x onto a knee or mechanism).
+   - For internal anatomy or cross-section reveals (veins, joint cartilage, internal chambers, subsurface layers), clip (`g.save(); g.beginPath(); ... g.clip();`) inside the subject's outer silhouette or a soft radial cutaway mask so the internal structure sits naturally inside the body/object.
+4. Pure Visual Storytelling (Zero Text Clutter) & Living Motion:
+   - Do NOT draw on-screen title headers, banners, or sentence captions with `fillText` (narration captions are rendered separately; only draw tiny 1–2 word/number markings if a map/axis strictly requires it).
+   - Start motion immediately at t=0 and keep primary transformations + subtle secondary life (breathing, pulsing, drifting mist, ripples) active through the final frame. Keep primary subjects above y = 74% of env.H on wide/medium shots.
+5. Deterministic & CPU-Fast:
+   - Always pair `g.save()` / `g.restore()`. Use `Motion.rng` / `Motion.noise1` (never `Math.random`, `Date`, `performance`, `window`, `document`, `fetch`, `eval`, or `mix()`). Avoid `g.filter`, `getImageData`/`putImageData`, and `shadowBlur > 0` inside loops.
 """.strip()
 
 
@@ -590,7 +601,7 @@ class DeepSeekAnimationCompiler:
                         break
                     if lines[idx].startswith("Motion.scene("):
                         break
-            if target_shot_pos is None:
+            if target_shot_pos is None and failing_line is None:
                 shot_idx_match = re.search(r'"shot_index"\s*:\s*(\d+)|drawShot_(\d+)', error_report)
                 if shot_idx_match:
                     shot_idx = int(shot_idx_match.group(1) or shot_idx_match.group(2))
@@ -695,6 +706,7 @@ RULES:
             label="Auto-repair shared drawing library",
             enable_thinking=self.enable_thinking,
         )
+        fixed_shared = self._strip_motion_scene_call(fixed_shared)
         if not isinstance(fixed_shared, str) or len(fixed_shared) > MAX_SHARED_SOURCE:
             raise ValueError("Auto-repaired shared library source length is outside allowed bounds")
         return fixed_shared, compiled_shots
@@ -840,6 +852,7 @@ STORYBOARD OVERVIEW:
             label="Shared visual kit",
             enable_thinking=self.enable_thinking,
         )
+        shared_js = self._strip_motion_scene_call(shared_js)
         if not isinstance(shared_js, str) or len(shared_js) > MAX_SHARED_SOURCE:
             raise ValueError("Shared visual kit source length is outside allowed bounds")
 
@@ -1344,11 +1357,22 @@ RULES:
             palette_setup = f"if (ShortcliprStyles.setCustomPalette) ShortcliprStyles.setCustomPalette({pal_json}, {mood_json});\n"
 
         shared_declared = {item["name"] for item in extract_shared_function_signatures(shared_js)}
-        shared_declared.update(
-            re.findall(r"(?m)^(?:const|let|var|function|class)\s+([A-Za-z_$][A-Za-z0-9_$]*)\b", shared_js)
-        )
-        for destruct in re.findall(r"(?m)^(?:const|let|var)\s*[\{\[]([^\}\]]+)[\}\]]", shared_js):
-            for part in destruct.split(","):
+        masked_shared = _mask_js_comments_and_strings(shared_js)
+        depth = 0
+        brace_depth = [0] * (len(masked_shared) + 1)
+        for index, char in enumerate(masked_shared):
+            brace_depth[index] = depth
+            if char == "{":
+                depth += 1
+            elif char == "}":
+                depth = max(0, depth - 1)
+        for match in re.finditer(r"\b(?:const|let|var|function|class)\s+([A-Za-z_$][A-Za-z0-9_$]*)\b", masked_shared):
+            if brace_depth[match.start()] == 0:
+                shared_declared.add(match.group(1))
+        for match in re.finditer(r"\b(?:const|let|var)\s*[\{\[]([^\}\]]+)[\}\]]", masked_shared):
+            if brace_depth[match.start()] != 0:
+                continue
+            for part in match.group(1).split(","):
                 alias = part.split(":")[-1].split("=")[0].strip()
                 if re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", alias):
                     shared_declared.add(alias)
