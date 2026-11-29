@@ -2212,13 +2212,15 @@ function _normPts(points) {
 
 /* Style-neutral Catmull-Rom cubic bezier spline tracer. Traces path on `g` without
    filling or stroking so the caller can fill, stroke, or clip freely. */
-function smoothPath(g, points, opts = {}) {
+function smoothPath(g, points, opts = {}, closedArg = false) {
     if (!isCtx(g)) return;
     const pts = _normPts(points);
     if (pts.length < 2) return;
-    const closed = Boolean(opts.closed);
-    const tension = clamp(Number.isFinite(opts.tension) ? opts.tension : 0.5, 0, 1);
-    if (opts.begin !== false) g.beginPath();
+    const isObj = opts && typeof opts === 'object';
+    const closed = isObj ? Boolean(opts.closed) : (typeof opts === 'boolean' ? opts : Boolean(closedArg));
+    const rawTension = isObj ? opts.tension : (typeof opts === 'number' ? opts : 0.5);
+    const tension = clamp(Number.isFinite(rawTension) ? rawTension : 0.5, 0, 1);
+    if (!isObj || opts.begin !== false) g.beginPath();
     g.moveTo(pts[0][0], pts[0][1]);
     if (pts.length === 2) {
         g.lineTo(pts[1][0], pts[1][1]);
@@ -2250,7 +2252,8 @@ function pointOnPath(points, u = 0) {
     const pts = _normPts(points);
     if (!pts.length) return { x: 0, y: 0, angle: 0, nx: 0, ny: -1 };
     if (pts.length === 1) return { x: pts[0][0], y: pts[0][1], angle: 0, nx: 0, ny: -1 };
-    const t = clamp(Number.isFinite(u) ? u : 0, 0, 1);
+    const rawU = Number.isFinite(u) ? u : 0;
+    const t = (rawU >= 0 && rawU <= 1) ? rawU : (((rawU % 1) + 1) % 1);
     const lengths = [];
     let total = 0;
     for (let i = 1; i < pts.length; i++) {
