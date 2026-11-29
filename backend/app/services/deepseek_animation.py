@@ -32,6 +32,7 @@ from .animation_contracts import (
 )
 from .art_direction import build_art_direction, format_art_direction, validate_art_direction
 from .shot_design_contracts import build_visual_continuity_contract
+from .video_formats import resolve_video_format
 
 logger = logging.getLogger(__name__)
 
@@ -50,11 +51,11 @@ async def _gather_cancel_on_error(*coroutines):
 
 
 _TOOLKIT_REFERENCE = """
-AVAILABLE PURE RUNTIME HELPERS (pre-loaded globals — never redefine them):
+AVAILABLE PURE RUNTIME HELPERS (pre-loaded globals â€” never redefine them):
 1. Ease:
    - Ease.clamp(x, a, b), Ease.seg(t, a, b), Ease.lerp(a, b, u), Ease.lerpPt(p, q, u)
    - Ease.inOut(u), Ease.out(u), Ease.in(u), Ease.back(u)
-   (Never call bare mix() — use Ease.lerp(a, b, u).)
+   (Never call bare mix() â€” use Ease.lerp(a, b, u).)
 2. Motion:
    - Motion.rng(seed) -> returns deterministic PRNG fn returning [0, 1)
    - Motion.noise1(seed, x) -> smooth deterministic noise in [-1, 1]
@@ -70,23 +71,25 @@ AVAILABLE PURE RUNTIME HELPERS (pre-loaded globals — never redefine them):
 """.strip()
 
 _CRAFT_REFERENCE_SNIPPET = """
-CANVAS 2D CRAFT PRINCIPLES:
-1. Full-Bleed Physical World (Never Floating Diagram Boxes):
-   - Paint edge-to-edge (0..env.W, 0..env.H) on every shot with atmospheric background, midground, and foreground depth planes.
-   - NEVER draw a small floating rectangular box/cube in the center of the screen to represent a landscape, ice block, organ, or room — draw the actual continuous environment or full-frame macro cross-section filling the canvas.
-2. Topic-Native Organic Geometry & Lighting:
-   - Use `ShortcliprStyles.smoothPath(g, points, { closed })` (or multi-point bezierCurveTo / quadraticCurveTo / Motion.noise1-modulated contours) for mountains, terrain, organs, veins, clouds, and waves, shaded with multi-stop directional linear/radial gradients plus distinct lit and shadow faces. Never draw 3-vertex triangle mountains or flat single-color blobs.
-   - Animate flows (blood cells inside branching veins, meltwater streams, wind/force currents, signals) by sampling `ShortcliprStyles.pointOnPath(curvePoints, (i / N + t * speed) % 1)` so particles/pulses travel smoothly along curved paths, never crude static arrows or thick worm strokes.
-   - When the story includes people, never draw stick figures or circle-on-box mannequins: compute joint coordinates with `ShortcliprStyles.solveIK` and trace tapered anatomical limbs with `ShortcliprStyles.limbPath(g, x0, y0, ik.jx, ik.jy, ik.ex, ik.ey, w0, w1, w2)` (plus head, hair, facial direction, neck, clothed torso, hands, and feet grounded on the floor/chair at 35%–55% of canvas height).
-3. Seamless Zoom-In & Cutaway Continuity Pattern:
-   - In your thinking phase, first plan a top-level `STAGE` object (`horizonY`, `groundY`, and exact `(x, y)` focal anchors such as a seated character's knee or a glacier's base) so every shot shares the same coordinate map.
-   - When Shot B zooms into or reveals the internal anatomy/mechanism of a subject from Shot A (e.g. zooming into a seated person's painful knee to reveal internal veins/cartilage, or zooming into a glacier's base), do NOT cut to a disconnected flat diagram:
-     1) Wrap the shot in `g.save(); ShortcliprStyles.cameraRig(g, env, { cx: STAGE.targetX, cy: STAGE.targetY, zoom: Ease.lerp(1.0, 2.8, ...) });`
-     2) Draw the shared environment/subject helper at its canonical `STAGE` coordinates so the camera push-in is continuous.
-     3) Open an internal cutaway window by clipping (`g.save(); ... g.clip();`) either to the limb/object contour (`limbPath` / `smoothPath`) or a soft radial cutaway around `(STAGE.targetX, STAGE.targetY)`, and draw the internal bones, cartilage, branching veins, and `pointOnPath` pulsing blood cells/fluids directly inside that clipped space.
-4. Pure Visual Storytelling (Zero Text Clutter) & Living Motion:
-   - Do NOT draw on-screen title headers, banners, or sentence captions with `fillText` (narration captions are rendered separately; only draw tiny 1–2 word/number markings if a map/axis strictly requires it).
-   - Start motion immediately at t=0 and keep primary transformations + subtle secondary life (breathing, pulsing, drifting mist, ripples) active through the final frame. Keep primary subjects above y = 74% of env.H on wide/medium shots.
+UNIVERSAL FIRST PRINCIPLES OF CANVAS 2D VISUAL PERCEPTION:
+1. Silhouette Readability & Context Framing (The Mute Test):
+   - Paint the environment backdrop edge-to-edge (`0..env.W, 0..env.H`), and frame the Hero Subject inside that world (occupying ~45%–70% of canvas width) so its characteristic outer silhouette contour is immediately recognizable at a glance.
+   - Position the primary focal action in the upper-middle sweet spot (`y = 24%..64%` of `env.H`), keeping the lower third (`y > 74%`) clear for captions.
+2. Persistent Shared Subject Stage & Context-to-Detail Continuity:
+   - Declare a top-level `STAGE` object (`horizonY`, `groundY`, and canonical `(x, y)` focal anchors).
+   - When multiple shots explore the same central subject across stages or camera zooms, write a shared stage/subject helper in one consistent spatial orientation and call it across shots inside `ShortcliprStyles.cameraRig(g, env, { cx, cy, zoom })`.
+   - When zooming into an internal cutaway or detail view, keep the subject's outer boundary/walls visibly framing the cutaway window (`g.save(); ... g.clip();`) so the viewer always sees how the internal detail sits inside the recognizable whole subject.
+3. Multi-Part Structural Craft & Directional Volume:
+   - Construct every key subject, organ, prop, character, or terrain from 4–8 compound layered sub-parts using `ShortcliprStyles.smoothPath(g, points, { closed })`, multi-stop directional gradients, ground contact shadows, and rim highlights so every form has unmistakable identity and depth.
+   - Animate flows, cells, currents, routes, or signals along curved paths using `ShortcliprStyles.pointOnPath(curvePoints, (i / N + t * speed) % 1)` with tangent angle orientation (`pt.angle`).
+   - For human/character figures: use `ShortcliprStyles.solveIK` for 2-bone limbs (paired with expressive ink strokes in `Stickman Sketch`, or closed tapered `ShortcliprStyles.limbPath` contours with head, hair, directional gaze, neck, and clothed torso in full-color formats).
+4. Dual-Coding Motion & Self-Critique Before Coding:
+   - Synchronize the shot's primary physical transformation (`Ease.inOut(Ease.seg(t, ...))` or `ShortcliprStyles.spring(...)`) with the spoken `narration_beat`, combined with continuous living secondary motion from `t = 0` through the final frame.
+   - In your thinking phase (<350 words), verify:
+     (a) Does Shot 0 show the recognizable whole subject in context with immediate motion at `t = 0`?
+     (b) Does the main subject keep its recognizable outer contour and consistent orientation across shots as the camera zooms in/out?
+     (c) Is every object built from compound recognizable sub-parts rather than a single generic primitive?
+   - Do NOT draw on-screen title headers or sentence captions with `fillText` (only concise 1–2 token numeric/unit callouts when required by Data/Scale or Map/Tech formats).
 5. Deterministic & CPU-Fast:
    - Always pair `g.save()` / `g.restore()`. Use `Motion.rng` / `Motion.noise1` (never `Math.random`, `Date`, `performance`, `window`, `document`, `fetch`, `eval`, or `mix()`). Avoid `g.filter`, `getImageData`/`putImageData`, and `shadowBlur > 0` inside loops.
 """.strip()
@@ -773,8 +776,8 @@ Write pure JavaScript containing:
    ... through `function drawShot_{len(scenes) - 1}(g, t, env, absoluteTime) {{ ... }}`
    where `t` is local shot time in seconds (starts at 0), `absoluteTime` is film time in seconds,
    and `env` has `{{ W: {logical[0]}, H: {logical[1]}, fps: 30, duration: {duration}, k }}`.
-3. Do NOT call `Motion.scene(...)` — the compiler assembles the scene wrapper automatically.
-4. Keep your code modular and concise (aim for 16,000–26,000 characters total across shared helpers and all shots by parameterizing reusable helpers and loops rather than repeating long coordinate literals).
+3. Do NOT call `Motion.scene(...)` â€” the compiler assembles the scene wrapper automatically.
+4. THINKING & CODE BUDGET: Keep your internal thinking phase brief (<350 words: just map out `STAGE` coordinates and helper signatures), and keep your final JavaScript modular and concise (16,000â€“26,000 characters total across shared helpers and all shots by parameterizing reusable helpers and loops).
 5. Return raw JavaScript only (no Markdown explanations, no JSON wrapper).
 
 {_TOOLKIT_REFERENCE}
@@ -866,7 +869,7 @@ STORYBOARD OVERVIEW:
         shared_api_doc = "\n".join(
             f"- {item['signature']}" + (f"  // {item['doc']}" if item["doc"] else "")
             for item in shared_signatures
-        ) or "(No shared functions declared — draw directly with Canvas 2D.)"
+        ) or "(No shared functions declared â€” draw directly with Canvas 2D.)"
         shared_constants = self._extract_shared_constants(shared_js)
         constants_block = f"\nSHARED STAGE & PALETTE CONSTANTS:\n{shared_constants}\n" if shared_constants else ""
 
@@ -980,7 +983,16 @@ STORYBOARD:
             )
         else:
             art_direction = validate_art_direction(art_direction_value, style_id)
-        art_direction_instructions = format_art_direction(art_direction)
+        format_profile = resolve_video_format(
+            clip_type=str(visual_bible.get("video_format") or project.get("clip_type") or ""),
+            brief=str(project.get("brief") or ""),
+            visual_style=str(project.get("visual_style") or style_id),
+        )
+        art_direction_instructions = (
+            format_art_direction(art_direction)
+            + "\n\nVISUAL FORMAT AESTHETIC:\n"
+            + format_profile["aesthetic_direction"]
+        )
 
         # Prefer cohesive single-pass compilation for <= 6 shots so every shot shares exact geometry & anchors.
         compiled: list[dict[str, Any]] | None = None
@@ -1164,7 +1176,7 @@ STORYBOARD:
         if not isinstance(repair_bundle, dict) or repair_bundle.get("schema_version") not in {1, 2}:
             raise ValueError("Unsupported or missing shared-helper repair bundle")
         if not isinstance(helper_names, list) or not 1 <= len(helper_names) <= 3:
-            raise ValueError("Shared-helper repair requires 1–3 helper names")
+            raise ValueError("Shared-helper repair requires 1â€“3 helper names")
         if not isinstance(findings, list) or not findings:
             raise ValueError("At least one visual QA finding is required")
 

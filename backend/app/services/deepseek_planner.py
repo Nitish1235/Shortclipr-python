@@ -11,6 +11,7 @@ from ..core.config import Settings
 from .animation_contracts import STYLE_IDS, validate_scene_plan, validate_visual_bible, validate_visual_direction
 from .art_direction import build_art_direction
 from .style_registry import apply_visual_direction, resolve_visual_style
+from .video_formats import resolve_video_format
 
 logger = logging.getLogger(__name__)
 
@@ -43,75 +44,73 @@ class DeepSeekStoryPlanner:
         minimum_scenes = max(3, min(target_shots, duration // 4 if duration >= 12 else 3))
         min_words = max(20, int(duration * 2.35))
         max_words = max(26, int(duration * 2.65))
-        styles = sorted(STYLE_IDS)
-        requested_style = resolve_visual_style(project.get("visual_style", "AI Auto"))
-        style_instruction = (
-            f"MANDATORY USER SELECTION: use style_id '{requested_style}'."
-            if requested_style else
-            f"Choose the single best fitting style_id from: {', '.join(styles)} "
-            "(prefer rich full-color styles like 'cinematic-editorial', 'paper-cutout', 'layered-paper', "
-            "'70s-poster', 'risograph', or 'comic'; reserve 'blueprint', 'isometric-technical', 'line', "
-            "'engraving', and 'pixel-art' strictly for topics that are explicitly technical schematics, "
-            "etchings, or retro pixel art)."
+        format_profile = resolve_video_format(
+            clip_type=project.get("clip_type"),
+            brief=project.get("brief"),
+            visual_style=project.get("visual_style"),
         )
+        explicit_style = resolve_visual_style(project.get("visual_style", "AI Auto"))
+        requested_style = explicit_style or format_profile["style_id"]
+        default_palette_json = json.dumps(format_profile["default_palette"], ensure_ascii=False, separators=(",", ":"))
+        style_instruction = f"MANDATORY VISUAL FORMAT STYLE: use style_id '{requested_style}'."
 
-        prompt = f"""
-ROLE
-You are ShortClipr's film director and visual storyboard writer. Plan a compelling,
-coherent {duration}-second short film for a pure 2D Canvas renderer.
+        system_prompt = """
+You are ShortClipr's Film Director and Visual Storyboard Architect for a pure 2D Canvas animation engine.
+Ground every story and visual plan in universal first principles of human visual perception, dual-coding
+storytelling, and spatial continuity. Output valid JSON only.
+""".strip()
 
-PROJECT:
+        user_prompt = f"""
+PROJECT BRIEF & FORMAT:
 {json.dumps({
     "brief": project.get("brief", ""),
-    "clip_type": project.get("clip_type", ""),
+    "visual_format": format_profile["name"],
+    "aesthetic_direction": format_profile["aesthetic_direction"],
+    "style_id": requested_style,
     "language": project.get("language", "en"),
-    "visual_style": project.get("visual_style", "AI Auto"),
     "duration_seconds": duration,
     "aspect_ratio": project.get("aspect_ratio", "9:16"),
-}, ensure_ascii=False)}
+    "target_shots": target_shots,
+    "total_frames_at_30fps": total_frames,
+    "total_word_budget": f"{min_words}-{max_words} words",
+}, ensure_ascii=False, indent=2)}
 
-CORE RULES
-1. Topic-First Visuals (No Forced Tropes):
-   - Serve the user's exact topic. Only include `characters` when the story genuinely involves
-     people or living actors; for nature, space, machines, or abstract processes set `characters: []`.
-   - NEVER inject stickmen, floating diagram boxes, UI cards, comparison tables, or title cards
-     unless the topic itself explicitly calls for them.
-   - {style_instruction}
-   - Craft a 6-color hex `palette` (`bg`, `bg2`, `ink`, `primary`, `accent`, `secondary`) whose
-     colors naturally belong to this subject and keep strong contrast between subject and background.
-2. Beat-Synced Narration:
-   - Write in `{project.get("language", "en")}`. For English/European languages, the combined
-     `narration_beat`s across all shots must total {min_words}–{max_words} words (~2.5 words/sec)
-     so spoken TTS fills the {duration}s runtime cleanly with no awkward silent gaps.
-   - Start with an immediate hook in Shot 0 (already in motion at frame 0), progress through clear
-     cause-and-effect beats, and end on a clear visual payoff. Never invent dates, quotes, or stats.
-3. Natural Cinematography, Zooms & Cutaways:
-   - Plan {target_shots} contiguous shots covering 0..{total_frames} frames at 30 FPS.
-   - Design each shot as a full-bleed physical environment or edge-to-edge macro cross-section
-     (NEVER a floating rectangular diagram box hovering in empty space) around ONE clear physical
-     state change (`visual_change`).
-   - Use motivated camera progression across shots (`camera`, `shot_scale`, `camera_angle`,
-     `continuity_note`): e.g. wide/medium establishing shot -> smooth camera zoom-in onto the exact
-     focal part (a painful knee joint, a glacier base, an engine chamber) with an anatomical or
-     structural cutaway reveal -> macro internal view (branching veins with pulsing blood cells,
-     pressurized meltwater over bedrock, moving internal parts) -> zoom-out resolution.
-   - Keep JSON strings concise and concrete (1–2 sentences max per field).
+UNIVERSAL FIRST PRINCIPLES OF VISUAL STORYTELLING (Apply autonomously to any topic):
+1. Silhouette & Context Recognition First (The Mute Test on Shot 0):
+   - The human visual cortex identifies outer contours and real-world context before internal details.
+   - Open Shot 0 (0.0s–2.0s) showing the recognizable whole subject in its natural context with an immediate, dramatic action already underway at frame 0, paired with a curiosity-spiking opening `narration_beat`.
+   - Ensure the hero subject's outer silhouette is immediately identifiable even with the sound muted.
+2. The Context-to-Detail Funnel & Persistent Spatial Identity:
+   - Guide the viewer's eye smoothly from macro context -> focal mechanism/detail -> resolved whole.
+   - When multiple shots explore the same subject, preserve its recognizable outer boundary, orientation, and spatial anchor (`continuity_note`) across cuts and camera zooms so internal or close-up actions remain visually anchored inside or around the recognizable subject.
+3. Dual-Coding Synchresis (Voice & Screen Co-Authored):
+   - Write in `{project.get("language", "en")}` totaling {min_words}–{max_words} words across all {target_shots} `narration_beat`s (~2.5 words/sec).
+   - Every `narration_beat` must name concrete physical entities and transformations that are visibly happening in that shot's `visual_change`.
+   - Freely include characters, cutaways, maps, props, or scale comparisons in any shot whenever that visual best proves the spoken beat.
+4. Focal Hierarchy & Multi-Part Structural Detail:
+   - Give every shot one dominant `focal_entity` in the upper-middle frame (`y = 25%..65%`, keeping `y > 74%` clear for captions) framed by 3 depth layers (`background`, `midground`, `foreground`).
+   - Describe `characters`, `props`, and `environments` in `visual_bible` with concrete multi-part geometry, materials, and lighting so they render as rich 2D artwork.
 
-OUTPUT JSON ONLY (no Markdown):
+DIRECTOR SELF-CRITIQUE (Execute inside your thinking phase before outputting JSON):
+- Test 1 (2-Second Scroll-Stop): If a viewer sees Shot 0 on mute, do they immediately recognize the real-world subject from its outer silhouette and feel compelled to watch what happens next? If Shot 0 is too abstract or zoomed into an unidentifiable surface, re-stage it to show the recognizable subject in context.
+- Test 2 (Spatial Continuity): Looking from Shot 0 through Shot {target_shots - 1}, does the viewer always stay oriented to where they are relative to the main subject, without the subject unexpectedly vanishing or flipping orientation?
+- Test 3 (Audio-Visual Lock): Does every single `narration_beat` have a matching, unmistakable physical transformation (`visual_change`) on screen?
+
+OUTPUT JSON SCHEMA (Return raw JSON only):
 {{
   "title": "short film title",
   "narration": "full spoken narration joining all shot narration_beats",
   "visual_bible": {{
-    "style_id": "one allowed style",
+    "style_id": "{requested_style}",
     "style_notes": "concise art direction & lighting mood for this topic",
     "visual_direction": {{
-      "palette": {{"bg":"#102030","bg2":"#1c344d","ink":"#f4f1ea","primary":"#38bdf8","accent":"#ff6b35","secondary":"#a855f7"}},
-      "lighting_mood": "warm_sunlit_shadows",
-      "camera_style": "multiplane_parallax",
-      "motion_feel": "smooth_fluid"
+      "palette": {default_palette_json},
+      "lighting_mood": "{format_profile["lighting_mood"]}",
+      "camera_style": "{format_profile["camera_style"]}",
+      "motion_feel": "{format_profile["motion_feel"]}"
     }},
     "characters": [{{"id":"char_id","name":"Name","design":{{"silhouette":"...","face":"...","clothing":"...","palette":["#..."],"proportions":"..."}},"poses":["..."],"expressions":["..."]}}],
-    "props": [{{"id":"prop_id","name":"Name","design":"concrete 2D shape & material"}}],
+    "props": [{{"id":"prop_id","name":"Name","design":"concrete multi-part 2D silhouette, sub-components & material"}}],
     "environments": [{{"id":"env_id","name":"Name","design":"full-bleed place","foreground":"...","midground":"...","background":"...","atmosphere":"..."}}],
     "mechanisms": []
   }},
@@ -121,20 +120,20 @@ OUTPUT JSON ONLY (no Markdown):
     "end_frame": 150,
     "narration_beat": "exact spoken words for this shot",
     "purpose": "why this shot exists",
-    "visual_description": "concrete scene, objects, and lighting",
+    "visual_description": "concrete scene, recognizable silhouettes, sub-parts, and lighting",
     "visual_objective": "single clear visual takeaway",
     "composition": "spatial framing and focal placement",
     "shot_scale": "wide",
     "camera_angle": "eye_level",
-    "depth_layers": ["background", "midground subject", "foreground"],
+    "depth_layers": ["background", "midground hero subject", "foreground"],
     "focal_entity": "entity_id_or_subject",
     "visual_change": "start state -> physical transformation -> end state",
-    "continuity_note": "what visually carries into/from adjacent shots",
+    "continuity_note": "how the subject silhouette, orientation, and spatial anchor connect to adjacent shots",
     "characters": [],
     "props": ["prop_id"],
     "environment": "env_id",
     "action": "primary visible motion/action",
-    "camera": "concrete camera framing & movement (e.g. smooth zoom-in toward knee)",
+    "camera": "concrete camera framing & movement",
     "transition_out": "cut"
   }}]
 }}
@@ -143,8 +142,8 @@ OUTPUT JSON ONLY (no Markdown):
         kwargs: dict[str, Any] = {
             "model": self.model,
             "messages": [
-                {"role": "system", "content": prompt},
-                {"role": "user", "content": "Create the topic-driven story, visual bible, and beat-synced shot plan JSON."},
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
             ],
             "response_format": {"type": "json_object"},
             "max_tokens": self.max_output_tokens,
@@ -228,6 +227,8 @@ OUTPUT JSON ONLY (no Markdown):
         # Explicit UI selections are authoritative even if the model drifts.
         bible = apply_visual_direction(bible, requested_style)
         bible["visual_direction"] = validate_visual_direction(bible.get("visual_direction"), bible["style_id"])
+        bible["video_format"] = format_profile["id"]
+        bible["video_format_name"] = format_profile["name"]
         art_direction = build_art_direction(
             bible["style_id"],
             requested_style=requested_style,

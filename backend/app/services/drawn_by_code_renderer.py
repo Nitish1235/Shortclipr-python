@@ -91,8 +91,8 @@ class DrawnByCodeRenderer:
         return {"engine_root": str(self.root), "node": self.node, "chromium": self.chrome, "ffmpeg": self.ffmpeg}
 
     @staticmethod
-    def _motion_qa_samples(shot_manifest: Any) -> list[dict[str, Any]]:
-        """Choose three interior frames per shot, away from transition boundaries."""
+    def _motion_qa_samples(shot_manifest: Any, fractions: tuple[float, ...] = (0.15, 0.5, 0.85)) -> list[dict[str, Any]]:
+        """Choose interior sample frames per shot, away from transition boundaries."""
         if not isinstance(shot_manifest, list):
             return []
         samples: list[dict[str, Any]] = []
@@ -111,7 +111,7 @@ class DrawnByCodeRenderer:
             valid_shots += 1
             span = max(0, end - start - 1)
             shot_samples = []
-            for fraction in (0.15, 0.5, 0.85):
+            for fraction in fractions:
                 frame = min(end - 1, start + round(span * fraction))
                 if frame not in seen:
                     seen.add(frame)
@@ -245,7 +245,8 @@ class DrawnByCodeRenderer:
                 self.node, str(self.root / "engine" / "render.mjs"), str(scene_file),
                 "--size", str(self.widths[aspect]), "--out", str(output_path), "--crf", "18",
             ]
-            motion_samples = self._motion_qa_samples(plan.get("shot_manifest"))
+            sample_fractions = (0.15, 0.5, 0.85) if build_contact_sheet else (0.5,)
+            motion_samples = self._motion_qa_samples(plan.get("shot_manifest"), fractions=sample_fractions)
             qa_frames_dir = scene_dir / "out" / "motion-qa"
             if motion_samples:
                 command.extend([

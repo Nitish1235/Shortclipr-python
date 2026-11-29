@@ -9,6 +9,16 @@ Department = Literal["learn", "story", "engage"]
 AspectRatio = Literal["9:16", "1:1", "16:9"]
 ProjectStatus = Literal["draft", "queued", "planning", "rendering", "complete", "failed", "cancelled"]
 ClipType = Literal[
+    "AI Auto",
+    "Stickman Sketch",
+    "Character Story",
+    "Inside-Look Cutaway",
+    "Whiteboard Draw-Along",
+    "Map & Territory Doc",
+    "Dark Noir & Mystery",
+    "Data, Money & Scale",
+    "Paper-Cutout Fable",
+    "Tech & Blueprint System",
     "Animated explainer",
     "Comparisons & visual facts",
     "Historical story",

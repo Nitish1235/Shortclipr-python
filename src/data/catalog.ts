@@ -2,6 +2,7 @@ import type { Department } from '../types'
 
 export interface ClipTypeDefinition {
   name: string
+  tag: string
   description: string
   image: string
   symbol: string
@@ -16,22 +17,96 @@ export const departmentCopy: Record<Department, { index: string; title: string; 
 }
 
 export const clipTypes: ClipTypeDefinition[] = [
-  { name: 'Animated explainer', description: 'A clear idea, brought to life.', image: '/clip-types/animated-explainer.jpg', symbol: 'A→B', department: 'learn', complexity: 'light' },
-  { name: 'Comparisons & visual facts', description: 'Make the difference visible.', image: '/clip-types/comparisons-visual-facts.jpg', symbol: 'VS', department: 'learn', complexity: 'light' },
-  { name: 'Historical story', description: 'A past moment with momentum.', image: '/clip-types/historical-story.jpg', symbol: '19', department: 'learn', complexity: 'medium' },
-  { name: 'Maps & geography', description: 'A journey drawn in motion.', image: '/clip-types/maps-geography.jpg', symbol: '↗', department: 'learn', complexity: 'medium' },
-  { name: 'Space & scale journey', description: 'From tiny to impossible.', image: '/clip-types/space-scale-journey.jpg', symbol: '∞', department: 'learn', complexity: 'heavy' },
-  { name: 'What-if simulation', description: 'Turn a question into a world.', image: '/clip-types/what-if-simulation.jpg', symbol: 'IF', department: 'learn', complexity: 'heavy' },
-  { name: 'Myth-busting experiment', description: 'Test the claim on screen.', image: '/clip-types/myth-busting-experiment.jpg', symbol: '✓', department: 'learn', complexity: 'medium' },
-  { name: 'News & event recap', description: 'Make the moment understandable.', image: '/clip-types/news-event-recap.jpg', symbol: 'NOW', department: 'learn', complexity: 'medium' },
-  { name: 'Character comedy', description: 'Timing, contrast and a good turn.', image: '/clip-types/character-comedy.jpg', symbol: 'HA', department: 'story', complexity: 'medium' },
-  { name: 'Mini story or fable', description: 'A complete world in a minute.', image: '/clip-types/mini-story-fable.jpg', symbol: 'ONCE', department: 'story', complexity: 'medium' },
-  { name: 'Mystery & suspense', description: 'A clue worth following.', image: '/clip-types/mystery-suspense.jpg', symbol: '?', department: 'story', complexity: 'medium' },
-  { name: 'Horror short', description: 'Tension hiding in plain sight.', image: '/clip-types/horror-short.jpg', symbol: '!', department: 'story', complexity: 'medium' },
-  { name: 'Animated conversation', description: 'Two voices, one sharp idea.', image: '/clip-types/animated-conversation.jpg', symbol: '“ ”', department: 'story', complexity: 'medium' },
-  { name: 'Quiz & visual puzzle', description: 'A question viewers need to solve.', image: '/clip-types/quiz-visual-puzzle.jpg', symbol: '? !', department: 'engage', complexity: 'light' },
-  { name: 'Sports tactics', description: 'Make the play easy to see.', image: '/clip-types/sports-tactics.jpg', symbol: '↗', department: 'engage', complexity: 'heavy' },
-  { name: 'Architecture transformation', description: 'Before becomes after.', image: '/clip-types/architecture-transformation.jpg', symbol: '▱', department: 'engage', complexity: 'heavy' }
+  {
+    name: 'AI Auto',
+    tag: 'SMART DIRECTOR',
+    description: 'Analyzes your brief and picks the best storytelling & 2D visual format automatically.',
+    image: '/clip-types/ai-auto-director.jpg',
+    symbol: '✦',
+    department: 'learn',
+    complexity: 'medium'
+  },
+  {
+    name: 'Stickman Sketch',
+    tag: 'INK & COMEDY',
+    description: 'Expressive hand-drawn ink stickmen, witty visual gags and relatable psychology or life stories.',
+    image: '/clip-types/stickman-sketch.jpg',
+    symbol: '☺',
+    department: 'story',
+    complexity: 'light'
+  },
+  {
+    name: 'Character Story',
+    tag: 'ILLUSTRATED CAST',
+    description: 'Full-color articulated 2D characters in multi-plane worlds for fables, biographies and journeys.',
+    image: '/clip-types/character-story.jpg',
+    symbol: '★',
+    department: 'story',
+    complexity: 'medium'
+  },
+  {
+    name: 'Inside-Look Cutaway',
+    tag: 'CROSS-SECTION',
+    description: 'Zoom inside human anatomy, biology, glaciers, volcanoes or machines with live internal flows.',
+    image: '/clip-types/inside-look-cutaway.jpg',
+    symbol: '◎',
+    department: 'learn',
+    complexity: 'heavy'
+  },
+  {
+    name: 'Whiteboard Draw-Along',
+    tag: 'MARKER & SKETCH',
+    description: 'Progressive hand-drawn ink lines and highlighter accents breaking down mental models step by step.',
+    image: '/clip-types/whiteboard-draw-along.jpg',
+    symbol: '✎',
+    department: 'learn',
+    complexity: 'light'
+  },
+  {
+    name: 'Map & Territory Doc',
+    tag: 'GEOPOLITICS & HISTORY',
+    description: 'Stylized coastlines, glowing invasion or trade routes, shifting borders and strategic map flyovers.',
+    image: '/clip-types/map-territory-doc.jpg',
+    symbol: '↗',
+    department: 'learn',
+    complexity: 'medium'
+  },
+  {
+    name: 'Dark Noir & Mystery',
+    tag: 'INVESTIGATIVE NOIR',
+    description: 'High-contrast obsidian silhouettes, volumetric searchlights and creeping suspense for mysteries.',
+    image: '/clip-types/dark-noir-mystery.jpg',
+    symbol: '?',
+    department: 'story',
+    complexity: 'medium'
+  },
+  {
+    name: 'Data, Money & Scale',
+    tag: 'VS & QUANTITIES',
+    description: 'Proportional scale towers, wealth stacks, A/B comparisons and spring-animated growth trajectories.',
+    image: '/clip-types/data-money-scale.jpg',
+    symbol: 'VS',
+    department: 'engage',
+    complexity: 'medium'
+  },
+  {
+    name: 'Paper-Cutout Fable',
+    tag: 'TACTILE DIORAMA',
+    description: 'Stacked physical cut-paper planes with soft cast shadows and warm backlighting for Stoicism & myths.',
+    image: '/clip-types/paper-cutout-fable.jpg',
+    symbol: '◈',
+    department: 'story',
+    complexity: 'medium'
+  },
+  {
+    name: 'Tech & Blueprint System',
+    tag: 'EXPLODED ENGINEERING',
+    description: 'Precision isometric assemblies, exploded mechanical layers and live signal pulses through conduits.',
+    image: '/clip-types/tech-blueprint-system.jpg',
+    symbol: '▱',
+    department: 'engage',
+    complexity: 'heavy'
+  }
 ]
 
 export function estimateCredits(_typeName: string, durationSeconds: number, _style: string): number {

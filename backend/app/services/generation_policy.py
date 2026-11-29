@@ -9,6 +9,7 @@ CAREFUL_TOPICS = {
     "historical story", "news & event recap", "maps & geography",
     "sports tactics", "myth-busting experiment", "comparisons & visual facts",
     "space & scale journey", "what-if simulation",
+    "map & territory doc", "data, money & scale", "tech & blueprint system",
 }
 COMPLEX_TERMS = (
     "quantum", "relativity", "election", "war", "geopolit", "medical",

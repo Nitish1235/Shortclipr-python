@@ -14,6 +14,15 @@ UI_STYLE_ALIASES: dict[str, str | None] = {
     "Cinematic": "70s-poster",
     "Diagrammatic": "isometric-technical",
     "Paper craft": "layered-paper",
+    "Stickman Sketch": "comic",
+    "Character Story": "cinematic-editorial",
+    "Inside-Look Cutaway": "cinematic-editorial",
+    "Whiteboard Draw-Along": "line",
+    "Map & Territory Doc": "cinematic-editorial",
+    "Dark Noir & Mystery": "70s-poster",
+    "Data, Money & Scale": "risograph",
+    "Paper-Cutout Fable": "layered-paper",
+    "Tech & Blueprint System": "isometric-technical",
 }
 
 LEGACY_STYLE_IDS = frozenset({

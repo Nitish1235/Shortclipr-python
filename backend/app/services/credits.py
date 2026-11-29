@@ -1,12 +1,7 @@
-from dataclasses import dataclass
+from .video_formats import ALL_ALLOWED_CLIP_TYPES
 
 
-SUPPORTED_CLIP_TYPES = {
-    "Animated explainer", "Comparisons & visual facts", "Historical story", "Maps & geography",
-    "Space & scale journey", "What-if simulation", "Myth-busting experiment", "News & event recap",
-    "Character comedy", "Mini story or fable", "Mystery & suspense", "Horror short",
-    "Animated conversation", "Quiz & visual puzzle", "Sports tactics", "Architecture transformation",
-}
+SUPPORTED_CLIP_TYPES = set(ALL_ALLOWED_CLIP_TYPES)
 
 
 def estimate_credits(clip_type: str, duration_seconds: int, visual_style: str) -> int:
