@@ -423,6 +423,12 @@ async def run_planning(
             project_id,
         )
         artifacts = dict(artifacts) if artifacts else {}
+        from ..services.video_formats import load_format_prompt_overrides
+        try:
+            format_overrides = await load_format_prompt_overrides(pool)
+        except Exception as fmt_err:
+            logger.warning("planning.format_overrides_load_failed", extra={"error": str(fmt_err)[:300]})
+            format_overrides = {}
 
         # ── Stage 1: story, narration script and timed shot plan ────────────
         async with timed(logger, "planning.deepseek_story") as ctx:
@@ -432,7 +438,7 @@ async def run_planning(
             elif isinstance(plan_value, dict):
                 plan = plan_value
             else:
-                plan = await planner.plan(dict(project))
+                plan = await planner.plan(dict(project), format_overrides=format_overrides)
                 await save_pipeline_artifacts(
                     pool, project_id, attempt_id, lease_token,
                     story_plan=json.dumps(plan),
@@ -519,7 +525,7 @@ async def run_planning(
                         )
                         return cached
                 async with timed(logger, "planning.deepseek_animation") as stage:
-                    result = await compiler.compile(dict(project), plan)
+                    result = await compiler.compile(dict(project), plan, format_overrides=format_overrides)
                     await assert_worker_lease(pool, project_id, attempt_id, lease_token, "api")
                     stage["shot_count"] = result.get("shot_count")
                     stage["source_chars"] = len(result.get("scene_js", ""))

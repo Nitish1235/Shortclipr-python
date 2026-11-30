@@ -394,3 +394,169 @@ def resolve_video_format(
         return dict(VIDEO_FORMAT_PROFILES[_LEGACY_CLIP_TYPE_TO_FORMAT[lowered_type]])
 
     return dict(VIDEO_FORMAT_PROFILES["inside_cutaway"])
+
+
+PROMPT_PLACEHOLDERS: tuple[dict[str, str], ...] = (
+    {"token": "{{brief}}", "description": "User's exact topic or creative brief"},
+    {"token": "{{duration}}", "description": "Video duration in seconds (e.g. 30)"},
+    {"token": "{{aspect_ratio}}", "description": "Frame aspect ratio (9:16, 1:1, 16:9)"},
+    {"token": "{{language}}", "description": "Selected narration voice language"},
+    {"token": "{{format_name}}", "description": "Selected visual format name"},
+    {"token": "{{caption_style}}", "description": "Selected subtitle style ID or 'off'"},
+)
+
+_PLACEHOLDER_PATTERN = re.compile(r"\{\{\s*(brief|duration|aspect_ratio|language|format_name|caption_style)\s*\}\}", re.IGNORECASE)
+
+_CREATE_TABLE_SQL = """
+CREATE TABLE IF NOT EXISTS video_format_prompts (
+    format_id text PRIMARY KEY,
+    aesthetic_direction text NOT NULL DEFAULT '',
+    story_prompt_addon text NOT NULL DEFAULT '',
+    coder_prompt_addon text NOT NULL DEFAULT '',
+    updated_by text,
+    updated_at timestamptz NOT NULL DEFAULT now()
+)
+"""
+
+
+def render_format_placeholders(
+    template: str,
+    *,
+    project: dict[str, Any] | None = None,
+    format_profile: dict[str, Any] | None = None,
+    caption_style: str = "hormozi_gold",
+) -> str:
+    """Safely substitute only known `{{...}}` placeholders with the user's real inputs."""
+    if not template:
+        return ""
+    proj = project or {}
+    prof = format_profile or {}
+    values = {
+        "brief": str(proj.get("brief") or "").strip(),
+        "duration": str(proj.get("duration_seconds") or 30),
+        "aspect_ratio": str(proj.get("aspect_ratio") or "9:16"),
+        "language": str(proj.get("language") or "en"),
+        "format_name": str(prof.get("name") or ""),
+        "caption_style": str(caption_style or "hormozi_gold"),
+    }
+    return _PLACEHOLDER_PATTERN.sub(lambda match: values.get(match.group(1).lower(), match.group(0)), template).strip()
+
+
+def apply_format_prompt_override(
+    format_profile: dict[str, Any],
+    overrides: dict[str, dict[str, Any]] | None,
+    *,
+    project: dict[str, Any] | None = None,
+    caption_style: str = "hormozi_gold",
+) -> dict[str, Any]:
+    """Return a copy of format_profile with any admin-saved prompt overrides rendered for this user project."""
+    result = dict(format_profile)
+    format_id = str(result.get("id") or "")
+    override = (overrides or {}).get(format_id) if isinstance(overrides, dict) else None
+    raw_aesthetic = (
+        str(override.get("aesthetic_direction") or "").strip()
+        if isinstance(override, dict) and str(override.get("aesthetic_direction") or "").strip()
+        else str(result.get("aesthetic_direction") or "")
+    )
+    raw_story = str(override.get("story_prompt_addon") or "").strip() if isinstance(override, dict) else ""
+    raw_coder = str(override.get("coder_prompt_addon") or "").strip() if isinstance(override, dict) else ""
+
+    result["aesthetic_direction"] = render_format_placeholders(
+        raw_aesthetic, project=project, format_profile=result, caption_style=caption_style,
+    )
+    result["story_prompt_addon"] = render_format_placeholders(
+        raw_story, project=project, format_profile=result, caption_style=caption_style,
+    )
+    result["coder_prompt_addon"] = render_format_placeholders(
+        raw_coder, project=project, format_profile=result, caption_style=caption_style,
+    )
+    return result
+
+
+async def ensure_format_prompts_table(pool: Any) -> None:
+    if pool is None:
+        return
+    await pool.execute(_CREATE_TABLE_SQL)
+
+
+async def load_format_prompt_overrides(pool: Any) -> dict[str, dict[str, Any]]:
+    """Fetch all admin-customized visual format prompts from Postgres."""
+    if pool is None:
+        return {}
+    await ensure_format_prompts_table(pool)
+    rows = await pool.fetch(
+        "SELECT format_id, aesthetic_direction, story_prompt_addon, coder_prompt_addon, updated_by, updated_at FROM video_format_prompts"
+    )
+    return {row["format_id"]: dict(row) for row in rows}
+
+
+async def list_admin_format_prompts(pool: Any) -> list[dict[str, Any]]:
+    """Return all 9 editable visual formats merged with their saved admin overrides and defaults."""
+    overrides = await load_format_prompt_overrides(pool)
+    items: list[dict[str, Any]] = []
+    for format_id, profile in VIDEO_FORMAT_PROFILES.items():
+        saved = overrides.get(format_id)
+        default_aesthetic = str(profile["aesthetic_direction"])
+        aesthetic = (
+            str(saved["aesthetic_direction"]).strip()
+            if saved and str(saved.get("aesthetic_direction") or "").strip()
+            else default_aesthetic
+        )
+        story_addon = str(saved.get("story_prompt_addon") or "") if saved else ""
+        coder_addon = str(saved.get("coder_prompt_addon") or "") if saved else ""
+        items.append({
+            "format_id": format_id,
+            "name": profile["name"],
+            "style_id": profile["style_id"],
+            "department": profile["department"],
+            "aesthetic_direction": aesthetic,
+            "default_aesthetic_direction": default_aesthetic,
+            "story_prompt_addon": story_addon,
+            "coder_prompt_addon": coder_addon,
+            "is_customized": bool(saved and (aesthetic != default_aesthetic or story_addon.strip() or coder_addon.strip())),
+            "updated_by": saved.get("updated_by") if saved else None,
+            "updated_at": saved.get("updated_at") if saved else None,
+        })
+    return items
+
+
+async def upsert_admin_format_prompt(
+    pool: Any,
+    format_id: str,
+    *,
+    aesthetic_direction: str,
+    story_prompt_addon: str,
+    coder_prompt_addon: str,
+    updated_by: str,
+) -> dict[str, Any]:
+    if format_id not in VIDEO_FORMAT_PROFILES:
+        raise ValueError(f"Unknown visual format ID: {format_id}")
+    await ensure_format_prompts_table(pool)
+    await pool.execute(
+        """
+        INSERT INTO video_format_prompts (format_id, aesthetic_direction, story_prompt_addon, coder_prompt_addon, updated_by, updated_at)
+        VALUES ($1, $2, $3, $4, $5, now())
+        ON CONFLICT (format_id) DO UPDATE SET
+            aesthetic_direction = EXCLUDED.aesthetic_direction,
+            story_prompt_addon = EXCLUDED.story_prompt_addon,
+            coder_prompt_addon = EXCLUDED.coder_prompt_addon,
+            updated_by = EXCLUDED.updated_by,
+            updated_at = now()
+        """,
+        format_id,
+        aesthetic_direction.strip(),
+        story_prompt_addon.strip(),
+        coder_prompt_addon.strip(),
+        updated_by,
+    )
+    items = await list_admin_format_prompts(pool)
+    return next(item for item in items if item["format_id"] == format_id)
+
+
+async def reset_admin_format_prompt(pool: Any, format_id: str) -> dict[str, Any]:
+    if format_id not in VIDEO_FORMAT_PROFILES:
+        raise ValueError(f"Unknown visual format ID: {format_id}")
+    await ensure_format_prompts_table(pool)
+    await pool.execute("DELETE FROM video_format_prompts WHERE format_id=$1", format_id)
+    items = await list_admin_format_prompts(pool)
+    return next(item for item in items if item["format_id"] == format_id)

@@ -33,7 +33,7 @@ from .animation_contracts import (
 from .art_direction import build_art_direction, format_art_direction, validate_art_direction
 from .shot_design_contracts import build_visual_continuity_contract
 from .style_registry import extract_caption_style
-from .video_formats import resolve_video_format
+from .video_formats import apply_format_prompt_override, resolve_video_format
 
 logger = logging.getLogger(__name__)
 
@@ -963,7 +963,12 @@ STORYBOARD:
         compiled = await _gather_cancel_on_error(*(compile_one(scene) for scene in scenes))
         return shared_js, compiled
 
-    async def compile(self, project: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:
+    async def compile(
+        self,
+        project: dict[str, Any],
+        plan: dict[str, Any],
+        format_overrides: dict[str, dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
         if self.client is None:
             raise RuntimeError("DEEPSEEK_API_KEY is not configured")
         duration = int(project["duration_seconds"])
@@ -998,10 +1003,21 @@ STORYBOARD:
             brief=str(project.get("brief") or ""),
             visual_style=str(project.get("visual_style") or style_id),
         )
+        format_profile = apply_format_prompt_override(
+            format_profile,
+            format_overrides,
+            project=project,
+            caption_style=caption_style,
+        )
+        coder_addon = (
+            f"\n\nADMIN CUSTOM FORMAT CODER DIRECTIVE:\n{format_profile['coder_prompt_addon']}"
+            if format_profile.get("coder_prompt_addon") else ""
+        )
         art_direction_instructions = (
             format_art_direction(art_direction)
             + "\n\nVISUAL FORMAT AESTHETIC:\n"
             + format_profile["aesthetic_direction"]
+            + coder_addon
         )
 
         # Prefer cohesive single-pass compilation for <= 6 shots so every shot shares exact geometry & anchors.

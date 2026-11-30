@@ -10,7 +10,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from .core.config import get_settings
 from .core.log import configure_logging, get_logger
 from .db import create_pool
-from .routers import admin_workers, auth, billing, catalog, internal, projects, showcase
+from .routers import admin_formats, admin_workers, auth, billing, catalog, internal, projects, showcase
 from .services.deepseek_planner import DeepSeekStoryPlanner
 from .services.drawn_by_code_renderer import DrawnByCodeRenderer
 from .services.deepseek_animation import DeepSeekAnimationCompiler
@@ -92,6 +92,7 @@ if settings.SERVICE_ROLE == "api":
     app.include_router(billing.router)
     app.include_router(billing.checkout_router)
     app.include_router(admin_workers.router)
+    app.include_router(admin_formats.router)
 elif settings.SERVICE_ROLE == "api-worker":
     app.include_router(internal.api_router)
 else:

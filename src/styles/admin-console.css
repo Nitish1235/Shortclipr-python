@@ -133,3 +133,66 @@
 .admin-console .placement-location>span.is-uploaded{background:#ffd9d5;color:#8b2522}
 
 .admin-console .admin-media-thumb video{display:block;width:100%;height:100%;object-fit:cover;background:#071f53}
+
+/* Visual format prompt editor */
+.admin-console .format-prompts-admin{background:#1244a8;border:1px solid #6688d2;color:#fff;padding:28px;display:grid;gap:20px}
+.admin-console .format-prompts-head{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;flex-wrap:wrap}
+.admin-console .format-prompts-head h2{margin:8px 0 10px;color:#fff}
+.admin-console .format-prompts-head h2 em{color:#ff8b80}
+.admin-console .format-prompts-head p:not(.kicker){margin:0;max-width:68ch;color:#d2def7;line-height:1.55}
+.admin-console .format-prompts-head>button{border:1px solid #ff8b80;background:#0b2b70;color:#ffaaa2;padding:10px 14px;cursor:pointer;font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:11px}
+.admin-console .format-prompts-head>button:hover{background:#ff6d66;color:#101b36;border-color:#ff6d66}
+.admin-console .format-prompts-notice{background:#0b2b70;border:1px solid #86efac;color:#dcfce7;padding:12px 14px;font-size:13px}
+.admin-console .format-pill-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.admin-console .format-pill{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 14px;background:#0b2b70;border:1px solid #688bd3;color:#edf3ff;text-align:left;cursor:pointer;transition:background .15s,border-color .15s}
+.admin-console .format-pill:hover{background:#164fc1;border-color:#ff8b80}
+.admin-console .format-pill.active{background:#164fc1;border-color:#ff6d66;box-shadow:inset 3px 0 0 #ff6d66;color:#fff}
+.admin-console .format-pill span{font-size:13px;font-weight:700}
+.admin-console .format-pill small{font-size:9px;letter-spacing:.1em;padding:3px 6px;background:#071f53;color:#ffaaa2;border:1px solid #4775d1}
+.admin-console .format-editor-card{background:#0b2b70;border:1px solid #688bd3;padding:22px;display:grid;gap:18px}
+.admin-console .format-editor-meta{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;border-bottom:1px solid #355fb5;padding-bottom:14px}
+.admin-console .format-editor-meta h3{margin:0 0 6px;font-size:20px;color:#fff}
+.admin-console .format-editor-meta small{color:#d2def7;font-size:12px}
+.admin-console .format-editor-meta code{background:#071f53;color:#ffaaa2;padding:2px 6px;border:1px solid #355fb5}
+.admin-console .format-updated-tag{font-size:11px;color:#ffd9d5;background:#174fb9;border:1px solid #688bd3;padding:6px 10px}
+.admin-console .format-placeholder-bar{background:#09265f;border:1px solid #4775d1;padding:14px;display:grid;gap:10px}
+.admin-console .format-placeholder-bar p{margin:0;font-size:12px;color:#edf3ff}
+.admin-console .format-placeholder-bar b{color:#ffaaa2}
+.admin-console .format-placeholder-bar>small{color:#c0d2f7;font-size:11px;line-height:1.45}
+.admin-console .format-placeholder-chips{display:flex;flex-wrap:wrap;gap:8px}
+.admin-console .format-placeholder-chips button{display:inline-flex;align-items:center;gap:8px;padding:7px 10px;background:#071f53;border:1px solid #6688d2;color:#fff;cursor:pointer;font-size:11px}
+.admin-console .format-placeholder-chips button:hover{border-color:#ff6d66;background:#164fc1}
+.admin-console .format-placeholder-chips code{color:#ff8b80;font-weight:700}
+.admin-console .format-placeholder-chips span{color:#d2def7}
+.admin-console .format-fields-stack{display:grid;gap:14px}
+.admin-console .format-fields-stack label{display:grid;gap:6px}
+.admin-console .format-fields-stack label>span{font-size:12px;font-weight:700;color:#fff}
+.admin-console .format-fields-stack label>span small{font-weight:400;color:#c0d2f7}
+.admin-console .format-fields-stack textarea{width:100%;box-sizing:border-box;background:#071f53;color:#fff;border:1px solid #6688d2;padding:12px;font-family:inherit;font-size:13px;line-height:1.5;resize:vertical}
+.admin-console .format-fields-stack textarea:focus{outline:none;border-color:#ff6d66}
+.admin-console .format-preview-box{background:#071f53;border:1px solid #4775d1;padding:14px;display:grid;gap:10px}
+.admin-console .format-preview-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.admin-console .format-preview-head b{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#ffaaa2}
+.admin-console .format-preview-head input{flex:1;min-width:220px;max-width:440px;background:#0b2b70;color:#fff;border:1px solid #6688d2;padding:7px 10px;font-size:12px}
+.admin-console .format-preview-box pre{margin:0;white-space:pre-wrap;word-break:break-word;font-size:12px;line-height:1.55;color:#dbe7ff;max-height:220px;overflow:auto}
+.admin-console .format-editor-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.admin-console .format-reset-btn{border:1px solid #688bd3;background:transparent;color:#d2def7;padding:12px 16px;cursor:pointer;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.admin-console .format-reset-btn:hover{border-color:#ff8b80;color:#fff}
+.admin-console .format-status-badges{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.admin-console .format-live-badge{font-size:10px;font-weight:700;letter-spacing:.1em;padding:6px 10px;background:#071f53;color:#d2def7;border:1px solid #4775d1}
+.admin-console .format-live-badge.is-custom{background:#ff6d66;color:#101b36;border-color:#ff6d66}
+.admin-console .format-split-grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(300px,1fr);gap:18px;align-items:start}
+.admin-console .format-editor-pane{display:grid;gap:16px;min-width:0}
+.admin-console .format-default-pane{background:#09265f;border:1px solid #4775d1;padding:16px;display:grid;gap:14px;position:sticky;top:20px;min-width:0}
+.admin-console .format-default-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;border-bottom:1px solid #355fb5;padding-bottom:12px}
+.admin-console .format-default-head h4{margin:4px 0 0;font-size:16px;color:#fff}
+.admin-console .format-copy-default-btn{border:1px solid #ff8b80;background:#071f53;color:#ffaaa2;padding:7px 10px;cursor:pointer;font-size:11px;font-weight:700;letter-spacing:.04em}
+.admin-console .format-copy-default-btn:hover{background:#ff6d66;color:#101b36;border-color:#ff6d66}
+.admin-console .format-default-note{margin:0;font-size:12px;line-height:1.45;color:#c0d2f7}
+.admin-console .format-default-block{display:grid;gap:6px}
+.admin-console .format-default-block>span{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#ffaaa2}
+.admin-console .format-default-block pre{margin:0;background:#071f53;border:1px solid #355fb5;padding:10px 12px;white-space:pre-wrap;word-break:break-word;font-size:12px;line-height:1.5;color:#e8f0ff;max-height:220px;overflow:auto}
+.admin-console .format-default-block pre.is-muted{color:#9fb6e6;font-style:italic}
+.admin-console .format-live-snapshot{border-top:1px solid #355fb5;padding-top:12px}
+.admin-console .format-live-snapshot>span{color:#86efac}
+@media(max-width:1100px){.admin-console .format-split-grid{grid-template-columns:1fr}.admin-console .format-default-pane{position:static}}

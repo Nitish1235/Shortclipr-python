@@ -1,5 +1,5 @@
 import { demoStore } from './demo-store'
-import type { AdminJob, BillingCheckoutStatus, CreateProjectInput, CreditBalance, LandingMedia, LandingMediaRevision, Project, ShowcaseClip, User, Voice, VoiceLibraryGeneration, WorkerFleetStatus } from '../types'
+import type { AdminJob, BillingCheckoutStatus, CreateProjectInput, CreditBalance, FormatPromptItem, FormatPromptsResponse, LandingMedia, LandingMediaRevision, Project, ShowcaseClip, User, Voice, VoiceLibraryGeneration, WorkerFleetStatus } from '../types'
 
 const configuredBase = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '')
 export const apiConfigured = Boolean(configuredBase)
@@ -68,6 +68,24 @@ class ApiClient {
     ],queuedApi:1,queuedRender:1,runningApi:2,runningRender:8,failed24h:0,generatedAt:now}
   }
   async generateVoiceLibrary(): Promise<VoiceLibraryGeneration> { return demoMode ? {generated:demoStore.voices().length,failed:0,total:demoStore.voices().length,failures:[]} : this.request('/v1/admin/voices/generate',{method:'POST'}) }
+  async adminFormatPrompts(): Promise<FormatPromptsResponse> {
+    if (demoMode) return { formats: [], placeholders: [] }
+    return this.request('/v1/admin/format-prompts')
+  }
+  async updateAdminFormatPrompt(
+    formatId: string,
+    payload: { aestheticDirection: string; storyPromptAddon: string; coderPromptAddon: string }
+  ): Promise<FormatPromptItem> {
+    if (demoMode) throw new Error('Format prompt editing requires the connected admin API')
+    return this.request(`/v1/admin/format-prompts/${encodeURIComponent(formatId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
+  }
+  async resetAdminFormatPrompt(formatId: string): Promise<FormatPromptItem> {
+    if (demoMode) throw new Error('Format prompt reset requires the connected admin API')
+    return this.request(`/v1/admin/format-prompts/${encodeURIComponent(formatId)}`, { method: 'DELETE' })
+  }
   async showcase(admin=false): Promise<ShowcaseClip[]> { return demoMode ? demoStore.showcase() : this.request(admin?'/v1/admin/showcase':'/v1/showcase') }
   async uploadShowcase(form:FormData): Promise<ShowcaseClip> {
     if(demoMode){

@@ -11,7 +11,7 @@ from ..core.config import Settings
 from .animation_contracts import STYLE_IDS, validate_scene_plan, validate_visual_bible, validate_visual_direction
 from .art_direction import build_art_direction
 from .style_registry import apply_visual_direction, extract_caption_style, resolve_visual_style
-from .video_formats import resolve_video_format
+from .video_formats import apply_format_prompt_override, resolve_video_format
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +34,11 @@ class DeepSeekStoryPlanner:
             if settings.DEEPSEEK_API_KEY else None
         )
 
-    async def plan(self, project: dict[str, Any]) -> dict[str, Any]:
+    async def plan(
+        self,
+        project: dict[str, Any],
+        format_overrides: dict[str, dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
         if self.client is None:
             raise RuntimeError("DEEPSEEK_API_KEY is not configured")
 
@@ -44,15 +48,25 @@ class DeepSeekStoryPlanner:
         minimum_scenes = max(3, min(target_shots, duration // 4 if duration >= 12 else 3))
         min_words = max(20, int(duration * 2.35))
         max_words = max(26, int(duration * 2.65))
+        caption_style = extract_caption_style(project.get("visual_style", "AI Auto"))
         format_profile = resolve_video_format(
             clip_type=project.get("clip_type"),
             brief=project.get("brief"),
             visual_style=project.get("visual_style"),
         )
+        format_profile = apply_format_prompt_override(
+            format_profile,
+            format_overrides,
+            project=project,
+            caption_style=caption_style,
+        )
         explicit_style = resolve_visual_style(project.get("visual_style", "AI Auto"))
         requested_style = explicit_style or format_profile["style_id"]
         default_palette_json = json.dumps(format_profile["default_palette"], ensure_ascii=False, separators=(",", ":"))
-        style_instruction = f"MANDATORY VISUAL FORMAT STYLE: use style_id '{requested_style}'."
+        custom_story_block = (
+            f"\nADMIN CUSTOM FORMAT STORY DIRECTIVE:\n{format_profile['story_prompt_addon']}\n"
+            if format_profile.get("story_prompt_addon") else ""
+        )
 
         system_prompt = """
 You are ShortClipr's Film Director and Visual Storyboard Architect for a pure 2D Canvas animation engine.
@@ -74,7 +88,7 @@ PROJECT BRIEF & FORMAT:
     "total_frames_at_30fps": total_frames,
     "total_word_budget": f"{min_words}-{max_words} words",
 }, ensure_ascii=False, indent=2)}
-
+{custom_story_block}
 UNIVERSAL FIRST PRINCIPLES OF VISUAL STORYTELLING (Apply autonomously to any topic):
 1. Silhouette & Context Recognition First (The Mute Test on Shot 0):
    - The human visual cortex identifies outer contours and real-world context before internal details.

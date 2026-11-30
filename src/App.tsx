@@ -3,7 +3,7 @@ import { api, apiConfigured, demoMode } from './lib/api'
 import { captionStyles, clipTypes, departmentCopy, estimateCredits } from './data/catalog'
 import { allPlans, formatRenderTime, paidPlans, type PaidPlanId } from './data/plans'
 import { track, trackPage } from './lib/tracking'
-import type { AdminJob, AspectRatio, CreateProjectInput, CreditBalance, Department, LandingMedia, LandingMediaRevision, LandingMediaSlot, Project, ShowcaseClip, User, Voice, WorkerFleetStatus } from './types'
+import type { AdminJob, AspectRatio, CreateProjectInput, CreditBalance, Department, FormatPromptItem, FormatPromptPlaceholder, LandingMedia, LandingMediaRevision, LandingMediaSlot, Project, ShowcaseClip, User, Voice, WorkerFleetStatus } from './types'
 
 declare global {
   interface Window {
@@ -70,7 +70,7 @@ function StudioShell({path,user,credits,children,onSignOut}:{path:string;user:Us
 
 function AdminShell({user,children,onSignOut}:{user:User;children:ReactNode;onSignOut:()=>void}){
   const signOut=()=>{api.signOut();window.google?.accounts.id.disableAutoSelect();onSignOut();go('/login')}
-  const links=[['#admin-landing','Overview'],['#admin-page-assets','Public page assets'],['#landing-thumbnails','Landing thumbnails'],['#landing-visuals','Landing sections'],['#admin-clip-library','Video library'],['#admin-jobs','Completed jobs'],['#admin-workers','Worker capacity'],['#admin-voices','Voice previews']]
+  const links=[['#admin-landing','Overview'],['#admin-page-assets','Public page assets'],['#landing-thumbnails','Landing thumbnails'],['#landing-visuals','Landing sections'],['#admin-clip-library','Video library'],['#admin-jobs','Completed jobs'],['#admin-format-prompts','Format prompts'],['#admin-workers','Worker capacity'],['#admin-voices','Voice previews']]
   return <div className="admin-console">
     <aside className="admin-console-sidebar">
       <a className="admin-console-brand" href="/animation-maker/"><img src="/logo.svg" alt=""/><span>ShortClipr / OWNER</span></a>
@@ -393,6 +393,295 @@ function StudioPlacementMap(){
   return <section className="studio-placement-map" aria-labelledby="landing-media-map-title"><div className="placement-map-head"><div><p className="kicker">LANDING PAGE MEDIA MAP</p><h2 id="landing-media-map-title">PLACE EACH VISUAL<br/><em>WHERE IT BELONGS.</em></h2></div><p>Follow the public page from the hero through the clip strip and product sections. Open any destination below to upload or replace its media.</p></div><nav className="placement-map-grid" aria-label="Jump to landing media controls">{studioSurfaceMap.map(item=><a className="placement-route" href={item.href} key={item.href}><span>{item.kind}</span><b>{item.title}</b><p>{item.detail}</p><small>Manage placement ↗</small></a>)}</nav></section>
 }
 
+type PromptFieldKey = 'aestheticDirection' | 'storyPromptAddon' | 'coderPromptAddon'
+
+function resolvePromptPreview(template: string, sampleBrief: string, formatName: string): string {
+  if (!template.trim()) return ''
+  const map: Record<string, string> = {
+    brief: sampleBrief.trim() || 'Explain how lightning forms inside storm clouds',
+    duration: '30',
+    aspect_ratio: '9:16',
+    language: 'English (US)',
+    format_name: formatName,
+    caption_style: 'hormozi_gold',
+  }
+  return template.replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (match, key: string) => (key in map ? map[key] : match))
+}
+
+function FormatPromptsAdmin(){
+  const [formats,setFormats]=useState<FormatPromptItem[]>([])
+  const [placeholders,setPlaceholders]=useState<FormatPromptPlaceholder[]>([])
+  const [selectedId,setSelectedId]=useState('')
+  const [draft,setDraft]=useState({aestheticDirection:'',storyPromptAddon:'',coderPromptAddon:''})
+  const [activeField,setActiveField]=useState<PromptFieldKey>('aestheticDirection')
+  const [sampleBrief,setSampleBrief]=useState('Explain how lightning forms inside storm clouds')
+  const [loading,setLoading]=useState(true)
+  const [saving,setSaving]=useState(false)
+  const [error,setError]=useState('')
+  const [notice,setNotice]=useState('')
+  const fieldRefs=useRef<Record<PromptFieldKey,HTMLTextAreaElement|null>>({aestheticDirection:null,storyPromptAddon:null,coderPromptAddon:null})
+
+  const syncSelection=useCallback((item:FormatPromptItem|undefined)=>{
+    if(!item)return
+    setSelectedId(item.formatId)
+    setDraft({
+      aestheticDirection:item.aestheticDirection,
+      storyPromptAddon:item.storyPromptAddon,
+      coderPromptAddon:item.coderPromptAddon,
+    })
+  },[])
+
+  const load=useCallback(async()=>{
+    setLoading(true);setError('')
+    try{
+      const data=await api.adminFormatPrompts()
+      setFormats(data.formats)
+      setPlaceholders(data.placeholders)
+      if(data.formats.length){
+        const current=data.formats.find(item=>item.formatId===selectedId)??data.formats[0]
+        syncSelection(current)
+      }
+    }catch(reason){
+      setError(reason instanceof Error?reason.message:'Could not load visual format prompts')
+    }finally{
+      setLoading(false)
+    }
+  },[selectedId,syncSelection])
+
+  useEffect(()=>{void load()},[])
+
+  const selected=formats.find(item=>item.formatId===selectedId)
+
+  const selectFormat=(item:FormatPromptItem)=>{
+    setNotice('');setError('')
+    syncSelection(item)
+  }
+
+  const insertPlaceholder=(token:string)=>{
+    const el=fieldRefs.current[activeField]
+    setDraft(prev=>{
+      const current=prev[activeField]
+      if(el){
+        const start=el.selectionStart??current.length
+        const end=el.selectionEnd??current.length
+        const next=`${current.slice(0,start)}${token}${current.slice(end)}`
+        requestAnimationFrame(()=>{
+          el.focus()
+          el.setSelectionRange(start+token.length,start+token.length)
+        })
+        return {...prev,[activeField]:next}
+      }
+      return {...prev,[activeField]:current?`${current} ${token}`:token}
+    })
+  }
+
+  const save=async()=>{
+    if(!selected)return
+    setSaving(true);setError('');setNotice('')
+    try{
+      const updated=await api.updateAdminFormatPrompt(selected.formatId,draft)
+      setFormats(prev=>prev.map(item=>item.formatId===updated.formatId?updated:item))
+      syncSelection(updated)
+      setNotice(`Saved custom prompt for “${updated.name}”. New videos using this visual style will use it immediately.`)
+    }catch(reason){
+      setError(reason instanceof Error?reason.message:'Could not save format prompt')
+    }finally{
+      setSaving(false)
+    }
+  }
+
+  const resetToDefault=async()=>{
+    if(!selected)return
+    if(!confirm(`Reset “${selected.name}” back to the built-in default prompt?`))return
+    setSaving(true);setError('');setNotice('')
+    try{
+      const restored=await api.resetAdminFormatPrompt(selected.formatId)
+      setFormats(prev=>prev.map(item=>item.formatId===restored.formatId?restored:item))
+      syncSelection(restored)
+      setNotice(`Restored “${restored.name}” to default.`)
+    }catch(reason){
+      setError(reason instanceof Error?reason.message:'Could not reset format prompt')
+    }finally{
+      setSaving(false)
+    }
+  }
+
+  const previewText=selected?[
+    resolvePromptPreview(draft.aestheticDirection,sampleBrief,selected.name),
+    draft.storyPromptAddon.trim()?`[STORY PLANNER DIRECTIVE]\n${resolvePromptPreview(draft.storyPromptAddon,sampleBrief,selected.name)}`:'',
+    draft.coderPromptAddon.trim()?`[CANVAS 2D CODER DIRECTIVE]\n${resolvePromptPreview(draft.coderPromptAddon,sampleBrief,selected.name)}`:'',
+  ].filter(Boolean).join('\n\n'):''
+
+  return <section id="admin-format-prompts" className="format-prompts-admin">
+    <div className="format-prompts-head">
+      <div>
+        <p className="kicker">VISUAL STYLE PROMPTS</p>
+        <h2>CUSTOMIZE EVERY<br/><em>VISUAL FORMAT.</em></h2>
+        <p>Edit the visual direction, story planner instructions, and Canvas 2D coder rules for each visual style. Click any placeholder chip to safely inject the user's real brief and video settings at generation time.</p>
+      </div>
+      <button type="button" onClick={()=>void load()} disabled={loading||saving}>Reload ↻</button>
+    </div>
+    {error&&<div className="error-banner">{error}</div>}
+    {notice&&<div className="format-prompts-notice">{notice}</div>}
+    {loading?<div className="admin-empty">Loading visual format prompts…</div>:!formats.length?<div className="admin-empty">No visual formats available in this environment.</div>:<>
+      <div className="format-pill-grid" role="tablist" aria-label="Visual formats">
+        {formats.map(item=><button
+          key={item.formatId}
+          type="button"
+          role="tab"
+          aria-selected={item.formatId===selectedId}
+          className={`format-pill ${item.formatId===selectedId?'active':''}`}
+          onClick={()=>selectFormat(item)}
+        >
+          <span>{item.name}</span>
+          <small>{item.isCustomized?'CUSTOM':'DEFAULT'}</small>
+        </button>)}
+      </div>
+      {selected&&<div className="format-editor-card">
+        <div className="format-editor-meta">
+          <div>
+            <h3>{selected.name}</h3>
+            <small>Format ID: <code>{selected.formatId}</code> · Style: <code>{selected.styleId}</code> · Department: <code>{selected.department}</code></small>
+          </div>
+          <div className="format-status-badges">
+            <span className={`format-live-badge ${selected.isCustomized?'is-custom':''}`}>
+              {selected.isCustomized?'CURRENTLY LIVE: CUSTOM OVERRIDE':'CURRENTLY LIVE: BUILT-IN DEFAULT'}
+            </span>
+            {selected.isCustomized&&selected.updatedAt&&<span className="format-updated-tag">Updated {new Date(selected.updatedAt).toLocaleString()}{selected.updatedBy?` by ${selected.updatedBy}`:''}</span>}
+          </div>
+        </div>
+
+        <div className="format-split-grid">
+          <div className="format-editor-pane">
+            <div className="format-placeholder-bar">
+              <p>Insert user-input placeholder into <b>{activeField==='aestheticDirection'?'Visual & Aesthetic Direction':activeField==='storyPromptAddon'?'Story Planner Directive':'Canvas 2D Coder Directive'}</b>:</p>
+              <div className="format-placeholder-chips">
+                {placeholders.map(ph=><button
+                  key={ph.token}
+                  type="button"
+                  title={ph.description}
+                  onClick={()=>insertPlaceholder(ph.token)}
+                >
+                  <code>{ph.token}</code>
+                  <span>{ph.description}</span>
+                </button>)}
+              </div>
+              <small>The user's brief and video settings are always passed to the AI automatically; placeholders let you reference them directly inside your custom instructions without breaking JSON or JS braces.</small>
+            </div>
+
+            <div className="format-fields-stack">
+              <label>
+                <span>1. Visual &amp; Aesthetic Direction <small>(replaces the default style description for this format)</small></span>
+                <textarea
+                  ref={el=>{fieldRefs.current.aestheticDirection=el}}
+                  rows={5}
+                  value={draft.aestheticDirection}
+                  onFocus={()=>setActiveField('aestheticDirection')}
+                  onChange={event=>setDraft(prev=>({...prev,aestheticDirection:event.target.value}))}
+                  placeholder="Describe the look, environment, framing, materials, and visual discipline for this format..."
+                />
+              </label>
+              <label>
+                <span>2. Story Planner Prompt Directive <small>(optional extra rules for narration, scenes, and Visual Bible — supports placeholders)</small></span>
+                <textarea
+                  ref={el=>{fieldRefs.current.storyPromptAddon=el}}
+                  rows={4}
+                  value={draft.storyPromptAddon}
+                  onFocus={()=>setActiveField('storyPromptAddon')}
+                  onChange={event=>setDraft(prev=>({...prev,storyPromptAddon:event.target.value}))}
+                  placeholder="e.g. For {{brief}}, open with a dramatic visual hook in the first 2 seconds and keep every beat grounded in {{format_name}}."
+                />
+              </label>
+              <label>
+                <span>3. Canvas 2D Coder Prompt Directive <small>(optional extra rules for drawing, motion, and scene composition — supports placeholders)</small></span>
+                <textarea
+                  ref={el=>{fieldRefs.current.coderPromptAddon=el}}
+                  rows={4}
+                  value={draft.coderPromptAddon}
+                  onFocus={()=>setActiveField('coderPromptAddon')}
+                  onChange={event=>setDraft(prev=>({...prev,coderPromptAddon:event.target.value}))}
+                  placeholder="e.g. Render layered foreground/midground/background props specific to {{brief}} in {{aspect_ratio}} with crisp silhouette contrast."
+                />
+              </label>
+            </div>
+
+            <div className="format-preview-box">
+              <div className="format-preview-head">
+                <b>Live placeholder preview</b>
+                <input
+                  type="text"
+                  value={sampleBrief}
+                  onChange={event=>setSampleBrief(event.target.value)}
+                  placeholder="Test user brief..."
+                  aria-label="Sample user brief for placeholder preview"
+                />
+              </div>
+              <pre>{previewText}</pre>
+            </div>
+
+            <div className="format-editor-actions">
+              <button type="button" className="lime-button" disabled={saving} onClick={()=>void save()}>
+                {saving?'Saving…':'Save format prompt'} <span>↗</span>
+              </button>
+              <button type="button" className="format-reset-btn" disabled={saving} onClick={()=>void resetToDefault()}>
+                Reset live prompt to default
+              </button>
+            </div>
+          </div>
+
+          <aside className="format-default-pane" aria-label="Built-in default prompt reference">
+            <div className="format-default-head">
+              <div>
+                <p className="kicker">PERMANENT REFERENCE</p>
+                <h4>Built-in Default Prompt</h4>
+              </div>
+              <button
+                type="button"
+                className="format-copy-default-btn"
+                onClick={()=>{
+                  setDraft({
+                    aestheticDirection:selected.defaultAestheticDirection,
+                    storyPromptAddon:'',
+                    coderPromptAddon:'',
+                  })
+                  setNotice(`Loaded built-in default into editor for “${selected.name}”. Click “Save format prompt” to publish it.`)
+                }}
+              >
+                Copy default to editor ←
+              </button>
+            </div>
+            <p className="format-default-note">This built-in default never changes. Keep it visible here to compare against your custom prompt or copy it back whenever needed.</p>
+
+            <div className="format-default-block">
+              <span>Default Visual &amp; Aesthetic Direction</span>
+              <pre>{selected.defaultAestheticDirection}</pre>
+            </div>
+
+            <div className="format-default-block">
+              <span>Default Story Planner Directive</span>
+              <pre className="is-muted">None (uses core First-Principles Story Planner + topic-native lighting/palette rules)</pre>
+            </div>
+
+            <div className="format-default-block">
+              <span>Default Canvas 2D Coder Directive</span>
+              <pre className="is-muted">None (uses core Canvas 2D Cinema + multi-plane environment rules)</pre>
+            </div>
+
+            <div className="format-default-block format-live-snapshot">
+              <span>Currently Saved &amp; Live on Production ({selected.isCustomized?'Custom':'Default'})</span>
+              <pre>{[
+                selected.aestheticDirection,
+                selected.storyPromptAddon?`[STORY DIRECTIVE]\n${selected.storyPromptAddon}`:'',
+                selected.coderPromptAddon?`[CODER DIRECTIVE]\n${selected.coderPromptAddon}`:'',
+              ].filter(Boolean).join('\n\n')}</pre>
+            </div>
+          </aside>
+        </div>
+      </div>}
+    </>}
+  </section>
+}
+
 function WorkerFleetAdmin(){
   const [fleet,setFleet]=useState<WorkerFleetStatus>()
   const [error,setError]=useState('')
@@ -412,7 +701,7 @@ function AdminPage({clips,onChange}:{clips:ShowcaseClip[];onChange:()=>Promise<v
   const visibleJobs=jobs.filter(job=>`${job.title} ${job.ownerEmail} ${job.clipType}`.toLowerCase().includes(jobFilter.toLowerCase()))
   const assign=async(job:AdminJob,landingVisible:boolean)=>{setBusy(true);setError('');try{await api.assignProjectToShowcase(job,{landingVisible,published:true});await onChange()}catch(reason){setError(reason instanceof Error?reason.message:'Could not place this job')}finally{setBusy(false)}}
   const generateVoices=async()=>{setBusy(true);setError('');setVoiceResult('');try{const result=await api.generateVoiceLibrary();setVoiceResult(`${result.generated} of ${result.total} previews are ready${result.failed?`; ${result.failed} need another try`:''}.`);setVoiceLibrary(await api.adminVoices())}catch(reason){setError(reason instanceof Error?reason.message:'Could not generate voice previews')}finally{setBusy(false)}}
-  return <section id="admin-landing" className="studio-page admin-page"><div className="page-intro admin-intro"><div><p className="kicker">06 / ADMIN / MEDIA CONTROL</p><h1>CURATE THE<br/><em>PUBLIC STUDIO.</em></h1></div><div className="admin-stamp">OWNER<br/>ACCESS ↗</div></div>{error&&<div className="error-banner">{error}</div>}<section className="admin-landing-status"><div><p className="kicker">PUBLIC 9:16 GALLERY / LIVE PLACEMENT</p><h2>{clips.filter(clip=>clip.published&&clip.landingVisible).length} CLIPS<br/><em>IN ROTATION.</em></h2></div><p>Only published 9:16 clips marked for the public gallery appear on the landing page. Visitors can tap each finished short to play it.</p></section><StudioPlacementMap/><PublicSiteMediaAdmin/><LandingMediaAdmin thumbnails/><LandingMediaAdmin/><div id="admin-clip-library" className="admin-grid"><form className="upload-panel" onSubmit={submit}><div className="panel-label"><span>UPLOAD A VERTICAL SHORT</span><small>9:16 PUBLIC GALLERY</small></div><h2>ADD A NEW<br/>GALLERY CLIP.</h2><label>Film title<input name="title" required maxLength={80} placeholder="The Moon Before Dark"/></label><div className="admin-fields"><label>Department<select name="department"><option value="learn">Learn & explain</option><option value="story">Story & spectacle</option><option value="engage">Engage & transform</option></select></label><label>Clip format<select name="aspectRatio"><option value="9:16">9:16 · Vertical short</option><option>1:1</option><option>16:9</option></select></label></div><label>Short description<textarea name="description" maxLength={220} placeholder="A one-line note about this film."/></label><label className="file-drop"><span className="file-icon">▶</span><b>Choose the final video</b><small>MP4 or WebM vertical short. Choose 9:16 above, then publish it to the public gallery.</small><input name="video" type="file" accept="video/*" required={!demoMode}/></label><label className="file-drop compact-drop"><span className="file-icon">▧</span><b>Optional poster image</b><small>JPG, PNG or WebP.</small><input name="poster" type="file" accept="image/*"/></label><div className="publish-checks"><label><input name="published" type="checkbox" defaultChecked/>Show in Studio overview & screening room</label><label><input name="landing_visible" type="checkbox" defaultChecked/>Add to public landing reel</label><label><input name="featured" type="checkbox"/>Make Studio premiere</label></div><button className="lime-button" disabled={busy}>{busy?'Uploading…':'Upload & place'} <span>↗</span></button></form><section className="media-library"><div className="section-heading"><div><p className="kicker">CURATED MEDIA LIBRARY</p><h2>EVERY PUBLIC<br/>PLACEMENT.</h2></div><span>{clips.length} clips</span></div><div className="admin-media-list">{clips.length?clips.map(clip=><article className="admin-media-item" key={clip.id}><div className="admin-media-thumb">{clip.videoUrl?<video controls playsInline preload="metadata" poster={clip.posterUrl} src={clip.videoUrl} aria-label={`Preview ${clip.title}`}/>:clip.posterUrl?<img src={clip.posterUrl} alt=""/>:'▶'}</div><div><h3>{clip.title}</h3><p>{departmentName(clip.department)} · {clip.aspectRatio} · {clip.published?'Published':'Draft'}{clip.landingVisible?' · Public gallery':''}{clip.featured?' · Premiere':''}</p></div><div className="admin-media-actions"><button onClick={async()=>{await api.updateShowcase(clip.id,{landingVisible:!clip.landingVisible,published:clip.landingVisible?clip.published:true});await onChange()}}>{clip.landingVisible?'Remove from public gallery':'Add to public gallery'}</button><button onClick={async()=>{await api.updateShowcase(clip.id,{published:!clip.published});await onChange()}}>{clip.published?'Remove from Studio':'Show in Studio'}</button><button className="danger" onClick={async()=>{if(confirm(`Delete “${clip.title}”?`)){await api.deleteShowcase(clip.id);await onChange()}}}>Delete</button></div></article>):<div className="admin-empty"><b>THE SHELF IS EMPTY.</b>Upload a real film or place a finished job below.</div>}</div></section></div><section id="admin-jobs" className="admin-jobs"><div className="admin-jobs-heading"><div><p className="kicker">ALL FINISHED USER JOBS</p><h2>SELECT FROM<br/><em>THE OUTPUT VAULT.</em></h2><p>Every successfully completed generation is available here. Adding one preserves its original output and creates a controlled public placement.</p></div><label><span>⌕</span><input value={jobFilter} onChange={event=>setJobFilter(event.target.value)} placeholder="Find a film, creator or type"/></label></div><div className="admin-job-list">{jobsLoading?<div className="admin-empty">Loading completed jobs…</div>:visibleJobs.length?visibleJobs.map(job=>{const current=clips.find(clip=>clip.sourceProjectId===job.id);return <article className="admin-job" key={job.id}><div className="admin-job-frame">{job.posterUrl?<img src={job.posterUrl} alt=""/>:<span>{job.aspectRatio}</span>}</div><div><p>{job.ownerName} · {job.ownerEmail}</p><h3>{job.title}</h3><small>{job.clipType} · {job.durationSeconds}s · {job.aspectRatio} · completed {new Date(job.updatedAt).toLocaleDateString()}</small></div><div className="admin-job-actions"><span className={current?.landingVisible?'placed':''}>{current?.landingVisible?'In public gallery':current?.published?'In screening room':'Not placed'}</span><button disabled={busy} onClick={()=>assign(job,false)}>Screening room</button><button className="job-primary" disabled={busy} onClick={()=>assign(job,true)}>{current?.landingVisible?'Update gallery':'Add to public gallery'} ↗</button></div></article>}):<div className="admin-empty">No completed jobs match this search.</div>}</div></section><WorkerFleetAdmin/><section id="admin-voices" className="voice-library-admin"><div><p className="kicker">VOICE PREVIEW LIBRARY</p><h2>MAKE EVERY<br/><em>VOICE PLAYABLE.</em></h2><p>One action creates a short MP3 preview for each supported studio voice, stores its metadata in the database and publishes the preview to the creation desk.</p><button className="lime-button" disabled={busy} onClick={generateVoices}>{busy?'Generating previews…':'Generate all voice previews'} <span>↗</span></button>{voiceResult&&<p className="voice-result">{voiceResult}</p>}</div><div className="voice-admin-grid">{voiceLibrary.map(voice=><article key={voice.id}><b>{voice.name}</b><small>{voice.language}</small>{voice.previewUrl?<audio controls preload="none" src={voice.previewUrl}>Preview unavailable.</audio>:<span>Preview not generated</span>}</article>)}</div></section></section>
+  return <section id="admin-landing" className="studio-page admin-page"><div className="page-intro admin-intro"><div><p className="kicker">06 / ADMIN / MEDIA CONTROL</p><h1>CURATE THE<br/><em>PUBLIC STUDIO.</em></h1></div><div className="admin-stamp">OWNER<br/>ACCESS ↗</div></div>{error&&<div className="error-banner">{error}</div>}<section className="admin-landing-status"><div><p className="kicker">PUBLIC 9:16 GALLERY / LIVE PLACEMENT</p><h2>{clips.filter(clip=>clip.published&&clip.landingVisible).length} CLIPS<br/><em>IN ROTATION.</em></h2></div><p>Only published 9:16 clips marked for the public gallery appear on the landing page. Visitors can tap each finished short to play it.</p></section><StudioPlacementMap/><PublicSiteMediaAdmin/><LandingMediaAdmin thumbnails/><LandingMediaAdmin/><div id="admin-clip-library" className="admin-grid"><form className="upload-panel" onSubmit={submit}><div className="panel-label"><span>UPLOAD A VERTICAL SHORT</span><small>9:16 PUBLIC GALLERY</small></div><h2>ADD A NEW<br/>GALLERY CLIP.</h2><label>Film title<input name="title" required maxLength={80} placeholder="The Moon Before Dark"/></label><div className="admin-fields"><label>Department<select name="department"><option value="learn">Learn & explain</option><option value="story">Story & spectacle</option><option value="engage">Engage & transform</option></select></label><label>Clip format<select name="aspectRatio"><option value="9:16">9:16 · Vertical short</option><option>1:1</option><option>16:9</option></select></label></div><label>Short description<textarea name="description" maxLength={220} placeholder="A one-line note about this film."/></label><label className="file-drop"><span className="file-icon">▶</span><b>Choose the final video</b><small>MP4 or WebM vertical short. Choose 9:16 above, then publish it to the public gallery.</small><input name="video" type="file" accept="video/*" required={!demoMode}/></label><label className="file-drop compact-drop"><span className="file-icon">▧</span><b>Optional poster image</b><small>JPG, PNG or WebP.</small><input name="poster" type="file" accept="image/*"/></label><div className="publish-checks"><label><input name="published" type="checkbox" defaultChecked/>Show in Studio overview & screening room</label><label><input name="landing_visible" type="checkbox" defaultChecked/>Add to public landing reel</label><label><input name="featured" type="checkbox"/>Make Studio premiere</label></div><button className="lime-button" disabled={busy}>{busy?'Uploading…':'Upload & place'} <span>↗</span></button></form><section className="media-library"><div className="section-heading"><div><p className="kicker">CURATED MEDIA LIBRARY</p><h2>EVERY PUBLIC<br/>PLACEMENT.</h2></div><span>{clips.length} clips</span></div><div className="admin-media-list">{clips.length?clips.map(clip=><article className="admin-media-item" key={clip.id}><div className="admin-media-thumb">{clip.videoUrl?<video controls playsInline preload="metadata" poster={clip.posterUrl} src={clip.videoUrl} aria-label={`Preview ${clip.title}`}/>:clip.posterUrl?<img src={clip.posterUrl} alt=""/>:'▶'}</div><div><h3>{clip.title}</h3><p>{departmentName(clip.department)} · {clip.aspectRatio} · {clip.published?'Published':'Draft'}{clip.landingVisible?' · Public gallery':''}{clip.featured?' · Premiere':''}</p></div><div className="admin-media-actions"><button onClick={async()=>{await api.updateShowcase(clip.id,{landingVisible:!clip.landingVisible,published:clip.landingVisible?clip.published:true});await onChange()}}>{clip.landingVisible?'Remove from public gallery':'Add to public gallery'}</button><button onClick={async()=>{await api.updateShowcase(clip.id,{published:!clip.published});await onChange()}}>{clip.published?'Remove from Studio':'Show in Studio'}</button><button className="danger" onClick={async()=>{if(confirm(`Delete “${clip.title}”?`)){await api.deleteShowcase(clip.id);await onChange()}}}>Delete</button></div></article>):<div className="admin-empty"><b>THE SHELF IS EMPTY.</b>Upload a real film or place a finished job below.</div>}</div></section></div><section id="admin-jobs" className="admin-jobs"><div className="admin-jobs-heading"><div><p className="kicker">ALL FINISHED USER JOBS</p><h2>SELECT FROM<br/><em>THE OUTPUT VAULT.</em></h2><p>Every successfully completed generation is available here. Adding one preserves its original output and creates a controlled public placement.</p></div><label><span>⌕</span><input value={jobFilter} onChange={event=>setJobFilter(event.target.value)} placeholder="Find a film, creator or type"/></label></div><div className="admin-job-list">{jobsLoading?<div className="admin-empty">Loading completed jobs…</div>:visibleJobs.length?visibleJobs.map(job=>{const current=clips.find(clip=>clip.sourceProjectId===job.id);return <article className="admin-job" key={job.id}><div className="admin-job-frame">{job.posterUrl?<img src={job.posterUrl} alt=""/>:<span>{job.aspectRatio}</span>}</div><div><p>{job.ownerName} · {job.ownerEmail}</p><h3>{job.title}</h3><small>{job.clipType} · {job.durationSeconds}s · {job.aspectRatio} · completed {new Date(job.updatedAt).toLocaleDateString()}</small></div><div className="admin-job-actions"><span className={current?.landingVisible?'placed':''}>{current?.landingVisible?'In public gallery':current?.published?'In screening room':'Not placed'}</span><button disabled={busy} onClick={()=>assign(job,false)}>Screening room</button><button className="job-primary" disabled={busy} onClick={()=>assign(job,true)}>{current?.landingVisible?'Update gallery':'Add to public gallery'} ↗</button></div></article>}):<div className="admin-empty">No completed jobs match this search.</div>}</div></section><FormatPromptsAdmin/><WorkerFleetAdmin/><section id="admin-voices" className="voice-library-admin"><div><p className="kicker">VOICE PREVIEW LIBRARY</p><h2>MAKE EVERY<br/><em>VOICE PLAYABLE.</em></h2><p>One action creates a short MP3 preview for each supported studio voice, stores its metadata in the database and publishes the preview to the creation desk.</p><button className="lime-button" disabled={busy} onClick={generateVoices}>{busy?'Generating previews…':'Generate all voice previews'} <span>↗</span></button>{voiceResult&&<p className="voice-result">{voiceResult}</p>}</div><div className="voice-admin-grid">{voiceLibrary.map(voice=><article key={voice.id}><b>{voice.name}</b><small>{voice.language}</small>{voice.previewUrl?<audio controls preload="none" src={voice.previewUrl}>Preview unavailable.</audio>:<span>Preview not generated</span>}</article>)}</div></section></section>
 }
 
 const normalizeAppPath=(value:string)=>value.length>1?value.replace(/\/+$/,''):value

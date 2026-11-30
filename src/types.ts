@@ -138,3 +138,27 @@ export interface CreateProjectInput {
   durationSeconds: number
   aspectRatio: AspectRatio
 }
+
+export interface FormatPromptPlaceholder {
+  token: string
+  description: string
+}
+
+export interface FormatPromptItem {
+  formatId: string
+  name: string
+  styleId: string
+  department: string
+  aestheticDirection: string
+  defaultAestheticDirection: string
+  storyPromptAddon: string
+  coderPromptAddon: string
+  isCustomized: boolean
+  updatedBy?: string | null
+  updatedAt?: string | null
+}
+
+export interface FormatPromptsResponse {
+  formats: FormatPromptItem[]
+  placeholders: FormatPromptPlaceholder[]
+}
