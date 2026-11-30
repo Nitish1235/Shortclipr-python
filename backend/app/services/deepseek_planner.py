@@ -87,11 +87,11 @@ UNIVERSAL FIRST PRINCIPLES OF VISUAL STORYTELLING (Apply autonomously to any top
    - Write in `{project.get("language", "en")}` totaling {min_words}–{max_words} words across all {target_shots} `narration_beat`s (~2.5 words/sec).
    - Every `narration_beat` must name concrete physical entities and transformations that are visibly happening in that shot's `visual_change`.
    - Freely include characters, cutaways, maps, props, or scale comparisons in any shot whenever that visual best proves the spoken beat.
-4. Studio Visual Direction — Color Harmony, Volumetric Objects & Dressed Backgrounds:
-   - Give every shot one dominant `focal_entity` in the upper-middle frame (`y = 25%..65%`, keeping `y > 74%` clear for captions) framed by 3 rich depth layers (`background`, `midground`, `foreground`).
-   - Color & Lighting: Keep the curated high-chroma format palette `{default_palette_json}` (or tune hues while keeping deep midnight/indigo/warm-paper backgrounds and vibrant high-saturation focal accents — avoid muddy brown/grey colors).
-   - Dressed Environments (No Empty Blank Backgrounds): Every `environment` in `visual_bible` and every shot's `visual_description` must specify 3–5 concrete background/midground dressing elements (distant architectural/terrain/anatomical silhouettes, volumetric light shafts or radial focal glow halos, supporting props, and ambient floating particles) so the hero never floats in an empty blank void.
-   - Volumetric Multi-Part Objects: Describe every `prop` and `character` with 5–8 concrete visual sub-parts, 3-tone directional lighting (lit face, saturated core, shadow side, specular rim highlight), and a recognizable outer contour silhouette.
+4. Topic-Driven Visual World — 60-30-10 Color, Value Separation & Environmental Storytelling:
+   - Let the **topic itself** dictate whether the world is bright sunlit daylight, crisp snow, warm golden sunset, parchment/studio paper, underwater teal, or dark space/night — NEVER force dark or light colors that don't belong to the topic.
+   - Apply the **60-30-10 Rule & Squint-Test Value Separation**: 60% harmonious topic-authentic background canvas (`bg`, `bg2`), 30% supporting midground environment/structure, and 10% high-contrast focal accent (`accent`, `primary`) on the single dominant `focal_entity` in the upper-middle frame (`y = 25%..65%`, keeping `y > 74%` clean for captions). If the topic's background is bright, make the Hero Subject rich/darker for instant separation; if the background is dark, make the Hero Subject luminous/bright.
+   - Environmental Depth & Atmospheric Perspective: Dress every `environment` and shot with multi-plane depth (`distant horizon/vista` softened toward the ambient air/haze color -> `midground stage & story clues` -> `foreground framing silhouette` + subtle ambient air/light cues) so the world feels lived-in without cluttering the hero.
+   - Volumetric Multi-Part Objects & Pacing: Describe every `prop` and `character` with concrete visual sub-parts, directional lighting, and a recognizable outer silhouette; vary shot scale (`wide`, `medium`, `close_up`) and framing across cuts so the viewer's eye stays engaged every 2–3 seconds.
 
 DIRECTOR SELF-CRITIQUE (Execute inside your thinking phase before outputting JSON):
 - Test 1 (2-Second Scroll-Stop): If a viewer sees Shot 0 on mute, do they immediately recognize the real-world subject from its outer silhouette and feel compelled to watch what happens next? If Shot 0 is too abstract or zoomed into an unidentifiable surface, re-stage it to show the recognizable subject in context.
@@ -230,14 +230,8 @@ OUTPUT JSON SCHEMA (Return raw JSON only):
                 vd = {}
                 raw_bible["visual_direction"] = vd
             pal = vd.get("palette") if isinstance(vd.get("palette"), dict) else {}
-            # Preserve the format's curated background & ink foundation so the model never drifts to muddy brown backgrounds.
-            vd["palette"] = {
-                **format_profile["default_palette"],
-                **{k: v for k, v in pal.items() if k in {"primary", "accent", "secondary"} and isinstance(v, str)},
-                "bg": format_profile["default_palette"]["bg"],
-                "bg2": format_profile["default_palette"]["bg2"],
-                "ink": format_profile["default_palette"]["ink"],
-            }
+            # Fill only missing keys from format defaults; always preserve the topic-driven palette chosen by the planner.
+            vd["palette"] = {**format_profile["default_palette"], **pal}
         bible = validate_visual_bible(raw_bible)
         # Explicit UI selections are authoritative even if the model drifts.
         bible = apply_visual_direction(bible, requested_style)

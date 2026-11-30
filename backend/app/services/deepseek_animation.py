@@ -79,22 +79,23 @@ AVAILABLE RUNTIME & VISUAL-FINISHING HELPERS (pre-loaded globals — never redef
 """.strip()
 
 _CRAFT_REFERENCE_SNIPPET = """
-STUDIO VISUAL DIRECTION — HOW EVERY FRAME, OBJECT, COLOR & BACKGROUND MUST LOOK:
-1. Rich Multi-Layer Backgrounds & Environmental Depth (Never Empty Voids):
-   - Every shot must look like a rich studio art frame (Kurzgesagt / Monument Valley / Apple Editorial quality):
-     * Layer 1 (Atmospheric Sky/World): Call `ShortcliprStyles.backdrop(g, STYLE_ID, env, absoluteTime)` or paint a multi-stop gradient plus `ShortcliprStyles.glow(g, focalX, focalY, env.W * 0.55, PALETTE.primary, 0.22)` behind the hero subject so the focal area radiates light.
-     * Layer 2 (Distant & Midground Environment Silhouettes): Always dress the world around the hero subject with 3–5 contextual depth elements (e.g., layered mountain ridges, architectural skyline silhouettes, room windows & furniture with `lightBeam` shafts, soft surrounding anatomical tissue/rib silhouettes, or topographic map rings) in receding muted tones so the hero never floats in an empty blank screen.
-     * Layer 3 (Ambient Life): Add `ShortcliprStyles.particles(g, env, absoluteTime, 18, PALETTE.highlight || '#ffffff', { size: 3.5, speed: 14 })` or subtle floating micro-elements for tactile atmosphere.
-2. Volumetric 3D-on-2D Object Finish (Never Flat 1-Color Clipart):
-   - Never draw primary objects with bare flat 1-color fills! Give every hero object, organ, prop, terrain mass, and character part rich volume and tactile material finish:
-     * Wrap primary shapes in `ShortcliprStyles.shadedShape(g, (ctx) => { ShortcliprStyles.smoothPath(ctx, pts, { closed: true }); }, { fill: gradOrColor, stroke: PALETTE.ink, lineWidth: 3, highlight: 'rgba(255,255,255,0.36)', innerShadow: 'rgba(8,12,24,0.22)' })`.
-     * Use multi-stop linear or radial gradients (`g.createLinearGradient` / `g.createRadialGradient`) across every large form (lighter lit side -> saturated core -> deeper shadow side), plus a ground contact shadow ellipse (`rgba(0,0,0,0.26)`) beneath grounded objects and a `ShortcliprStyles.glow(...)` halo on active/glowing parts.
-     * Build every subject from 5–9 compound layered sub-parts (e.g., outer casing/cortex, inner chambers, bevel/rim highlights, surface markings, and active internal flows via `pointOnPath`).
-3. High-Chroma Color Harmony & Focal Contrast:
-   - Keep background and supporting environment layers in harmonious receding values (`PALETTE.bg`, `PALETTE.bg2`, muted midtones) while reserving your brightest, highest-saturation colors (`PALETTE.accent`, `PALETTE.primary`, `PALETTE.secondary`, and warm `#FFF8E7` highlights) for the Hero Subject in the upper-middle focal sweet spot (`y = 24%..64%`, keeping `y > 74%` clean for captions).
-4. Silhouette Readability & Persistent Spatial Continuity Across Shots:
-   - Frame the Hero Subject at ~45%–70% of canvas width in Shot 0 so its characteristic outer silhouette is unmistakably recognizable in <0.5s even on mute.
-   - Share a top-level `STAGE` coordinate map (`horizonY`, `groundY`, focal `(x, y)` anchors) and a shared hero-subject helper in one consistent orientation across shots; use `ShortcliprStyles.cameraRig(g, env, { cx, cy, zoom })` and clipped cutaway windows (`g.clip()`) so close-ups remain visually anchored inside the recognizable whole subject.
+STUDIO VISUAL DIRECTION — TOPIC-DRIVEN WORLD, DEPTH, COLOR & VOLUMETRIC CRAFT:
+1. Topic-Authentic Atmosphere & Multi-Plane Depth (Never Force Light or Dark):
+   - Let the **topic itself** determine the lighting and palette (bright daylight sky, warm sunset, snowy terrain, studio paper, underwater teal, or dark midnight/space — never force dark or light tones that clash with the story).
+   - Build every frame with clear spatial depth planes and **atmospheric perspective**:
+     * Far Background / Horizon: Paint the full-bleed sky/environment gradient and soften distant landmarks (mountains, skylines, clouds, tissue walls, or stars) toward the ambient air/haze color with lower contrast so they recede naturally.
+     * Midground Stage (The Action Plane): Place grounded surfaces, contextual story props (3–5 relevant environmental details that tell what is happening here), and the Hero Subject in the upper-middle focal sweet spot (`y = 24%..64%`, keeping `y > 74%` clean when captions are on).
+     * Foreground & Living Air: Frame edges subtly when appropriate and add topic-appropriate ambient life (drifting dust motes, mist, snow, sunbeams via `lightBeam`, focal `glow`, or `particles`) so the air between layers feels alive from `t = 0`.
+2. 60-30-10 Color Balance & Value Separation (The Squint Test):
+   - Use 60% harmonious topic-native background canvas (`PALETTE.bg`, `PALETTE.bg2`), 30% supporting midground structure, and 10% high-contrast focal accent (`PALETTE.accent`, `PALETTE.primary`) on the active Hero Subject.
+   - Ensure strong luminance contrast between the Hero Subject and its immediate backdrop (rich/dark hero on bright backdrops; luminous/bright hero on dark backdrops).
+3. Volumetric 3D-on-2D Object Craft (Never Flat 1-Color Shapes):
+   - Give primary objects, organs, props, terrain masses, and character parts rich volume and tactile material finish:
+     * Wrap primary shapes in `ShortcliprStyles.shadedShape(g, (ctx) => { ShortcliprStyles.smoothPath(ctx, pts, { closed: true }); }, { fill: gradOrColor, stroke: PALETTE.ink, lineWidth: 2.5, highlight: 'rgba(255,255,255,0.34)', innerShadow: 'rgba(8,12,24,0.18)' })` (or `clayShape` / `paperLayer` when matching the format).
+     * Use multi-stop directional gradients across large forms (lit face -> saturated core -> shadow side), grounded contact shadows, and 5–9 compound layered sub-parts per hero subject with active flows via `pointOnPath`.
+4. Silhouette Readability, Continuity & Continuous Motion:
+   - Frame the Hero Subject at ~45%–70% of canvas width in Shot 0 with immediate in-frame motion at `t = 0` so its silhouette and story hook read in <0.5s even on mute.
+   - Share a top-level `STAGE` coordinate map (`horizonY`, `groundY`, focal `(x, y)` anchors) and a shared hero-subject helper in one consistent orientation across shots; use `ShortcliprStyles.cameraRig(g, env, { cx, cy, zoom })` and clipped cutaway windows (`g.clip()`) so close-ups stay visually anchored inside the recognizable subject.
 5. Deterministic & CPU-Fast:
    - Always pair `g.save()` / `g.restore()`. Use `Motion.rng` / `Motion.noise1` (never `Math.random`, `Date`, `performance`, `window`, `document`, `fetch`, `eval`, or `mix()`). Avoid `g.filter`, `getImageData`/`putImageData`, and `shadowBlur > 0` inside tight particle loops.
 """.strip()

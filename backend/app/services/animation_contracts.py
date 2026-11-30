@@ -1,7 +1,6 @@
 """Contracts and guardrails for ShortClipr's shot-based 2D animation pipeline."""
 from __future__ import annotations
 
-import colorsys
 import re
 from typing import Any
 
@@ -169,47 +168,17 @@ _DEFAULT_PALETTES_BY_STYLE: dict[str, dict[str, str]] = {
 }
 
 
-def _parse_hex_rgb(value: str) -> tuple[float, float, float] | None:
-    s = value.strip()
-    if not s.startswith("#"):
-        return None
-    h = s[1:]
-    if len(h) == 3:
-        h = "".join(ch * 2 for ch in h)
-    if len(h) < 6:
-        return None
-    try:
-        r = int(h[0:2], 16) / 255.0
-        g = int(h[2:4], 16) / 255.0
-        b = int(h[4:6], 16) / 255.0
-        return r, g, b
-    except ValueError:
-        return None
-
-
 def validate_visual_direction(value: Any, style_id: str) -> dict[str, Any]:
-    """Normalize DeepSeek's topic-specific visualography decision and prevent muddy/dull palettes."""
+    """Normalize DeepSeek's topic-specific visualography decision without forcing light/dark palettes."""
     raw = value if isinstance(value, dict) else {}
     default_pal = _DEFAULT_PALETTES_BY_STYLE.get(style_id, _DEFAULT_PALETTES_BY_STYLE["cinematic-editorial"])
     raw_pal = raw.get("palette") if isinstance(raw.get("palette"), dict) else {}
 
     def clean_color(key: str) -> str:
         candidate = raw_pal.get(key)
-        if not (isinstance(candidate, str) and re.fullmatch(r"#[0-9a-fA-F]{3,8}|rgba?\([^)]+\)", candidate.strip())):
-            return default_pal[key]
-        col = candidate.strip()
-        rgb = _parse_hex_rgb(col)
-        if rgb is None:
-            return col
-        r, g, b = rgb
-        _h, s, v = colorsys.rgb_to_hsv(r, g, b)
-        # Prevent muddy desaturated or overly dark focal colors on primary/accent/secondary.
-        if key in {"primary", "accent", "secondary"} and (s < 0.36 or v < 0.45):
-            return default_pal[key]
-        # Prevent dirty dark-brown/maroon backgrounds (e.g. #2a1515) on dark-mode styles; keep rich cool midnight/indigo.
-        if key in {"bg", "bg2"} and v < 0.38 and r > b * 1.25:
-            return default_pal[key]
-        return col
+        if isinstance(candidate, str) and re.fullmatch(r"#[0-9a-fA-F]{3,8}|rgba?\([^)]+\)", candidate.strip()):
+            return candidate.strip()
+        return default_pal[key]
 
     palette = {key: clean_color(key) for key in ("bg", "bg2", "ink", "primary", "accent", "secondary")}
 
