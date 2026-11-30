@@ -178,6 +178,10 @@
 .admin-console .format-editor-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .admin-console .format-reset-btn{border:1px solid #688bd3;background:transparent;color:#d2def7;padding:12px 16px;cursor:pointer;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
 .admin-console .format-reset-btn:hover{border-color:#ff8b80;color:#fff}
+.admin-console .format-ai-auto-info{background:#09265f;border:1px solid #4775d1;padding:20px;display:grid;gap:14px;grid-column:1/-1}
+.admin-console .format-ai-auto-badge{background:#6c63ff;color:#fff;font-size:11px;font-weight:800;letter-spacing:.1em;padding:8px 12px;display:inline-block}
+.admin-console .format-ai-auto-info p{margin:0;font-size:13px;line-height:1.6;color:#d2def7}
+.admin-console .format-ai-auto-info b{color:#fff}
 .admin-console .format-status-badges{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .admin-console .format-live-badge{font-size:10px;font-weight:700;letter-spacing:.1em;padding:6px 10px;background:#071f53;color:#d2def7;border:1px solid #4775d1}
 .admin-console .format-live-badge.is-custom{background:#ff6d66;color:#101b36;border-color:#ff6d66}

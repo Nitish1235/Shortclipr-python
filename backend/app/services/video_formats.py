@@ -40,6 +40,32 @@ ALL_ALLOWED_CLIP_TYPES: frozenset[str] = frozenset(VIDEO_FORMAT_NAMES + LEGACY_C
 
 
 VIDEO_FORMAT_PROFILES: dict[str, dict[str, Any]] = {
+    "ai_auto": {
+        "id": "ai_auto",
+        "name": "✦ AI Auto Director",
+        "department": "learn",
+        "style_id": "ai-auto",
+        "default_palette": {
+            "bg": "#0d0d0d",
+            "bg2": "#1a1a2e",
+            "ink": "#f8f8f8",
+            "primary": "#6c63ff",
+            "accent": "#ff6584",
+            "secondary": "#43e97b",
+        },
+        "lighting_mood": "topic_native",
+        "camera_style": "topic_native",
+        "motion_feel": "topic_native",
+        "aesthetic_direction": (
+            "AI Auto Director: no fixed visual style. "
+            "The AI analyses the topic, mood, and audience of {{brief}} and autonomously selects the most "
+            "appropriate visual format from the 9 specialist styles (Stickman Sketch, Character Story, "
+            "Inside-Look Cutaway, Whiteboard Draw-Along, Map & Territory Doc, Dark Noir & Mystery, "
+            "Data Money & Scale, Paper-Cutout Fable, Tech & Blueprint System). "
+            "All lighting, palette, and motion decisions are topic-native — nothing is forced."
+        ),
+        "ai_auto": True,  # sentinel so pipeline can detect and route to best-fit format
+    },
     "stickman_sketch": {
         "id": "stickman_sketch",
         "name": "Stickman Sketch",
@@ -362,7 +388,7 @@ def resolve_video_format(
     raw_type = (clip_type or "").strip()
     lowered_type = raw_type.lower()
 
-    if lowered_type in _FORMAT_BY_UI_NAME:
+    if lowered_type in _FORMAT_BY_UI_NAME and _FORMAT_BY_UI_NAME[lowered_type] != "ai_auto":
         format_key = _FORMAT_BY_UI_NAME[lowered_type]
         return dict(VIDEO_FORMAT_PROFILES[format_key])
 
