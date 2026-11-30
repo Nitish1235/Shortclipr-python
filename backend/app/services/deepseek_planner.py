@@ -10,7 +10,7 @@ from openai import AsyncOpenAI
 from ..core.config import Settings
 from .animation_contracts import STYLE_IDS, validate_scene_plan, validate_visual_bible, validate_visual_direction
 from .art_direction import build_art_direction
-from .style_registry import apply_visual_direction, resolve_visual_style
+from .style_registry import apply_visual_direction, extract_caption_style, resolve_visual_style
 from .video_formats import resolve_video_format
 
 logger = logging.getLogger(__name__)
@@ -87,9 +87,11 @@ UNIVERSAL FIRST PRINCIPLES OF VISUAL STORYTELLING (Apply autonomously to any top
    - Write in `{project.get("language", "en")}` totaling {min_words}–{max_words} words across all {target_shots} `narration_beat`s (~2.5 words/sec).
    - Every `narration_beat` must name concrete physical entities and transformations that are visibly happening in that shot's `visual_change`.
    - Freely include characters, cutaways, maps, props, or scale comparisons in any shot whenever that visual best proves the spoken beat.
-4. Focal Hierarchy & Multi-Part Structural Detail:
-   - Give every shot one dominant `focal_entity` in the upper-middle frame (`y = 25%..65%`, keeping `y > 74%` clear for captions) framed by 3 depth layers (`background`, `midground`, `foreground`).
-   - Describe `characters`, `props`, and `environments` in `visual_bible` with concrete multi-part geometry, materials, and lighting so they render as rich 2D artwork.
+4. Studio Visual Direction — Color Harmony, Volumetric Objects & Dressed Backgrounds:
+   - Give every shot one dominant `focal_entity` in the upper-middle frame (`y = 25%..65%`, keeping `y > 74%` clear for captions) framed by 3 rich depth layers (`background`, `midground`, `foreground`).
+   - Color & Lighting: Keep the curated high-chroma format palette `{default_palette_json}` (or tune hues while keeping deep midnight/indigo/warm-paper backgrounds and vibrant high-saturation focal accents — avoid muddy brown/grey colors).
+   - Dressed Environments (No Empty Blank Backgrounds): Every `environment` in `visual_bible` and every shot's `visual_description` must specify 3–5 concrete background/midground dressing elements (distant architectural/terrain/anatomical silhouettes, volumetric light shafts or radial focal glow halos, supporting props, and ambient floating particles) so the hero never floats in an empty blank void.
+   - Volumetric Multi-Part Objects: Describe every `prop` and `character` with 5–8 concrete visual sub-parts, 3-tone directional lighting (lit face, saturated core, shadow side, specular rim highlight), and a recognizable outer contour silhouette.
 
 DIRECTOR SELF-CRITIQUE (Execute inside your thinking phase before outputting JSON):
 - Test 1 (2-Second Scroll-Stop): If a viewer sees Shot 0 on mute, do they immediately recognize the real-world subject from its outer silhouette and feel compelled to watch what happens next? If Shot 0 is too abstract or zoomed into an unidentifiable surface, re-stage it to show the recognizable subject in context.
@@ -223,12 +225,26 @@ OUTPUT JSON SCHEMA (Return raw JSON only):
                 raw_bible["style_id"] = requested_style
             elif raw_bible.get("style_id") not in STYLE_IDS:
                 raw_bible["style_id"] = "cinematic-editorial"
+            vd = raw_bible.get("visual_direction")
+            if not isinstance(vd, dict):
+                vd = {}
+                raw_bible["visual_direction"] = vd
+            pal = vd.get("palette") if isinstance(vd.get("palette"), dict) else {}
+            # Preserve the format's curated background & ink foundation so the model never drifts to muddy brown backgrounds.
+            vd["palette"] = {
+                **format_profile["default_palette"],
+                **{k: v for k, v in pal.items() if k in {"primary", "accent", "secondary"} and isinstance(v, str)},
+                "bg": format_profile["default_palette"]["bg"],
+                "bg2": format_profile["default_palette"]["bg2"],
+                "ink": format_profile["default_palette"]["ink"],
+            }
         bible = validate_visual_bible(raw_bible)
         # Explicit UI selections are authoritative even if the model drifts.
         bible = apply_visual_direction(bible, requested_style)
         bible["visual_direction"] = validate_visual_direction(bible.get("visual_direction"), bible["style_id"])
         bible["video_format"] = format_profile["id"]
         bible["video_format_name"] = format_profile["name"]
+        bible["caption_style"] = extract_caption_style(project.get("visual_style", "AI Auto"))
         art_direction = build_art_direction(
             bible["style_id"],
             requested_style=requested_style,

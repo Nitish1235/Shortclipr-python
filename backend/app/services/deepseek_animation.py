@@ -32,6 +32,7 @@ from .animation_contracts import (
 )
 from .art_direction import build_art_direction, format_art_direction, validate_art_direction
 from .shot_design_contracts import build_visual_continuity_contract
+from .style_registry import extract_caption_style
 from .video_formats import resolve_video_format
 
 logger = logging.getLogger(__name__)
@@ -51,47 +52,51 @@ async def _gather_cancel_on_error(*coroutines):
 
 
 _TOOLKIT_REFERENCE = """
-AVAILABLE PURE RUNTIME HELPERS (pre-loaded globals â€” never redefine them):
+AVAILABLE RUNTIME & VISUAL-FINISHING HELPERS (pre-loaded globals — never redefine them):
 1. Ease:
    - Ease.clamp(x, a, b), Ease.seg(t, a, b), Ease.lerp(a, b, u), Ease.lerpPt(p, q, u)
    - Ease.inOut(u), Ease.out(u), Ease.in(u), Ease.back(u)
-   (Never call bare mix() â€” use Ease.lerp(a, b, u).)
+   (Never call bare mix() — use Ease.lerp(a, b, u).)
 2. Motion:
-   - Motion.rng(seed) -> returns deterministic PRNG fn returning [0, 1)
+   - Motion.rng(seed) -> deterministic PRNG fn returning [0, 1)
    - Motion.noise1(seed, x) -> smooth deterministic noise in [-1, 1]
    - Motion.keys(frames, t, Ease.inOut) -> interpolates [[t0, v0], [t1, v1], ...]
-3. ShortcliprStyles (pure math, path & camera utilities ONLY):
+3. ShortcliprStyles (Studio Shading, Lighting, Path, Rigging & Camera Toolkit):
    - ShortcliprStyles.palette(styleId) -> { bg, bg2, ink, paper, primary, accent, secondary, shadow, highlight }
+   - ShortcliprStyles.backdrop(g, styleId, env, t) -> paints rich studio gradient + moving atmospheric focal light pool
+   - ShortcliprStyles.shadedShape(g, (ctx) => { /* trace closed path on ctx */ }, { fill, stroke, lineWidth=2.5, shadowBlur=18, shadowY=9, highlight='rgba(255,255,255,0.34)', innerShadow='rgba(8,12,24,0.18)' }) -> renders ANY path with soft drop shadow, rich fill/gradient, volumetric inner core shadow, top-left specular rim highlight, and crisp contour stroke!
+   - ShortcliprStyles.clayShape(g, (ctx) => { /* trace path */ }, { fill, stroke, lineWidth }) -> tactile 3D-on-2D volumetric shape with inner shadow & specular sheen
+   - ShortcliprStyles.paperLayer(g, (ctx) => { /* trace path */ }, { fill, edge, lineWidth, blur=12, offsetY=7 }) -> physical cut-paper plane with cardstock drop shadow
+   - ShortcliprStyles.glow(g, x, y, r, color='#ffdd99', alpha=0.35) -> additive ('screen') radial light halo behind/around focal objects
+   - ShortcliprStyles.lightBeam(g, x0, y0, x1, y1, r0=16, r1=150, color='#ffe8a3', alpha=0.24) -> volumetric additive light cone / sunbeam / spotlight shaft
+   - ShortcliprStyles.particles(g, env, t, count=22, color='rgba(255,255,255,0.28)', { size=3, speed=18, mode='float' }) -> ambient floating bokeh, dust motes, or energy sparks
    - ShortcliprStyles.spring(t, start=0, stiffness=180, damping=14) -> damped spring 0 -> 1
-   - ShortcliprStyles.cameraRig(g, env, { cx, cy, zoom, rotation, shake, t }) -> smooth 2D zoom/pan camera (always wrap in g.save()/g.restore(); defaults cx=env.W/2, cy=env.H/2)
-   - ShortcliprStyles.solveIK(x0, y0, tx, ty, L1, L2, bendDir=1) -> pure 2-bone IK math returning { jx, jy, ex, ey, a1, a2 } (draws nothing; use if drawing articulated limbs/linkages)
-   - ShortcliprStyles.smoothPath(g, points, { closed=false, tension=0.5 }) -> traces a smooth Catmull-Rom cubic bezier spline through [[x0,y0],[x1,y1],...] onto `g` (caller then fills, strokes, or clips)
-   - ShortcliprStyles.pointOnPath(points, u) -> returns { x, y, angle, nx, ny } at normalized distance `u` (0..1) along [[x0,y0],...] for animating cells/particles/streams along curves
-   - ShortcliprStyles.limbPath(g, x0, y0, jx, jy, ex, ey, w0=28, w1=22, w2=15) -> traces a closed, anatomically tapered 2-bone limb contour from root -> joint -> extremity onto `g` (caller can fill, stroke, or g.clip() internal veins/bones inside the limb)
+   - ShortcliprStyles.cameraRig(g, env, { cx, cy, zoom, rotation, shake, t }) -> smooth 2D zoom/pan camera (always wrap in g.save()/g.restore())
+   - ShortcliprStyles.solveIK(x0, y0, tx, ty, L1, L2, bendDir=1) -> pure 2-bone IK math returning { jx, jy, ex, ey, a1, a2 }
+   - ShortcliprStyles.smoothPath(g, points, { closed=false, tension=0.5 }) -> traces a smooth Catmull-Rom cubic bezier spline through [[x0,y0],[x1,y1],...] onto `g`
+   - ShortcliprStyles.pointOnPath(points, u) -> returns { x, y, angle, nx, ny } at normalized distance `u` (0..1) along [[x0,y0],...]
+   - ShortcliprStyles.limbPath(g, x0, y0, jx, jy, ex, ey, w0=28, w1=22, w2=15) -> traces a closed, anatomically tapered 2-bone limb contour onto `g`
 """.strip()
 
 _CRAFT_REFERENCE_SNIPPET = """
-UNIVERSAL FIRST PRINCIPLES OF CANVAS 2D VISUAL PERCEPTION:
-1. Silhouette Readability & Context Framing (The Mute Test):
-   - Paint the environment backdrop edge-to-edge (`0..env.W, 0..env.H`), and frame the Hero Subject inside that world (occupying ~45%–70% of canvas width) so its characteristic outer silhouette contour is immediately recognizable at a glance.
-   - Position the primary focal action in the upper-middle sweet spot (`y = 24%..64%` of `env.H`), keeping the lower third (`y > 74%`) clear for captions.
-2. Persistent Shared Subject Stage & Context-to-Detail Continuity:
-   - Declare a top-level `STAGE` object (`horizonY`, `groundY`, and canonical `(x, y)` focal anchors).
-   - When multiple shots explore the same central subject across stages or camera zooms, write a shared stage/subject helper in one consistent spatial orientation and call it across shots inside `ShortcliprStyles.cameraRig(g, env, { cx, cy, zoom })`.
-   - When zooming into an internal cutaway or detail view, keep the subject's outer boundary/walls visibly framing the cutaway window (`g.save(); ... g.clip();`) so the viewer always sees how the internal detail sits inside the recognizable whole subject.
-3. Multi-Part Structural Craft & Directional Volume:
-   - Construct every key subject, organ, prop, character, or terrain from 4–8 compound layered sub-parts using `ShortcliprStyles.smoothPath(g, points, { closed })`, multi-stop directional gradients, ground contact shadows, and rim highlights so every form has unmistakable identity and depth.
-   - Animate flows, cells, currents, routes, or signals along curved paths using `ShortcliprStyles.pointOnPath(curvePoints, (i / N + t * speed) % 1)` with tangent angle orientation (`pt.angle`).
-   - For human/character figures: use `ShortcliprStyles.solveIK` for 2-bone limbs (paired with expressive ink strokes in `Stickman Sketch`, or closed tapered `ShortcliprStyles.limbPath` contours with head, hair, directional gaze, neck, and clothed torso in full-color formats).
-4. Dual-Coding Motion & Self-Critique Before Coding:
-   - Synchronize the shot's primary physical transformation (`Ease.inOut(Ease.seg(t, ...))` or `ShortcliprStyles.spring(...)`) with the spoken `narration_beat`, combined with continuous living secondary motion from `t = 0` through the final frame.
-   - In your thinking phase (<350 words), verify:
-     (a) Does Shot 0 show the recognizable whole subject in context with immediate motion at `t = 0`?
-     (b) Does the main subject keep its recognizable outer contour and consistent orientation across shots as the camera zooms in/out?
-     (c) Is every object built from compound recognizable sub-parts rather than a single generic primitive?
-   - Do NOT draw on-screen title headers or sentence captions with `fillText` (only concise 1–2 token numeric/unit callouts when required by Data/Scale or Map/Tech formats).
+STUDIO VISUAL DIRECTION — HOW EVERY FRAME, OBJECT, COLOR & BACKGROUND MUST LOOK:
+1. Rich Multi-Layer Backgrounds & Environmental Depth (Never Empty Voids):
+   - Every shot must look like a rich studio art frame (Kurzgesagt / Monument Valley / Apple Editorial quality):
+     * Layer 1 (Atmospheric Sky/World): Call `ShortcliprStyles.backdrop(g, STYLE_ID, env, absoluteTime)` or paint a multi-stop gradient plus `ShortcliprStyles.glow(g, focalX, focalY, env.W * 0.55, PALETTE.primary, 0.22)` behind the hero subject so the focal area radiates light.
+     * Layer 2 (Distant & Midground Environment Silhouettes): Always dress the world around the hero subject with 3–5 contextual depth elements (e.g., layered mountain ridges, architectural skyline silhouettes, room windows & furniture with `lightBeam` shafts, soft surrounding anatomical tissue/rib silhouettes, or topographic map rings) in receding muted tones so the hero never floats in an empty blank screen.
+     * Layer 3 (Ambient Life): Add `ShortcliprStyles.particles(g, env, absoluteTime, 18, PALETTE.highlight || '#ffffff', { size: 3.5, speed: 14 })` or subtle floating micro-elements for tactile atmosphere.
+2. Volumetric 3D-on-2D Object Finish (Never Flat 1-Color Clipart):
+   - Never draw primary objects with bare flat 1-color fills! Give every hero object, organ, prop, terrain mass, and character part rich volume and tactile material finish:
+     * Wrap primary shapes in `ShortcliprStyles.shadedShape(g, (ctx) => { ShortcliprStyles.smoothPath(ctx, pts, { closed: true }); }, { fill: gradOrColor, stroke: PALETTE.ink, lineWidth: 3, highlight: 'rgba(255,255,255,0.36)', innerShadow: 'rgba(8,12,24,0.22)' })`.
+     * Use multi-stop linear or radial gradients (`g.createLinearGradient` / `g.createRadialGradient`) across every large form (lighter lit side -> saturated core -> deeper shadow side), plus a ground contact shadow ellipse (`rgba(0,0,0,0.26)`) beneath grounded objects and a `ShortcliprStyles.glow(...)` halo on active/glowing parts.
+     * Build every subject from 5–9 compound layered sub-parts (e.g., outer casing/cortex, inner chambers, bevel/rim highlights, surface markings, and active internal flows via `pointOnPath`).
+3. High-Chroma Color Harmony & Focal Contrast:
+   - Keep background and supporting environment layers in harmonious receding values (`PALETTE.bg`, `PALETTE.bg2`, muted midtones) while reserving your brightest, highest-saturation colors (`PALETTE.accent`, `PALETTE.primary`, `PALETTE.secondary`, and warm `#FFF8E7` highlights) for the Hero Subject in the upper-middle focal sweet spot (`y = 24%..64%`, keeping `y > 74%` clean for captions).
+4. Silhouette Readability & Persistent Spatial Continuity Across Shots:
+   - Frame the Hero Subject at ~45%–70% of canvas width in Shot 0 so its characteristic outer silhouette is unmistakably recognizable in <0.5s even on mute.
+   - Share a top-level `STAGE` coordinate map (`horizonY`, `groundY`, focal `(x, y)` anchors) and a shared hero-subject helper in one consistent orientation across shots; use `ShortcliprStyles.cameraRig(g, env, { cx, cy, zoom })` and clipped cutaway windows (`g.clip()`) so close-ups remain visually anchored inside the recognizable whole subject.
 5. Deterministic & CPU-Fast:
-   - Always pair `g.save()` / `g.restore()`. Use `Motion.rng` / `Motion.noise1` (never `Math.random`, `Date`, `performance`, `window`, `document`, `fetch`, `eval`, or `mix()`). Avoid `g.filter`, `getImageData`/`putImageData`, and `shadowBlur > 0` inside loops.
+   - Always pair `g.save()` / `g.restore()`. Use `Motion.rng` / `Motion.noise1` (never `Math.random`, `Date`, `performance`, `window`, `document`, `fetch`, `eval`, or `mix()`). Avoid `g.filter`, `getImageData`/`putImageData`, and `shadowBlur > 0` inside tight particle loops."""
 """.strip()
 
 
@@ -973,7 +978,11 @@ STORYBOARD:
         motion_diagnostics = analyze_mechanism_motion(visual_bible, scenes)
 
         style_id = visual_bible["style_id"]
-        visual_direction = visual_bible.get("visual_direction", {})
+        visual_direction = dict(visual_bible.get("visual_direction") or {})
+        caption_style = extract_caption_style(
+            visual_bible.get("caption_style") or project.get("visual_style") or ""
+        )
+        visual_direction["caption_style"] = caption_style
         art_direction_value = plan.get("art_direction")
         if art_direction_value is None:
             art_direction = build_art_direction(
@@ -1081,6 +1090,7 @@ STORYBOARD:
             "runtime_contract_version": 2,
             "scene_js": source,
             "style": style_id,
+            "caption_style": caption_style,
             "model": self.model,
             "shot_count": len(compiled),
             "shared_source_chars": len(shared_js),
@@ -1369,10 +1379,15 @@ RULES:
 
         function_source = "\n".join(functions)
         palette_setup = ""
-        if isinstance(visual_direction, dict) and isinstance(visual_direction.get("palette"), dict):
-            pal_json = json.dumps(visual_direction["palette"], ensure_ascii=False, separators=(",", ":"))
-            mood_json = json.dumps(str(visual_direction.get("lighting_mood") or ""), ensure_ascii=False)
-            palette_setup = f"if (ShortcliprStyles.setCustomPalette) ShortcliprStyles.setCustomPalette({pal_json}, {mood_json});\n"
+        caption_style = "hormozi_gold"
+        if isinstance(visual_direction, dict):
+            if isinstance(visual_direction.get("caption_style"), str) and visual_direction["caption_style"].strip():
+                caption_style = visual_direction["caption_style"].strip().lower()
+            if isinstance(visual_direction.get("palette"), dict):
+                pal_json = json.dumps(visual_direction["palette"], ensure_ascii=False, separators=(",", ":"))
+                mood_json = json.dumps(str(visual_direction.get("lighting_mood") or ""), ensure_ascii=False)
+                palette_setup = f"if (ShortcliprStyles.setCustomPalette) ShortcliprStyles.setCustomPalette({pal_json}, {mood_json});\n"
+        caption_style_json = json.dumps(caption_style)
 
         shared_declared = {item["name"] for item in extract_shared_function_signatures(shared_js)}
         masked_shared = _mask_js_comments_and_strings(shared_js)
@@ -1437,13 +1452,21 @@ RULES:
             if motion_exports else ""
         )
         safety_backdrop = (
-            "function __shortcliprBaseBackdrop(g, env) {\n"
+            "function __shortcliprBaseBackdrop(g, env, t = 0) {\n"
             "  g.save();\n"
             f"  const __pal = ShortcliprStyles.palette({style_id_json});\n"
-            "  const __bg = g.createLinearGradient(0, 0, 0, env.H);\n"
-            "  __bg.addColorStop(0, __pal.bg || '#1b232b');\n"
-            "  __bg.addColorStop(1, __pal.bg2 || __pal.bg || '#2b3844');\n"
+            "  const __bg = g.createLinearGradient(0, 0, env.W * 0.35, env.H);\n"
+            "  __bg.addColorStop(0, __pal.bg || '#0D1526');\n"
+            "  __bg.addColorStop(1, __pal.bg2 || __pal.bg || '#1A2947');\n"
             "  g.fillStyle = __bg;\n"
+            "  g.fillRect(-env.W * 0.25, -env.H * 0.25, env.W * 1.5, env.H * 1.5);\n"
+            "  const __lx = env.W * (0.5 + Math.sin((Number(t) || 0) * 0.35) * 0.06);\n"
+            "  const __ly = env.H * 0.42;\n"
+            "  const __halo = g.createRadialGradient(__lx, __ly, 0, __lx, __ly, Math.max(env.W, env.H) * 0.65);\n"
+            "  __halo.addColorStop(0, __pal.primary || '#38BDF8');\n"
+            "  __halo.addColorStop(1, 'rgba(0,0,0,0)');\n"
+            "  g.globalAlpha = 0.14;\n"
+            "  g.fillStyle = __halo;\n"
             "  g.fillRect(0, 0, env.W, env.H);\n"
             "  g.restore();\n"
             "}\n"
@@ -1571,6 +1594,102 @@ RULES:
             "    camera: __scCamera,\n"
             "    cameraRig: __scCameraRig,\n"
             "  });\n"
+            "}\n"
+            "{\n"
+            f"  const __scCapMode = {caption_style_json};\n"
+            "  const __scRenderCaptions = function(ctx, t, env, rawWords) {\n"
+            "    if (__scCapMode === 'off' || __scCapMode === 'none' || !ctx || !env || !Array.isArray(rawWords) || !rawWords.length) return;\n"
+            "    if (!rawWords._chunks) {\n"
+            "      const words = [];\n"
+            "      for (let i = 0; i < rawWords.length; i++) {\n"
+            "        const w = rawWords[i];\n"
+            "        if (!w || typeof w !== 'object') continue;\n"
+            "        const text = String(w.word ?? w.text ?? '').trim();\n"
+            "        const start = Number(w.start ?? w.start_time ?? w.startTime);\n"
+            "        const end = Number(w.end ?? w.end_time ?? w.endTime);\n"
+            "        if (!text || !Number.isFinite(start) || !Number.isFinite(end)) continue;\n"
+            "        words.push({ text, start, end: Math.max(start + 0.05, end), idx: words.length });\n"
+            "      }\n"
+            "      const chunks = []; let cur = []; let curLen = 0;\n"
+            "      for (let i = 0; i < words.length; i++) {\n"
+            "        const w = words[i]; const prev = cur.length ? cur[cur.length - 1] : null;\n"
+            "        const gap = prev ? w.start - prev.end : 0; const endsSentence = prev && /[.!?]$/.test(prev.text);\n"
+            "        if (cur.length >= 3 || (cur.length >= 2 && curLen + w.text.length > 17) || gap > 0.45 || endsSentence) {\n"
+            "          chunks.push({ words: cur, start: cur[0].start, end: cur[cur.length - 1].end }); cur = []; curLen = 0;\n"
+            "        }\n"
+            "        cur.push(w); curLen += w.text.length + 1;\n"
+            "      }\n"
+            "      if (cur.length) chunks.push({ words: cur, start: cur[0].start, end: cur[cur.length - 1].end });\n"
+            "      rawWords._chunks = chunks;\n"
+            "    }\n"
+            "    const chunks = rawWords._chunks; if (!chunks.length) return;\n"
+            "    let active = null;\n"
+            "    for (let i = 0; i < chunks.length; i++) {\n"
+            "      const ch = chunks[i]; const nextStart = i + 1 < chunks.length ? chunks[i + 1].start : ch.end + 0.35;\n"
+            "      if (t >= ch.start && t <= Math.min(ch.end + 0.25, nextStart)) { active = ch; break; }\n"
+            "    }\n"
+            "    if (!active) return;\n"
+            "    const [W, H] = env.px || [env.W, env.H];\n"
+            "    const fontSize = Math.round(Ease.clamp(W * 0.054, 30, 68)); const y = Math.round(H * 0.78);\n"
+            "    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);\n"
+            "    const ff = __scCapMode === 'typewriter_noir' ? '\"Liberation Mono\", \"Courier New\", monospace' : '\"Noto Sans\", \"Liberation Sans\", sans-serif';\n"
+            "    ctx.font = `900 ${fontSize}px ${ff}`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.lineJoin = 'round'; ctx.miterLimit = 2;\n"
+            "    const spaceW = ctx.measureText(' ').width * 0.88; const bCols = ['#fde047', '#38bdf8', '#fb7185', '#4ade80'];\n"
+            "    const items = active.words.map((w, idx) => {\n"
+            "      const label = __scCapMode === 'typewriter_noir' ? w.text : w.text.toUpperCase();\n"
+            "      const isCurrent = t >= w.start && t <= w.end + 0.04; const isPast = t > w.end + 0.04; const isStarted = t >= w.start - 0.02;\n"
+            "      const wordProg = Ease.clamp((t - w.start) / Math.max(0.08, w.end - w.start), 0, 1); const age = Math.max(0, t - w.start);\n"
+            "      let pop = 1, dy = 0;\n"
+            "      if (__scCapMode === 'bounce_multi') { pop = isStarted ? 1 + 0.22 * Math.exp(-age * 11) * Math.sin(age * 26) : 0.01; dy = isStarted ? -10 * Math.exp(-age * 10) * Math.sin(age * 20) : 14; }\n"
+            "      else if (__scCapMode === 'neon_cyan') { pop = isCurrent ? 1.08 : 1; dy = isCurrent ? -6 * Math.sin(Ease.clamp(age / 0.18, 0, 1) * Math.PI) : 0; }\n"
+            "      else if (__scCapMode === 'pill_lime') { pop = isCurrent ? 1.06 : 1; }\n"
+            "      else { pop = isCurrent ? 1 + 0.10 * Math.sin(Ease.clamp(age / 0.15, 0, 1) * Math.PI) : 1; }\n"
+            "      return { label, isCurrent, isPast, isStarted, wordProg, pop, dy, width: ctx.measureText(label).width, colorIdx: (w.idx ?? idx) % bCols.length };\n"
+            "    });\n"
+            "    if (__scCapMode === 'typewriter_noir' && !items.some((it) => it.isStarted)) { ctx.restore(); return; }\n"
+            "    const totalW = items.reduce((s, it) => s + it.width, 0) + spaceW * Math.max(0, items.length - 1);\n"
+            "    const fit = totalW > W * 0.86 ? (W * 0.86) / totalW : 1; const blockW = totalW * fit; let cursorX = (W - blockW) / 2;\n"
+            "    if (__scCapMode === 'karaoke_coral' || __scCapMode === 'typewriter_noir' || __scCapMode === 'pill_lime') {\n"
+            "      const padX = Math.round(fontSize * 0.52), padY = Math.round(fontSize * 0.36);\n"
+            "      const boxX = cursorX - padX, boxY = y - (fontSize * fit) / 2 - padY, boxW = blockW + padX * 2, boxH = fontSize * fit + padY * 2;\n"
+            "      ctx.save(); ctx.fillStyle = __scCapMode === 'typewriter_noir' ? 'rgba(7,10,18,0.84)' : 'rgba(12,16,28,0.72)';\n"
+            "      ctx.strokeStyle = __scCapMode === 'typewriter_noir' ? 'rgba(163,230,53,0.45)' : 'rgba(255,255,255,0.16)'; ctx.lineWidth = 2;\n"
+            "      ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(boxX, boxY, boxW, boxH, __scCapMode === 'typewriter_noir' ? 10 : Math.round(boxH * 0.36)); else ctx.rect(boxX, boxY, boxW, boxH);\n"
+            "      ctx.fill(); ctx.stroke(); ctx.restore();\n"
+            "    }\n"
+            "    for (let i = 0; i < items.length; i++) {\n"
+            "      const it = items[i]; const cx = cursorX + (it.width * fit) / 2;\n"
+            "      if (__scCapMode === 'typewriter_noir' && !it.isStarted) { cursorX += (it.width + spaceW) * fit; continue; }\n"
+            "      ctx.save(); ctx.translate(cx, y + it.dy); ctx.scale(it.pop * fit, it.pop * fit); ctx.translate(-it.width / 2, 0);\n"
+            "      if (__scCapMode === 'pill_lime' && it.isCurrent) {\n"
+            "        const px = Math.round(fontSize * 0.24), py = Math.round(fontSize * 0.18);\n"
+            "        ctx.fillStyle = '#bdff32'; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(-px, -fontSize / 2 - py, it.width + px * 2, fontSize + py * 2, Math.round(fontSize * 0.28)); else ctx.rect(-px, -fontSize / 2 - py, it.width + px * 2, fontSize + py * 2); ctx.fill();\n"
+            "        ctx.fillStyle = '#111111'; ctx.fillText(it.label, 0, 0);\n"
+            "      } else if (__scCapMode === 'neon_cyan') {\n"
+            "        ctx.shadowColor = it.isCurrent ? '#ff2e93' : '#00f0ff'; ctx.shadowBlur = it.isCurrent ? Math.round(fontSize * 0.55) : Math.round(fontSize * 0.22);\n"
+            "        ctx.strokeStyle = '#070a14'; ctx.lineWidth = Math.max(5, Math.round(fontSize * 0.18)); ctx.strokeText(it.label, 0, 0);\n"
+            "        ctx.fillStyle = it.isCurrent ? '#00f0ff' : '#f8fafc'; ctx.fillText(it.label, 0, 0);\n"
+            "      } else if (__scCapMode === 'karaoke_coral') {\n"
+            "        ctx.fillStyle = 'rgba(248,250,252,0.45)'; ctx.fillText(it.label, 0, 0);\n"
+            "        const fr = it.isPast ? 1 : (it.isCurrent ? it.wordProg : 0);\n"
+            "        if (fr > 0.01) { ctx.save(); ctx.beginPath(); ctx.rect(0, -fontSize, it.width * fr, fontSize * 2); ctx.clip(); ctx.fillStyle = it.isCurrent ? '#ff6b4a' : '#38bdf8'; ctx.fillText(it.label, 0, 0); ctx.restore(); }\n"
+            "      } else if (__scCapMode === 'typewriter_noir') {\n"
+            "        ctx.fillStyle = it.isCurrent ? '#a3e635' : '#f8fafc'; ctx.fillText(it.label, 0, 0);\n"
+            "        if (it.isCurrent) { ctx.fillStyle = '#a3e635'; ctx.fillRect(it.width + 6, -fontSize * 0.38, Math.max(6, fontSize * 0.16), fontSize * 0.76); }\n"
+            "      } else if (__scCapMode === 'bounce_multi') {\n"
+            "        ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = Math.round(fontSize * 0.18); ctx.shadowOffsetY = Math.round(fontSize * 0.08);\n"
+            "        ctx.strokeStyle = '#111111'; ctx.lineWidth = Math.max(6, Math.round(fontSize * 0.22)); ctx.strokeText(it.label, 0, 0);\n"
+            "        ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.fillStyle = it.isCurrent ? bCols[it.colorIdx] : '#ffffff'; ctx.fillText(it.label, 0, 0);\n"
+            "      } else {\n"
+            "        ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = Math.round(fontSize * 0.18); ctx.shadowOffsetY = Math.round(fontSize * 0.08);\n"
+            "        ctx.strokeStyle = '#111111'; ctx.lineWidth = Math.max(6, Math.round(fontSize * 0.22)); ctx.strokeText(it.label, 0, 0);\n"
+            "        ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; ctx.fillStyle = it.isCurrent ? '#facc15' : '#ffffff'; ctx.fillText(it.label, 0, 0);\n"
+            "      }\n"
+            "      ctx.restore(); cursorX += (it.width + spaceW) * fit;\n"
+            "    }\n"
+            "    ctx.restore();\n"
+            "  };\n"
+            "  ShortcliprStyles = Object.assign({}, ShortcliprStyles, { renderCaptions: __scRenderCaptions });\n"
             "}\n"
         )
         preamble = f"{runtime_polyfill}{palette_setup}{style_bindings}{ease_bindings}{mix_binding}{motion_bindings}{safety_backdrop}"

@@ -37,8 +37,8 @@ const palettes = {
         primary: '#69c5a6', shadow: 'rgba(0,0,0,.38)', accent: '#f2b84b', secondary: '#69c5a6', highlight: '#ffffff',
     },
     'cinematic-editorial': {
-        bg: '#1b232b', bg2: '#2b3844', ink: '#f4efe4', paper: '#f5efe2',
-        primary: '#59948c', shadow: 'rgba(10,15,20,.34)', accent: '#e06343', secondary: '#59948c', highlight: '#fff6e5',
+        bg: '#0d1526', bg2: '#1a2947', ink: '#f8fafc', paper: '#f5efe2',
+        primary: '#38bdf8', shadow: 'rgba(6,10,20,.38)', accent: '#ff5c4d', secondary: '#fbbf24', highlight: '#fff8eb',
     },
     'isometric-technical': {
         bg: '#e6ecf0', bg2: '#d2dde4', ink: '#223342', paper: '#f9fbfa',
@@ -988,15 +988,15 @@ function bloomLayer(g, env, name, blurPx = 12, alpha = 0.55, drawFn = null) {
     g.restore();
 }
 
-/* Draw any Canvas 2D path with cast shadow, rich fill/gradient, and optional rim highlight. */
+/* Draw any Canvas 2D path with cast shadow, rich fill/gradient, volumetric inner shadow, and rim highlight. */
 function shadedShape(g, drawPath, opts = {}) {
     if (!isCtx(g) || typeof drawPath !== 'function') return;
     g.save();
     if (opts.shadow !== false) {
-        g.shadowColor = opts.shadowColor || 'rgba(15,20,28,0.24)';
-        g.shadowBlur = Number.isFinite(opts.shadowBlur) ? opts.shadowBlur : 16;
+        g.shadowColor = opts.shadowColor || 'rgba(10,15,28,0.28)';
+        g.shadowBlur = Number.isFinite(opts.shadowBlur) ? opts.shadowBlur : 18;
         g.shadowOffsetX = Number.isFinite(opts.shadowX) ? opts.shadowX : 0;
-        g.shadowOffsetY = Number.isFinite(opts.shadowY) ? opts.shadowY : 8;
+        g.shadowOffsetY = Number.isFinite(opts.shadowY) ? opts.shadowY : 9;
     }
     drawPath(g);
     if (opts.fill) {
@@ -1008,12 +1008,22 @@ function shadedShape(g, drawPath, opts = {}) {
     g.shadowOffsetX = 0;
     g.shadowOffsetY = 0;
 
-    if (opts.highlight) {
+    if (opts.fill && opts.innerShadow !== false) {
         g.save();
         g.clip();
-        g.strokeStyle = opts.highlight;
-        g.lineWidth = Number.isFinite(opts.highlightWidth) ? opts.highlightWidth : 4;
-        g.translate(0, 1.5);
+        g.strokeStyle = typeof opts.innerShadow === 'string' ? opts.innerShadow : 'rgba(8,12,24,0.18)';
+        g.lineWidth = Number.isFinite(opts.innerShadowWidth) ? opts.innerShadowWidth : 7;
+        g.translate(-2, -3.5);
+        drawPath(g);
+        g.stroke();
+        g.restore();
+    }
+    if (opts.fill && opts.highlight !== false) {
+        g.save();
+        g.clip();
+        g.strokeStyle = typeof opts.highlight === 'string' ? opts.highlight : 'rgba(255,255,255,0.32)';
+        g.lineWidth = Number.isFinite(opts.highlightWidth) ? opts.highlightWidth : 5;
+        g.translate(1.5, 2.5);
         drawPath(g);
         g.stroke();
         g.restore();
@@ -1843,11 +1853,23 @@ function morphPoly(g, ptsA, ptsB, u = 0, opts = {}) {
     }, opts);
 }
 
-/* Kinetic word-highlighted Shorts captions rendered in the lower-third safe zone.
-   Accepts UnrealSpeech word timestamps: [{ word|text, start|start_time, end|end_time }, ...]. */
-function renderCaptions(ctx, t, env, rawWords) {
+let customCaptionStyle = null;
+function setCaptionStyle(styleId) {
+    if (typeof styleId === 'string' && styleId.trim()) {
+        customCaptionStyle = styleId.trim().toLowerCase();
+    }
+    return customCaptionStyle;
+}
+
+/* Multi-style kinetic Shorts captions rendered in the lower-third safe zone.
+   Supports: 'off', 'hormozi_gold', 'pill_lime', 'neon_cyan', 'karaoke_coral', 'typewriter_noir', 'bounce_multi'. */
+function renderCaptions(ctx, t, env, rawWords, styleOverride = null) {
     if (!isCtx(ctx) || !env || !Array.isArray(rawWords) || !rawWords.length) return;
-    // Normalize word items once and cache on the array object.
+    const mode = String(
+        styleOverride || customCaptionStyle || (typeof window !== 'undefined' && window.__SHORTCLIPR_CAPTION_STYLE__) || 'hormozi_gold'
+    ).toLowerCase();
+    if (mode === 'off' || mode === 'none' || mode === 'disabled') return;
+
     if (!rawWords._chunks) {
         const words = [];
         for (let i = 0; i < rawWords.length; i++) {
@@ -1857,9 +1879,8 @@ function renderCaptions(ctx, t, env, rawWords) {
             const start = Number(w.start ?? w.start_time ?? w.startTime);
             const end = Number(w.end ?? w.end_time ?? w.endTime);
             if (!text || !Number.isFinite(start) || !Number.isFinite(end)) continue;
-            words.push({ text, start, end: Math.max(start + 0.05, end) });
+            words.push({ text, start, end: Math.max(start + 0.05, end), idx: words.length });
         }
-        // Group into punchy 2-3 word chunks (never exceeding 18 chars per chunk).
         const chunks = [];
         let cur = [];
         let curLen = 0;
@@ -1900,42 +1921,148 @@ function renderCaptions(ctx, t, env, rawWords) {
 
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.font = `900 ${fontSize}px "Noto Sans", "Liberation Sans", sans-serif`;
+    const fontFamily = mode === 'typewriter_noir'
+        ? `"Liberation Mono", "Courier New", monospace`
+        : `"Noto Sans", "Liberation Sans", sans-serif`;
+    ctx.font = `900 ${fontSize}px ${fontFamily}`;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     ctx.lineJoin = 'round';
     ctx.miterLimit = 2;
 
-    const spaceW = ctx.measureText(' ').width * 0.85;
-    const items = active.words.map((w) => {
-        const label = w.text.toUpperCase();
+    const spaceW = ctx.measureText(' ').width * 0.88;
+    const bounceColors = ['#fde047', '#38bdf8', '#fb7185', '#4ade80'];
+    const items = active.words.map((w, idx) => {
+        const label = mode === 'typewriter_noir' ? w.text : w.text.toUpperCase();
         const isCurrent = t >= w.start && t <= w.end + 0.04;
-        const pop = isCurrent ? 1 + 0.08 * Math.sin(clamp((t - w.start) / 0.14, 0, 1) * Math.PI) : 1;
+        const isPast = t > w.end + 0.04;
+        const isStarted = t >= w.start - 0.02;
+        const wordProg = clamp((t - w.start) / Math.max(0.08, w.end - w.start), 0, 1);
+        const age = Math.max(0, t - w.start);
+        let pop = 1;
+        let dy = 0;
+        if (mode === 'bounce_multi') {
+            pop = isStarted ? 1 + 0.22 * Math.exp(-age * 11) * Math.sin(age * 26) : 0.01;
+            dy = isStarted ? -10 * Math.exp(-age * 10) * Math.sin(age * 20) : 14;
+        } else if (mode === 'neon_cyan') {
+            pop = isCurrent ? 1.08 : 1;
+            dy = isCurrent ? -6 * Math.sin(clamp(age / 0.18, 0, 1) * Math.PI) : 0;
+        } else if (mode === 'pill_lime') {
+            pop = isCurrent ? 1.06 : 1;
+        } else {
+            pop = isCurrent ? 1 + 0.10 * Math.sin(clamp(age / 0.15, 0, 1) * Math.PI) : 1;
+        }
         const width = ctx.measureText(label).width;
-        return { label, isCurrent, pop, width };
+        return { label, isCurrent, isPast, isStarted, wordProg, pop, dy, width, colorIdx: (w.idx ?? idx) % bounceColors.length };
     });
+
+    const visibleItems = mode === 'typewriter_noir' ? items.filter((it) => it.isStarted) : items;
+    if (!visibleItems.length) {
+        ctx.restore();
+        return;
+    }
+
     const totalW = items.reduce((s, it) => s + it.width, 0) + spaceW * Math.max(0, items.length - 1);
     const fit = totalW > W * 0.86 ? (W * 0.86) / totalW : 1;
-    let cursorX = (W - totalW * fit) / 2;
+    const blockW = totalW * fit;
+    let cursorX = (W - blockW) / 2;
+
+    if (mode === 'karaoke_coral' || mode === 'typewriter_noir' || mode === 'pill_lime') {
+        const padX = Math.round(fontSize * 0.52);
+        const padY = Math.round(fontSize * 0.36);
+        const boxX = cursorX - padX;
+        const boxY = y - (fontSize * fit) / 2 - padY;
+        const boxW = blockW + padX * 2;
+        const boxH = fontSize * fit + padY * 2;
+        const rad = mode === 'typewriter_noir' ? 10 : Math.round(boxH * 0.36);
+        ctx.save();
+        ctx.fillStyle = mode === 'typewriter_noir' ? 'rgba(7, 10, 18, 0.84)' : 'rgba(12, 16, 28, 0.72)';
+        ctx.strokeStyle = mode === 'typewriter_noir' ? 'rgba(163, 230, 53, 0.45)' : 'rgba(255, 255, 255, 0.16)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(boxX, boxY, boxW, boxH, rad);
+        else ctx.rect(boxX, boxY, boxW, boxH);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+    }
 
     for (let i = 0; i < items.length; i++) {
         const it = items[i];
-        const cx = cursorX + (it.width * fit) / 2;
+        const wordW = it.width * fit;
+        const cx = cursorX + wordW / 2;
+        if (mode === 'typewriter_noir' && !it.isStarted) {
+            cursorX += (it.width + spaceW) * fit;
+            continue;
+        }
         ctx.save();
-        ctx.translate(cx, y);
+        ctx.translate(cx, y + it.dy);
         ctx.scale(it.pop * fit, it.pop * fit);
         ctx.translate(-it.width / 2, 0);
-        ctx.shadowColor = 'rgba(0,0,0,0.45)';
-        ctx.shadowBlur = Math.round(fontSize * 0.18);
-        ctx.shadowOffsetY = Math.round(fontSize * 0.08);
-        ctx.strokeStyle = '#111111';
-        ctx.lineWidth = Math.max(6, Math.round(fontSize * 0.22));
-        ctx.strokeText(it.label, 0, 0);
-        ctx.shadowColor = 'transparent';
-        ctx.shadowBlur = 0;
-        ctx.shadowOffsetY = 0;
-        ctx.fillStyle = it.isCurrent ? '#facc15' : '#ffffff';
-        ctx.fillText(it.label, 0, 0);
+
+        if (mode === 'pill_lime' && it.isCurrent) {
+            const pPadX = Math.round(fontSize * 0.24);
+            const pPadY = Math.round(fontSize * 0.18);
+            ctx.fillStyle = '#bdff32';
+            ctx.beginPath();
+            if (ctx.roundRect) ctx.roundRect(-pPadX, -fontSize / 2 - pPadY, it.width + pPadX * 2, fontSize + pPadY * 2, Math.round(fontSize * 0.28));
+            else ctx.rect(-pPadX, -fontSize / 2 - pPadY, it.width + pPadX * 2, fontSize + pPadY * 2);
+            ctx.fill();
+            ctx.fillStyle = '#111111';
+            ctx.fillText(it.label, 0, 0);
+        } else if (mode === 'neon_cyan') {
+            ctx.shadowColor = it.isCurrent ? '#ff2e93' : '#00f0ff';
+            ctx.shadowBlur = it.isCurrent ? Math.round(fontSize * 0.55) : Math.round(fontSize * 0.22);
+            ctx.strokeStyle = '#070a14';
+            ctx.lineWidth = Math.max(5, Math.round(fontSize * 0.18));
+            ctx.strokeText(it.label, 0, 0);
+            ctx.fillStyle = it.isCurrent ? '#00f0ff' : '#f8fafc';
+            ctx.fillText(it.label, 0, 0);
+        } else if (mode === 'karaoke_coral') {
+            ctx.fillStyle = 'rgba(248, 250, 252, 0.45)';
+            ctx.fillText(it.label, 0, 0);
+            const fillRatio = it.isPast ? 1 : (it.isCurrent ? it.wordProg : 0);
+            if (fillRatio > 0.01) {
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(0, -fontSize, it.width * fillRatio, fontSize * 2);
+                ctx.clip();
+                ctx.fillStyle = it.isCurrent ? '#ff6b4a' : '#38bdf8';
+                ctx.fillText(it.label, 0, 0);
+                ctx.restore();
+            }
+        } else if (mode === 'typewriter_noir') {
+            ctx.fillStyle = it.isCurrent ? '#a3e635' : '#f8fafc';
+            ctx.fillText(it.label, 0, 0);
+            if (it.isCurrent) {
+                ctx.fillStyle = '#a3e635';
+                ctx.fillRect(it.width + 6, -fontSize * 0.38, Math.max(6, fontSize * 0.16), fontSize * 0.76);
+            }
+        } else if (mode === 'bounce_multi') {
+            ctx.shadowColor = 'rgba(0,0,0,0.5)';
+            ctx.shadowBlur = Math.round(fontSize * 0.18);
+            ctx.shadowOffsetY = Math.round(fontSize * 0.08);
+            ctx.strokeStyle = '#111111';
+            ctx.lineWidth = Math.max(6, Math.round(fontSize * 0.22));
+            ctx.strokeText(it.label, 0, 0);
+            ctx.shadowColor = 'transparent';
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = it.isCurrent ? bounceColors[it.colorIdx] : '#ffffff';
+            ctx.fillText(it.label, 0, 0);
+        } else {
+            ctx.shadowColor = 'rgba(0,0,0,0.45)';
+            ctx.shadowBlur = Math.round(fontSize * 0.18);
+            ctx.shadowOffsetY = Math.round(fontSize * 0.08);
+            ctx.strokeStyle = '#111111';
+            ctx.lineWidth = Math.max(6, Math.round(fontSize * 0.22));
+            ctx.strokeText(it.label, 0, 0);
+            ctx.shadowColor = 'transparent';
+            ctx.shadowBlur = 0;
+            ctx.shadowOffsetY = 0;
+            ctx.fillStyle = it.isCurrent ? '#facc15' : '#ffffff';
+            ctx.fillText(it.label, 0, 0);
+        }
+
         ctx.restore();
         cursorX += (it.width + spaceW) * fit;
     }
@@ -2368,6 +2495,7 @@ window.ShortcliprStyles = Object.freeze({
     timelineTrack,
     calloutBracket,
     morphPoly,
+    setCaptionStyle,
     renderCaptions,
     flowPath,
     particles,

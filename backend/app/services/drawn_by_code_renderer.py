@@ -233,8 +233,10 @@ class DrawnByCodeRenderer:
                 json.dumps({"version": 1, "generator": "shortclipr"}), encoding="utf-8",
             )
             captions = plan.get("captions")
-            if isinstance(captions, list) and captions:
+            caption_style = str(plan.get("caption_style") or "hormozi_gold").strip().lower()
+            if caption_style != "off" and isinstance(captions, list) and captions:
                 (scene_dir / "captions.js").write_text(
+                    "window.__SHORTCLIPR_CAPTION_STYLE__ = " + json.dumps(caption_style) + ";\n"
                     "window.__SHORTCLIPR_CAPTIONS__ = " + json.dumps(captions, ensure_ascii=False) + ";\n",
                     encoding="utf-8",
                 )

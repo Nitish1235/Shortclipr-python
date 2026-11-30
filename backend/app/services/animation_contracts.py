@@ -1,6 +1,7 @@
 """Contracts and guardrails for ShortClipr's shot-based 2D animation pipeline."""
 from __future__ import annotations
 
+import colorsys
 import re
 from typing import Any
 
@@ -162,23 +163,53 @@ _DEFAULT_PALETTES_BY_STYLE: dict[str, dict[str, str]] = {
     "blueprint": {"bg": "#0e2845", "bg2": "#163c66", "ink": "#f1f4e8", "primary": "#78c9d0", "accent": "#f2c86a", "secondary": "#4682b4"},
     "line": {"bg": "#f8f7f1", "bg2": "#ece9de", "ink": "#202628", "primary": "#557d79", "accent": "#d56b4b", "secondary": "#8a9996"},
     "pixel-art": {"bg": "#162030", "bg2": "#22334a", "ink": "#f2f0d5", "primary": "#69c5a6", "accent": "#f2b84b", "secondary": "#e06343"},
-    "cinematic-editorial": {"bg": "#1b232b", "bg2": "#2b3844", "ink": "#f4efe4", "primary": "#59948c", "accent": "#e06343", "secondary": "#e9c46a"},
-    "isometric-technical": {"bg": "#e6ecf0", "bg2": "#d2dde4", "ink": "#223342", "primary": "#44848c", "accent": "#e17b42", "secondary": "#5c768d"},
-    "layered-paper": {"bg": "#efe5d3", "bg2": "#dfd0b6", "ink": "#3b322a", "primary": "#6b8c81", "accent": "#d36f50", "secondary": "#c9a259"},
+    "cinematic-editorial": {"bg": "#0D1526", "bg2": "#1A2947", "ink": "#F8FAFC", "primary": "#38BDF8", "accent": "#FF5C4D", "secondary": "#FBBF24"},
+    "isometric-technical": {"bg": "#0B192C", "bg2": "#132A4A", "ink": "#E2E8F0", "primary": "#38BDF8", "accent": "#A3E635", "secondary": "#F59E0B"},
+    "layered-paper": {"bg": "#F3EAD8", "bg2": "#E4D5B7", "ink": "#2C2520", "primary": "#4A7C74", "accent": "#D96B43", "secondary": "#D4A03E"},
 }
 
 
+def _parse_hex_rgb(value: str) -> tuple[float, float, float] | None:
+    s = value.strip()
+    if not s.startswith("#"):
+        return None
+    h = s[1:]
+    if len(h) == 3:
+        h = "".join(ch * 2 for ch in h)
+    if len(h) < 6:
+        return None
+    try:
+        r = int(h[0:2], 16) / 255.0
+        g = int(h[2:4], 16) / 255.0
+        b = int(h[4:6], 16) / 255.0
+        return r, g, b
+    except ValueError:
+        return None
+
+
 def validate_visual_direction(value: Any, style_id: str) -> dict[str, Any]:
-    """Normalize DeepSeek's topic-specific visualography decision with safe fallbacks."""
+    """Normalize DeepSeek's topic-specific visualography decision and prevent muddy/dull palettes."""
     raw = value if isinstance(value, dict) else {}
     default_pal = _DEFAULT_PALETTES_BY_STYLE.get(style_id, _DEFAULT_PALETTES_BY_STYLE["cinematic-editorial"])
     raw_pal = raw.get("palette") if isinstance(raw.get("palette"), dict) else {}
 
     def clean_color(key: str) -> str:
         candidate = raw_pal.get(key)
-        if isinstance(candidate, str) and re.fullmatch(r"#[0-9a-fA-F]{3,8}|rgba?\([^)]+\)", candidate.strip()):
-            return candidate.strip()
-        return default_pal[key]
+        if not (isinstance(candidate, str) and re.fullmatch(r"#[0-9a-fA-F]{3,8}|rgba?\([^)]+\)", candidate.strip())):
+            return default_pal[key]
+        col = candidate.strip()
+        rgb = _parse_hex_rgb(col)
+        if rgb is None:
+            return col
+        r, g, b = rgb
+        _h, s, v = colorsys.rgb_to_hsv(r, g, b)
+        # Prevent muddy desaturated or overly dark focal colors on primary/accent/secondary.
+        if key in {"primary", "accent", "secondary"} and (s < 0.36 or v < 0.45):
+            return default_pal[key]
+        # Prevent dirty dark-brown/maroon backgrounds (e.g. #2a1515) on dark-mode styles; keep rich cool midnight/indigo.
+        if key in {"bg", "bg2"} and v < 0.38 and r > b * 1.25:
+            return default_pal[key]
+        return col
 
     palette = {key: clean_color(key) for key in ("bg", "bg2", "ink", "primary", "accent", "secondary")}
 

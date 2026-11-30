@@ -32,12 +32,47 @@ LEGACY_STYLE_IDS = frozenset({
 
 SUPPORTED_STYLE_IDS = LEGACY_STYLE_IDS | frozenset({"cinematic-editorial", "isometric-technical", "layered-paper"})
 
+SUPPORTED_CAPTION_STYLES = frozenset({
+    "off",
+    "hormozi_gold",
+    "pill_lime",
+    "neon_cyan",
+    "karaoke_coral",
+    "typewriter_noir",
+    "bounce_multi",
+})
+DEFAULT_CAPTION_STYLE = "hormozi_gold"
+
+
+def strip_caption_suffix(value: Any) -> str:
+    """Strip any `|captions:<style_id>` tag from a stored visual_style value."""
+    if not isinstance(value, str):
+        return ""
+    base, *_ = value.split("|captions:", 1)
+    return base.strip()
+
+
+def extract_caption_style(value: Any, fallback: str = DEFAULT_CAPTION_STYLE) -> str:
+    """Extract a validated caption style ID from a `visual_style` string or explicit ID."""
+    if not isinstance(value, str) or not value.strip():
+        return fallback
+    raw = value.strip()
+    if "|captions:" in raw:
+        _, tag = raw.split("|captions:", 1)
+        candidate = tag.strip().lower()
+        if candidate in SUPPORTED_CAPTION_STYLES:
+            return candidate
+    lowered = raw.lower()
+    if lowered in SUPPORTED_CAPTION_STYLES:
+        return lowered
+    return fallback
+
 
 def resolve_visual_style(value: Any) -> str | None:
     """Resolve a stored UI label or legacy style ID to a renderer style ID."""
     if not isinstance(value, str) or not value.strip():
         raise ValueError("Project visual_style must be a non-empty string")
-    normalized = value.strip()
+    normalized = strip_caption_suffix(value)
     if normalized in UI_STYLE_ALIASES:
         return UI_STYLE_ALIASES[normalized]
     if normalized in SUPPORTED_STYLE_IDS:

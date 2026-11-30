@@ -908,8 +908,13 @@ async def run_render(
         }
 
         # ── Download narration & optional word timestamps for captions ───
+        from ..services.style_registry import extract_caption_style
+        caption_style = extract_caption_style(
+            program.get("caption_style") or project.get("visual_style") or ""
+        )
+        plan["caption_style"] = caption_style
         captions_data: list[dict[str, Any]] = []
-        if project.get("timestamps_object"):
+        if caption_style != "off" and project.get("timestamps_object"):
             ts_path = Path(tempfile.mkdtemp(prefix="shortclipr-ts-")) / "timestamps.json"
             try:
                 await storage.download_private(project["timestamps_object"], ts_path)

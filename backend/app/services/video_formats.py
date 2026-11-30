@@ -366,7 +366,8 @@ def resolve_video_format(
         format_key = _FORMAT_BY_UI_NAME[lowered_type]
         return dict(VIDEO_FORMAT_PROFILES[format_key])
 
-    text = f"{brief or ''} {raw_type} {visual_style or ''}".lower()
+    clean_style = (visual_style or "").split("|captions:", 1)[0].strip()
+    text = f"{brief or ''} {raw_type} {clean_style}".lower()
     best_key: str | None = None
     best_score = 0
     for format_key, keywords in _AUTO_KEYWORD_RULES:
@@ -381,7 +382,7 @@ def resolve_video_format(
     if best_key and best_score > 0:
         return dict(VIDEO_FORMAT_PROFILES[best_key])
 
-    style_hint = (visual_style or "").strip().lower()
+    style_hint = clean_style.lower()
     if style_hint in {"paper craft", "layered-paper", "paper-cutout"}:
         return dict(VIDEO_FORMAT_PROFILES["paper_fable"])
     if style_hint in {"diagrammatic", "isometric-technical", "blueprint"}:
