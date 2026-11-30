@@ -96,7 +96,7 @@ STUDIO VISUAL DIRECTION — HOW EVERY FRAME, OBJECT, COLOR & BACKGROUND MUST LOO
    - Frame the Hero Subject at ~45%–70% of canvas width in Shot 0 so its characteristic outer silhouette is unmistakably recognizable in <0.5s even on mute.
    - Share a top-level `STAGE` coordinate map (`horizonY`, `groundY`, focal `(x, y)` anchors) and a shared hero-subject helper in one consistent orientation across shots; use `ShortcliprStyles.cameraRig(g, env, { cx, cy, zoom })` and clipped cutaway windows (`g.clip()`) so close-ups remain visually anchored inside the recognizable whole subject.
 5. Deterministic & CPU-Fast:
-   - Always pair `g.save()` / `g.restore()`. Use `Motion.rng` / `Motion.noise1` (never `Math.random`, `Date`, `performance`, `window`, `document`, `fetch`, `eval`, or `mix()`). Avoid `g.filter`, `getImageData`/`putImageData`, and `shadowBlur > 0` inside tight particle loops."""
+   - Always pair `g.save()` / `g.restore()`. Use `Motion.rng` / `Motion.noise1` (never `Math.random`, `Date`, `performance`, `window`, `document`, `fetch`, `eval`, or `mix()`). Avoid `g.filter`, `getImageData`/`putImageData`, and `shadowBlur > 0` inside tight particle loops.
 """.strip()
 
 
