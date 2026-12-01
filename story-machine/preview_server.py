@@ -13,13 +13,14 @@ PORT = 8765
 
 
 class PreviewHandler(SimpleHTTPRequestHandler):
-    allowed_public_files = {"logo.svg", "favicon.svg"}
+    allowed_public_files = {"logo.svg", "favicon.svg", "landing-media-local.js"}
+    allowed_public_dirs = {"clip-types", "seo-assets"}
 
     def translate_path(self, path: str) -> str:
         request_path = Path(unquote(urlparse(path).path).lstrip("/"))
         parts = request_path.parts
 
-        if parts and parts[0] == "story-machine":
+        if parts and parts[0] in {"story-machine", "animation-maker"}:
             relative = Path(*parts[1:]) if len(parts) > 1 else Path("index.html")
             target = (STORY_ROOT / relative).resolve()
             if target == STORY_ROOT or STORY_ROOT in target.parents:
@@ -29,6 +30,14 @@ class PreviewHandler(SimpleHTTPRequestHandler):
 
         if len(parts) == 2 and parts[0] == "public" and parts[1] in self.allowed_public_files:
             return str((PUBLIC_ROOT / parts[1]).resolve())
+
+        if parts:
+            target = (PUBLIC_ROOT / Path(*parts)).resolve()
+            if target == PUBLIC_ROOT or PUBLIC_ROOT in target.parents:
+                if target.is_dir():
+                    target /= "index.html"
+                if target.exists():
+                    return str(target)
 
         return str(STORY_ROOT / "__not_found__")
 

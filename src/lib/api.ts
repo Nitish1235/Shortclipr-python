@@ -119,6 +119,26 @@ class ApiClient {
     }
     return this.request(`/v1/admin/showcase/from-project/${project.id}`,{method:'POST',body:JSON.stringify({description:project.brief.slice(0,220),published:options.published,landingVisible:options.landingVisible})})
   }
+  async assignProjectToLandingSlot(project:AdminJob, slot:string):Promise<LandingMedia>{
+    const form=new FormData()
+    form.set('slot',slot)
+    form.set('title',project.title.slice(0,100))
+    form.set('caption',project.clipType.slice(0,40))
+    if(demoMode){
+      const mediaUrl=project.outputUrl||project.posterUrl||'/clip-types/animated-explainer.jpg'
+      const response=await fetch(mediaUrl)
+      if(!response.ok)throw new Error('Could not read clip media in local demo')
+      const blob=await response.blob()
+      const ext=blob.type.includes('video')?'mp4':'jpg'
+      form.set('media',new File([blob],`${project.id}.${ext}`,{type:blob.type||'image/jpeg'}))
+      return this.uploadLandingMedia(form)
+    }
+    const response=await fetch(`${configuredBase}/v1/projects/${project.id}/media`,{headers:this.token?{Authorization:`Bearer ${this.token}`}:{}})
+    if(!response.ok)throw new Error('Could not load generated video to place on landing page')
+    const blob=await response.blob()
+    form.set('media',new File([blob],`${project.id}.mp4`,{type:blob.type||'video/mp4'}))
+    return this.uploadLandingMedia(form)
+  }
   async checkout(plan:'starter'|'creator'|'studio'):Promise<void>{
     if(demoMode){throw new Error('Checkout is disabled in local demo mode')}
     const result=await this.request<{checkoutUrl:string;sessionId:string}>('/v1/billing/checkout',{method:'POST',body:JSON.stringify({plan})})

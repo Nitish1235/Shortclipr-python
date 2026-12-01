@@ -11,15 +11,20 @@ const read = <T,>(key: string, fallback: T): T => {
 }
 const write = (key: string, value: unknown) => localStorage.setItem(key, JSON.stringify(value))
 
-const starterProjects: Project[] = []
+const starterProjects: Project[] = [
+  { id:'demo-job-gps', title:'How GPS Satellites Bend Time', brief:'Explain how atomic clocks on GPS satellites adjust for relativity every day.', clipType:'Animated Explainer', department:'learn', language:'English (US)', voiceId:'af_bella', visualStyle:'Editorial 2D Cinema', durationSeconds:45, aspectRatio:'9:16', status:'complete', progress:100, creditsReserved:45, posterUrl:'/clip-types/animated-explainer.jpg', createdAt:now(), updatedAt:now() },
+  { id:'demo-job-cosmos', title:'Zoom From a Cell to the Universe', brief:'Continuous cosmic scale journey from a single human cell out to galaxy clusters.', clipType:'Space & Scale Journey', department:'learn', language:'English (US)', voiceId:'am_adam', visualStyle:'Isometric Miniature Cinema', durationSeconds:58, aspectRatio:'9:16', status:'complete', progress:100, creditsReserved:58, posterUrl:'/clip-types/space-scale-journey.jpg', createdAt:now(), updatedAt:now() },
+  { id:'demo-job-shadow', title:'The Shadow That Moved Alone', brief:'A moody horror short where a hallway shadow steps out of sync with its owner.', clipType:'Horror Short', department:'story', language:'English (US)', voiceId:'bm_george', visualStyle:'Dark Noir Mystery', durationSeconds:49, aspectRatio:'9:16', status:'complete', progress:100, creditsReserved:49, posterUrl:'/clip-types/horror-short.jpg', createdAt:now(), updatedAt:now() },
+  { id:'demo-job-press', title:'The 3-Pass Triangle Breaking a Press', brief:'Tactical breakdown of how a three-pass triangle splits a high defensive press.', clipType:'Sports Tactics', department:'engage', language:'English (US)', voiceId:'am_michael', visualStyle:'Cinematic Blueprint', durationSeconds:38, aspectRatio:'9:16', status:'complete', progress:100, creditsReserved:38, posterUrl:'/clip-types/sports-tactics.jpg', createdAt:now(), updatedAt:now() }
+]
 
 const starterClips: ShowcaseClip[] = [
-  { id:'specimen-moon', title:'One Night. No Moon.', description:'A suspense layout specimen. Replace it from Admin with a real exported film.', department:'story', aspectRatio:'9:16', videoUrl:'', published:true, featured:true, landingVisible:true, sortOrder:1, createdAt:now() },
-  { id:'specimen-forever', title:'How Far Is Forever?', description:'A scale-journey specimen for the studio reel.', department:'learn', aspectRatio:'9:16', videoUrl:'', published:true, featured:false, sortOrder:2, createdAt:now() }
+  { id:'specimen-moon', title:'One Night. No Moon.', description:'A suspense layout specimen. Replace it from Admin with a real exported film.', department:'story', aspectRatio:'9:16', videoUrl:'', posterUrl:'/clip-types/horror-short.jpg', published:true, featured:true, landingVisible:true, sortOrder:1, createdAt:now() },
+  { id:'specimen-forever', title:'How Far Is Forever?', description:'A scale-journey specimen for the studio reel.', department:'learn', aspectRatio:'9:16', videoUrl:'', posterUrl:'/clip-types/space-scale-journey.jpg', published:true, featured:false, sortOrder:2, createdAt:now() }
 ]
 
 export const demoStore = {
-  user(): User { return { id:'demo-user', email:'studio@shortclipr.com', fullName:'Nitish', plan:'free', isAdmin:false } },
+  user(): User { return { id:'demo-user', email:'studio@shortclipr.com', fullName:'Nitish', plan:'free', isAdmin:true } },
   projects(): Project[] { return read(PROJECTS_KEY, starterProjects) },
   adminJobs(): AdminJob[] { return this.projects().filter(project=>project.status==='complete').map(project=>({...project,ownerEmail:'creator@shortclipr.com',ownerName:'ShortClipr creator'})) },
   saveProjects(projects: Project[]) { write(PROJECTS_KEY, projects) },

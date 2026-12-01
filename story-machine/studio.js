@@ -1,4 +1,5 @@
 (() => {
+  const LOOP_SECONDS = 10;
   const collections = {
     learn: [
       {slot:'collection_learn_1',label:'EXPLAINER',title:'Make the unseen visible',description:'Turn a difficult idea into a clear visual story.',fallbackImage:'/clip-types/animated-explainer.jpg',href:'/animated-explainer-video-maker/'},
@@ -16,9 +17,46 @@
       {slot:'collection_engage_3',label:'TRANSFORMATION',title:'Show the shift',description:'Turn a before and after into a story.',fallbackImage:'/clip-types/architecture-transformation.jpg',href:'/video-ideas/'}
     ]
   };
+
+  // Auto-play first 10 seconds in an infinite loop when visible in viewport
+  const videoObserver = 'IntersectionObserver' in window
+    ? new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          const vid = entry.target;
+          if (!(vid instanceof HTMLVideoElement)) return;
+          if (entry.isIntersecting) {
+            vid.play().catch(() => {});
+          } else if (vid.dataset.fullPlay !== 'true') {
+            vid.pause();
+          }
+        });
+      }, { threshold: 0.25 })
+    : null;
+
+  function attachTenSecondAutoLoop(video, hostElement) {
+    video.muted = true;
+    video.autoplay = true;
+    video.loop = true;
+    video.playsInline = true;
+    video.preload = 'metadata';
+    video.classList.add('sr-loop-video');
+    if (hostElement) hostElement.classList.add('is-auto-looping');
+
+    video.addEventListener('timeupdate', () => {
+      if (video.dataset.fullPlay !== 'true' && video.currentTime >= LOOP_SECONDS) {
+        video.currentTime = 0;
+        if (video.paused) video.play().catch(() => {});
+      }
+    });
+
+    if (videoObserver) videoObserver.observe(video);
+    else video.play().catch(() => {});
+  }
+
   let landingMedia = [];
   function render(category) {
     const grid = document.querySelector('#collection-grid');
+    if (!grid) return;
     grid.replaceChildren(...collections[category].map(item => {
       const article = document.createElement('article');
       article.className = 'collection-item';
@@ -38,45 +76,62 @@
   document.querySelectorAll('[data-category]').forEach(button => {
     button.setAttribute('aria-pressed', String(button.dataset.category === initialCategory));
     button.addEventListener('click', () => {
-    document.querySelectorAll('[data-category]').forEach(other => other.setAttribute('aria-pressed', String(other === button)));
-    render(button.dataset.category);
+      document.querySelectorAll('[data-category]').forEach(other => other.setAttribute('aria-pressed', String(other === button)));
+      render(button.dataset.category);
     });
   });
   render(initialCategory);
+
   const track = document.querySelector('#live-reel-track');
   const configuredApiBase = document.documentElement.dataset.apiBase || '';
   const apiBase = configuredApiBase.includes('__SHORTCLIPR_API_URL__') ? '' : configuredApiBase.replace(/\/$/, '');
   const localMediaPreview = !apiBase && ['127.0.0.1','localhost','[::1]'].includes(location.hostname);
+
   function reelCard(clip) {
     const item = document.createElement('article');
-    item.className = 'live-reel-card';
+    item.className = 'live-reel-card is-auto-looping';
     item.dataset.clipId = clip.id;
     const visual = document.createElement('div');
     visual.className = 'live-reel-visual';
     const video = document.createElement('video');
     video.src = clip.videoUrl;
-    video.controls = true;
-    video.playsInline = true;
-    video.preload = 'metadata';
-    video.setAttribute('aria-label', `Play ${clip.title}`);
+    video.setAttribute('aria-label', `Auto-looping preview of ${clip.title}`);
     if (clip.posterUrl) video.poster = clip.posterUrl;
+    attachTenSecondAutoLoop(video, item);
     visual.append(video);
+
+    const loopTag = document.createElement('span');
+    loopTag.className = 'sr-loop-badge';
+    loopTag.textContent = '10s LOOP';
+    visual.append(loopTag);
+
     const play = document.createElement('button');
     play.type = 'button';
     play.className = 'clip-play-button';
-    play.textContent = '▶';
-    play.setAttribute('aria-label', `Play ${clip.title}`);
+    play.textContent = '🔊';
+    play.title = 'Watch full video with sound';
+    play.setAttribute('aria-label', `Watch ${clip.title} with sound`);
     play.addEventListener('click', async () => {
-      if (video.paused) {
-        try { await video.play(); } catch { play.textContent = 'Tap video controls to play'; }
+      if (video.dataset.fullPlay !== 'true') {
+        video.dataset.fullPlay = 'true';
+        video.muted = false;
+        video.controls = true;
+        video.currentTime = 0;
+        loopTag.textContent = 'FULL PLAY';
+        play.textContent = '🔇';
+        try { await video.play(); } catch { /* native controls handle playback */ }
       } else {
-        video.pause();
+        video.dataset.fullPlay = 'false';
+        video.muted = true;
+        video.controls = false;
+        video.currentTime = 0;
+        loopTag.textContent = '10s LOOP';
+        play.textContent = '🔊';
+        video.play().catch(() => {});
       }
     });
-    video.addEventListener('play', () => { play.textContent = 'Ⅱ'; play.setAttribute('aria-label', `Pause ${clip.title}`); item.classList.add('is-playing'); });
-    video.addEventListener('pause', () => { play.textContent = '▶'; play.setAttribute('aria-label', `Play ${clip.title}`); item.classList.remove('is-playing'); });
-    video.addEventListener('ended', () => { video.currentTime = 0; });
     visual.append(play);
+
     const caption = document.createElement('div');
     caption.className = 'live-reel-caption';
     const title = document.createElement('b');
@@ -88,16 +143,20 @@
     item.append(visual, caption);
     return item;
   }
+
   fetch(`${apiBase}/v1/landing-reel`).then(response => response.ok ? response.json() : []).then(clips => {
-    if (!Array.isArray(clips)) return;
+    if (!Array.isArray(clips) || !track) return;
     const verticalClips = clips.filter(clip => clip.aspectRatio === '9:16' && clip.videoUrl);
     if (!verticalClips.length) return;
-    document.querySelector('#curated-reel').hidden = false;
+    const curated = document.querySelector('#curated-reel');
+    if (curated) curated.hidden = false;
     track.replaceChildren(...verticalClips.map(reelCard));
   }).catch(() => {});
+
   const landingSlots = [...document.querySelectorAll('[data-landing-slot]')];
   const landingBackgrounds = [...document.querySelectorAll('[data-landing-background]')];
   const originalLandingSlots = new Map(landingSlots.map(element => [element.dataset.landingSlot,element.innerHTML]));
+
   function renderLandingBackground(asset, element) {
     element.classList.add('has-admin-background');
     element.style.setProperty('--admin-background-image', asset.mediaKind === 'image' ? `url("${asset.mediaUrl}")` : 'none');
@@ -105,40 +164,57 @@
     element.querySelector('.landing-background-video')?.remove();
     const video = document.createElement('video');
     video.className = 'landing-background-video'; video.src = asset.mediaUrl;
-    video.muted = true; video.autoplay = true; video.loop = true; video.playsInline = true; video.preload = 'metadata';
+    attachTenSecondAutoLoop(video);
     element.prepend(video);
   }
+
   function renderLandingSlot(asset, element) {
     const media = document.createElement(asset.mediaKind === 'video' ? 'video' : 'img');
     media.src = asset.mediaUrl;
-    if (asset.mediaKind === 'image') { media.alt = asset.title; media.loading = 'lazy'; }
-    else { media.controls = asset.slot === 'screening_feature' || asset.slot === 'landing_hero_clip'; media.muted = asset.slot === 'screening_side'; media.autoplay = asset.slot === 'screening_side'; media.loop = asset.slot === 'screening_side'; media.playsInline = true; media.preload = 'metadata'; media.setAttribute('aria-label',asset.title); }
+    if (asset.mediaKind === 'image') {
+      media.alt = asset.title;
+      media.loading = 'lazy';
+    } else {
+      media.setAttribute('aria-label', asset.title);
+      attachTenSecondAutoLoop(media, element);
+    }
     const visual = document.createElement('div'); visual.className = 'landing-media-visual'; visual.append(media);
     element.replaceChildren(visual);
     element.classList.add('has-admin-media');
   }
+
   const thumbnailCards = [...document.querySelectorAll('[data-thumbnail-slot]')];
   thumbnailCards.forEach(card => { card.dataset.originalLabel = card.querySelector('small').textContent.replace('↗','').trim(); });
+
   function renderThumbnails(media) {
     let replacements = 0;
     thumbnailCards.forEach(card => {
-      const asset = media.find(item => item.slot === card.dataset.thumbnailSlot && item.mediaKind === 'image' && item.mediaUrl);
+      const asset = media.find(item => item.slot === card.dataset.thumbnailSlot && item.mediaUrl);
       const poster = card.querySelector('.example-poster');
       const label = card.querySelector('small');
       poster.replaceChildren();
       if (asset) {
-        const img = document.createElement('img');
-        img.src = asset.mediaUrl; img.alt = asset.title; img.loading = 'lazy';
-        img.addEventListener('error', () => img.remove(), {once:true});
-        poster.append(img);
+        if (asset.mediaKind === 'video') {
+          const vid = document.createElement('video');
+          vid.src = asset.mediaUrl;
+          vid.setAttribute('aria-label', asset.title);
+          attachTenSecondAutoLoop(vid, card);
+          poster.append(vid);
+        } else {
+          const img = document.createElement('img');
+          img.src = asset.mediaUrl; img.alt = asset.title; img.loading = 'lazy';
+          img.addEventListener('error', () => img.remove(), {once:true});
+          poster.append(img);
+        }
         if (!card.closest('[aria-hidden=true]')) replacements++;
       }
       const arrow = document.createElement('span'); arrow.textContent = '↗';
       label.replaceChildren(document.createTextNode((asset?.caption || card.dataset.originalLabel).slice(0,40)), arrow);
     });
     const caption = document.querySelector('#reel-caption');
-    caption.textContent = replacements ? (replacements === 6 ? 'Selected visual stories' : 'Selected visuals & illustrative story concepts') : 'Illustrative story concepts';
+    if (caption) caption.textContent = replacements ? (replacements === 6 ? 'Selected visual stories' : 'Selected visuals & illustrative story concepts') : 'Illustrative story concepts';
   }
+
   function applyLandingMedia(media) {
     if (!Array.isArray(media)) return;
     landingMedia = media;
@@ -146,7 +222,7 @@
     renderThumbnails(media);
     landingSlots.forEach(element => {
       element.innerHTML = originalLandingSlots.get(element.dataset.landingSlot);
-      element.classList.remove('has-admin-media');
+      element.classList.remove('has-admin-media', 'is-auto-looping');
       const asset = media.find(item => item.slot === element.dataset.landingSlot && item.mediaUrl);
       if (asset) renderLandingSlot(asset, element);
     });
@@ -158,6 +234,7 @@
       if (asset) renderLandingBackground(asset, element);
     });
   }
+
   async function loadLandingMedia() {
     if (localMediaPreview) {
       if (!window.shortcliprLocalMedia) return;
@@ -167,6 +244,7 @@
       if (response.ok) applyLandingMedia(await response.json());
     }
   }
+
   loadLandingMedia().catch(() => {});
   if (localMediaPreview && window.shortcliprLocalMedia) window.shortcliprLocalMedia.subscribeLocalMedia(() => loadLandingMedia().catch(() => {}));
   addEventListener('focus', () => loadLandingMedia().catch(() => {}));

@@ -64,22 +64,67 @@ function StudioShell({path,user,credits,children,onSignOut}:{path:string;user:Us
     document.addEventListener('keydown',onKeyDown)
     return()=>{document.removeEventListener('pointerdown',onPointerDown);document.removeEventListener('keydown',onKeyDown)}
   },[accountOpen])
-  return <div className="studio-shell"><aside className={`rail ${open?'open':''}`}><div className="rail-head"><a className="wordmark" href="/animation-maker/"><img src="/logo.svg" alt=""/><span>ShortClipr<i>.</i></span></a><button className="rail-close" onClick={()=>setOpen(false)} aria-label="Close menu">×</button></div><Link className="new-film" to="/studio/create"><span>+</span> Start a new film</Link><nav className="rail-nav" aria-label="Studio navigation"><p>Control room</p>{navItems.slice(0,4).map(([to,icon,label],index)=><Link key={to} to={to} className={active(to)?'active':''}><span className="nav-mark">{icon}</span>{label}<small>0{index+1}</small></Link>)}<p>Studio account</p>{navItems.slice(4).map(([to,icon,label],index)=><Link key={to} to={to} className={active(to)?'active':''}><span className="nav-mark">{icon}</span>{label}<small>0{index+5}</small></Link>)}</nav><div className="rail-foot"><div className="mini-credit"><span><b>{formatRenderTime(credits.remaining)}</b> render time left</span><i><em style={{width:`${creditRatio}%`}}/></i></div><Link className="profile-button" to="/studio/credits"><span>{initials}</span><b>{user.fullName}</b><small>{user.plan} plan</small><i>→</i></Link></div></aside><div className="workbench"><header className="topbar"><button className="menu-button" onClick={()=>setOpen(true)} aria-label="Open menu">☰</button><div><span className="live-dot"/><b>SHORTCLIPR / CREATIVE STUDIO</b><small>{path.replaceAll('/',' / ').toUpperCase()}</small></div><div className="top-actions"><Link className="search-button" to="/studio/projects"><span aria-hidden="true">⌕</span><span>Find a project</span><kbd>Ctrl K</kbd></Link><Link className="top-credit-link" to="/studio/credits" aria-label={`View render time and plan; ${formatRenderTime(credits.remaining)} remaining`}><b>{formatRenderTime(credits.remaining)}</b><small>render time</small></Link><div className="account-menu" ref={accountRef}><button className="account-trigger" type="button" aria-expanded={accountOpen} aria-haspopup="menu" onClick={()=>setAccountOpen(value=>!value)}><span className="top-avatar">{initials}</span><span className="account-trigger-copy"><b>{user.fullName}</b><small>{user.plan} plan</small></span><span className="account-chevron" aria-hidden="true">⌄</span></button>{accountOpen&&<div className="account-popover" role="menu"><div className="account-popover-head"><span className="account-avatar-large">{initials}</span><div><b>{user.fullName}</b><small>{user.email}</small></div></div><div className="account-plan"><span>Current plan</span><b>{user.plan}</b><small>{formatRenderTime(credits.remaining)} render time remaining</small></div><button type="button" role="menuitem" onClick={()=>openAccountRoute('/studio/credits')}>Plan &amp; render time <span>→</span></button><button type="button" role="menuitem" onClick={()=>openAccountRoute('/studio/create')}>Create a video <span>↗</span></button><button className="sign-out-button" type="button" role="menuitem" onClick={signOut}>Sign out <span>↗</span></button></div>}</div></div></header><main id="studio-main">{children}</main></div></div>
+  return <div className="studio-shell"><aside className={`rail ${open?'open':''}`}><div className="rail-head"><a className="wordmark" href="/animation-maker/"><img src="/logo.svg" alt=""/><span>ShortClipr<i>.</i></span></a><button className="rail-close" onClick={()=>setOpen(false)} aria-label="Close menu">×</button></div><Link className="new-film" to="/studio/create"><span>+</span> Start a new film</Link><nav className="rail-nav" aria-label="Studio navigation"><p>Control room</p>{navItems.slice(0,4).map(([to,icon,label],index)=><Link key={to} to={to} className={active(to)?'active':''}><span className="nav-mark">{icon}</span>{label}<small>0{index+1}</small></Link>)}<p>Studio account</p>{navItems.slice(4).map(([to,icon,label],index)=><Link key={to} to={to} className={active(to)?'active':''}><span className="nav-mark">{icon}</span>{label}<small>0{index+5}</small></Link>)}{user.isAdmin&&<Link to="/admin"><span className="nav-mark">⚙</span>Owner console<small>ADM</small></Link>}</nav><div className="rail-foot"><div className="mini-credit"><span><b>{formatRenderTime(credits.remaining)}</b> render time left</span><i><em style={{width:`${creditRatio}%`}}/></i></div><Link className="profile-button" to="/studio/credits"><span>{initials}</span><b>{user.fullName}</b><small>{user.plan} plan</small><i>→</i></Link></div></aside><div className="workbench"><header className="topbar"><button className="menu-button" onClick={()=>setOpen(true)} aria-label="Open menu">☰</button><div><span className="live-dot"/><b>SHORTCLIPR / CREATIVE STUDIO</b><small>{path.replaceAll('/',' / ').toUpperCase()}</small></div><div className="top-actions"><Link className="search-button" to="/studio/projects"><span aria-hidden="true">⌕</span><span>Find a project</span><kbd>Ctrl K</kbd></Link><Link className="top-credit-link" to="/studio/credits" aria-label={`View render time and plan; ${formatRenderTime(credits.remaining)} remaining`}><b>{formatRenderTime(credits.remaining)}</b><small>render time</small></Link><div className="account-menu" ref={accountRef}><button className="account-trigger" type="button" aria-expanded={accountOpen} aria-haspopup="menu" onClick={()=>setAccountOpen(value=>!value)}><span className="top-avatar">{initials}</span><span className="account-trigger-copy"><b>{user.fullName}</b><small>{user.plan} plan</small></span><span className="account-chevron" aria-hidden="true">⌄</span></button>{accountOpen&&<div className="account-popover" role="menu"><div className="account-popover-head"><span className="account-avatar-large">{initials}</span><div><b>{user.fullName}</b><small>{user.email}</small></div></div><div className="account-plan"><span>Current plan</span><b>{user.plan}</b><small>{formatRenderTime(credits.remaining)} render time remaining</small></div><button type="button" role="menuitem" onClick={()=>openAccountRoute('/studio/credits')}>Plan &amp; render time <span>→</span></button><button type="button" role="menuitem" onClick={()=>openAccountRoute('/studio/create')}>Create a video <span>↗</span></button><button className="sign-out-button" type="button" role="menuitem" onClick={signOut}>Sign out <span>↗</span></button></div>}</div></div></header><main id="studio-main">{children}</main></div></div>
 }
 
 
-function AdminShell({user,children,onSignOut}:{user:User;children:ReactNode;onSignOut:()=>void}){
+type AdminSectionId = 'overview' | 'jobs' | 'library' | 'sections' | 'thumbnails' | 'assets' | 'prompts' | 'workers' | 'voices'
+
+const adminNavItems: ReadonlyArray<{ id: AdminSectionId; icon: string; label: string; group: 'content' | 'landing' | 'system' }> = [
+  { id: 'overview', icon: '⌂', label: 'Overview', group: 'content' },
+  { id: 'jobs', icon: '▶', label: 'Video history', group: 'content' },
+  { id: 'library', icon: '▤', label: 'Video library', group: 'content' },
+  { id: 'sections', icon: '◫', label: 'Landing sections', group: 'landing' },
+  { id: 'thumbnails', icon: '⊞', label: 'Landing thumbnails', group: 'landing' },
+  { id: 'assets', icon: '◈', label: 'Public page assets', group: 'landing' },
+  { id: 'prompts', icon: '✦', label: 'Format prompts', group: 'system' },
+  { id: 'workers', icon: '⚡', label: 'Worker capacity', group: 'system' },
+  { id: 'voices', icon: '♫', label: 'Voice previews', group: 'system' },
+]
+
+function isAdminSectionId(value: string | null): value is AdminSectionId {
+  return Boolean(value && adminNavItems.some(item => item.id === value))
+}
+
+function AdminShell({user,activeSection,onSelectSection,children,onSignOut}:{user:User;activeSection:AdminSectionId;onSelectSection:(id:AdminSectionId)=>void;children:ReactNode;onSignOut:()=>void}){
+  const [mobileOpen,setMobileOpen]=useState(false)
   const signOut=()=>{api.signOut();window.google?.accounts.id.disableAutoSelect();onSignOut();go('/login')}
-  const links=[['#admin-landing','Overview'],['#admin-page-assets','Public page assets'],['#landing-thumbnails','Landing thumbnails'],['#landing-visuals','Landing sections'],['#admin-clip-library','Video library'],['#admin-jobs','Completed jobs'],['#admin-format-prompts','Format prompts'],['#admin-workers','Worker capacity'],['#admin-voices','Voice previews']]
+  const activeMeta=adminNavItems.find(item=>item.id===activeSection)??adminNavItems[0]
+  const pick=(id:AdminSectionId)=>{onSelectSection(id);setMobileOpen(false);window.scrollTo({top:0,behavior:'smooth'})}
   return <div className="admin-console">
-    <aside className="admin-console-sidebar">
-      <a className="admin-console-brand" href="/animation-maker/"><img src="/logo.svg" alt=""/><span>ShortClipr / OWNER</span></a>
-      <div><p className="admin-console-overline">Independent control room</p><p className="admin-console-overline">PUBLIC SITE · MEDIA · OPERATIONS</p></div>
-      <nav className="admin-console-nav" aria-label="Admin sections">{links.map(([href,label],index)=><a href={href} key={href}><b>{label}</b><span>0{index+1}</span></a>)}</nav>
-      <div className="admin-console-sidebar-foot"><a href="/animation-maker/" target="_blank" rel="noreferrer">View public website ↗</a><button type="button" onClick={signOut}>Sign out ↗</button></div>
+    <aside className={`admin-console-sidebar ${mobileOpen?'is-open':''}`}>
+      <div className="admin-sidebar-top">
+        <a className="admin-console-brand" href="/animation-maker/"><img src="/logo.svg" alt=""/><span>ShortClipr <small>OWNER</small></span></a>
+        <button type="button" className="admin-mobile-close" onClick={()=>setMobileOpen(false)} aria-label="Close admin menu">×</button>
+      </div>
+      <nav className="admin-console-nav" aria-label="Admin sections">
+        <p className="admin-nav-group-label">Media &amp; Clips</p>
+        {adminNavItems.filter(i=>i.group==='content').map(item=><button type="button" key={item.id} className={activeSection===item.id?'active':''} onClick={()=>pick(item.id)}><span className="admin-nav-icon">{item.icon}</span><b>{item.label}</b></button>)}
+        <p className="admin-nav-group-label">Landing &amp; Public Site</p>
+        {adminNavItems.filter(i=>i.group==='landing').map(item=><button type="button" key={item.id} className={activeSection===item.id?'active':''} onClick={()=>pick(item.id)}><span className="admin-nav-icon">{item.icon}</span><b>{item.label}</b></button>)}
+        <p className="admin-nav-group-label">Engine &amp; Operations</p>
+        {adminNavItems.filter(i=>i.group==='system').map(item=><button type="button" key={item.id} className={activeSection===item.id?'active':''} onClick={()=>pick(item.id)}><span className="admin-nav-icon">{item.icon}</span><b>{item.label}</b></button>)}
+      </nav>
+      <div className="admin-console-sidebar-foot">
+        <Link to="/studio">Creator studio ↗</Link>
+        <a href="/animation-maker/">View public site ↗</a>
+        <button type="button" onClick={signOut}>Sign out ↗</button>
+      </div>
     </aside>
     <div className="admin-console-main">
-      <header className="admin-console-topbar"><div><strong>SHORTCLIPR / OWNER CONSOLE</strong><small>Signed in as {user.fullName} · {user.email}</small></div><div className="admin-console-topbar-actions"><a href="/animation-maker/" target="_blank" rel="noreferrer">View site ↗</a><button type="button" onClick={signOut}>Sign out</button></div></header>
+      <header className="admin-console-topbar">
+        <div className="admin-topbar-left">
+          <button type="button" className="admin-mobile-toggle" onClick={()=>setMobileOpen(true)} aria-label="Open admin menu">☰</button>
+          <div>
+            <strong>{activeMeta.label}</strong>
+            <small>Owner Console · {user.fullName} ({user.email})</small>
+          </div>
+        </div>
+        <div className="admin-console-topbar-actions">
+          <a href="/animation-maker/" target="_blank" rel="noreferrer">Live landing page ↗</a>
+          <button type="button" onClick={signOut}>Sign out</button>
+        </div>
+      </header>
       <main className="admin-console-content">{children}</main>
     </div>
   </div>
@@ -137,7 +182,7 @@ function VoicePicker({voices,value,onChange}:{voices:Voice[];value:string;onChan
 }
 
 function CreatePage({voices,credits,user,onCreated}:{voices:Voice[];credits:CreditBalance;user:User;onCreated:(project:Project)=>void}){
-  const [brief,setBrief]=useState(()=>sessionStorage.getItem('shortclipr.pendingBrief')??'');const [clipType,setClipType]=useState(clipTypes[0].name);const [captionStyle,setCaptionStyle]=useState<string>('hormozi_gold');const [language,setLanguage]=useState('English (US)');const [voiceId,setVoiceId]=useState('scarlett');const [duration,setDuration]=useState(user.plan.toLowerCase()==='free'?10:30);const [aspect,setAspect]=useState<AspectRatio>('9:16');const [busy,setBusy]=useState(false);const [error,setError]=useState('')
+  const [brief,setBrief]=useState(()=>new URLSearchParams(location.search).get('prompt')??sessionStorage.getItem('shortclipr.pendingBrief')??'');const [clipType,setClipType]=useState(clipTypes[0].name);const [captionStyle,setCaptionStyle]=useState<string>('hormozi_gold');const [language,setLanguage]=useState('English (US)');const [voiceId,setVoiceId]=useState('scarlett');const [duration,setDuration]=useState(user.plan.toLowerCase()==='free'?10:30);const [aspect,setAspect]=useState<AspectRatio>('9:16');const [busy,setBusy]=useState(false);const [error,setError]=useState('')
   const selectedFormat=clipTypes.find(type=>type.name===clipType)??clipTypes[0];const department:Department=selectedFormat.department;const style=`${selectedFormat.name}|captions:${captionStyle}`
   const isFreePlan=user.plan.toLowerCase()==='free';const durationOptions=isFreePlan?[10,15,30,45,60]:[15,30,45,60];const cost=estimateCredits(clipType,duration,style);const visibleVoices=voices.filter(voice=>voice.language===language);const languages=[...new Set(voices.map(voice=>voice.language))]
   useEffect(()=>{if(!visibleVoices.some(voice=>voice.id===voiceId)&&visibleVoices[0])setVoiceId(visibleVoices[0].id)},[language,voiceId,visibleVoices])
@@ -706,28 +751,388 @@ function WorkerFleetAdmin(){
   return <section id="admin-workers" className="worker-fleet-admin" aria-live="polite"><div className="worker-fleet-head"><div><p className="kicker">LIVE WORKER CONTROL</p><h2>THE RENDER<br/><em>FLOOR.</em></h2><p>Production capacity is coordinated automatically. Full regions keep new films safely queued until a slot opens.</p></div><button type="button" onClick={()=>void load()}>Refresh now ↻</button></div>{error&&<div className="error-banner">{error}</div>}<div className="worker-fleet-summary"><article><span>ACTIVE RENDERS</span><b>{fleet.runningRender}<small> / {renderCapacity}</small></b><p>Across every production region</p></article><article><span>WAITING SAFELY</span><b>{fleet.queuedRender}</b><p>Queued without consuming retries</p></article><article><span>PLANNING</span><b>{fleet.runningApi}<small> live</small></b><p>{fleet.queuedApi} waiting for scene planning</p></article><article className={fleet.failed24h?'warning':''}><span>FAILED / 24H</span><b>{fleet.failed24h}</b><p>{fleet.failed24h?'Needs operator review':'No exhausted deliveries'}</p></article></div><div className="worker-region-grid">{fleet.regions.map(region=>{const ratio=region.capacity?Math.min(100,region.assigned/region.capacity*100):0;return <article className={`worker-region-card ${region.status}`} key={`${region.jobClass}-${region.region}`}><div><span>{region.jobClass==='render'?'VIDEO PRODUCTION':'STORY PLANNING'}</span><i>{region.status}</i></div><h3>{region.region}</h3><strong>{region.assigned}<small> / {region.capacity} assigned</small></strong><div className="worker-capacity-meter"><i style={{width:`${ratio}%`}}/></div><p>{region.status==='cooldown'?`Routing around this region${region.blockedUntil?` until ${new Date(region.blockedUntil).toLocaleTimeString()}`:''}.`:region.available?`${region.available} slot${region.available===1?'':'s'} ready.`:'New work remains queued.'}</p>{region.lastError&&region.status==='cooldown'&&<small className="worker-region-error">{region.lastError}</small>}</article>})}</div><footer>Updated {new Date(fleet.generatedAt).toLocaleTimeString()} · automatic refresh every 10 seconds</footer></section>
 }
 
-function AdminPage({clips,onChange}:{clips:ShowcaseClip[];onChange:()=>Promise<void>}){
-  const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [jobs,setJobs]=useState<AdminJob[]>([]);const [jobFilter,setJobFilter]=useState('');const [jobsLoading,setJobsLoading]=useState(true);const [voiceLibrary,setVoiceLibrary]=useState<Voice[]>([]);const [voiceResult,setVoiceResult]=useState('')
-  const reloadJobs=useCallback(async()=>{setJobsLoading(true);try{setJobs(await api.adminJobs())}catch(reason){setError(reason instanceof Error?reason.message:'Could not load finished jobs')}finally{setJobsLoading(false)}},[])
+const landingTargetOptions = [
+  { value: 'public_reel', label: 'Public 9:16 Showcase Reel (10s Auto-Loop)' },
+  { value: 'landing_hero_clip', label: 'Hero Featured 9:16 Card (10s Auto-Loop)' },
+  { value: 'screening_feature', label: 'Workflow Output 9:16 Preview (10s Auto-Loop)' },
+  { value: 'landing_hero_background', label: 'Hero Background Loop (10s Auto-Loop)' },
+  { value: 'landing_thumbnail_1', label: 'Moving Strip Slot 1 · Explainers' },
+  { value: 'landing_thumbnail_2', label: 'Moving Strip Slot 2 · Space & Scale' },
+  { value: 'landing_thumbnail_3', label: 'Moving Strip Slot 3 · Mini Stories' },
+  { value: 'landing_thumbnail_4', label: 'Moving Strip Slot 4 · History' },
+  { value: 'landing_thumbnail_5', label: 'Moving Strip Slot 5 · Quizzes' },
+  { value: 'landing_thumbnail_6', label: 'Moving Strip Slot 6 · Maps & Geo' },
+  { value: 'screening_only', label: 'Studio Screening Room Only' },
+] as const
+
+function AdminJobVideoCard({
+  job,
+  showcaseClip,
+  assignedSlots,
+  busy,
+  onPlace,
+}: {
+  job: AdminJob
+  showcaseClip?: ShowcaseClip
+  assignedSlots: string[]
+  busy: boolean
+  onPlace: (job: AdminJob, target: string) => Promise<void>
+}) {
+  const [target, setTarget] = useState<string>('public_reel')
+  const [videoSrc, setVideoSrc] = useState<string>(job.outputUrl || '')
+  const [loadingVideo, setLoadingVideo] = useState(false)
+  const [placing, setPlacing] = useState(false)
+  const [placedNote, setPlacedNote] = useState('')
+  const blobUrlRef = useRef('')
+
+  useEffect(() => {
+    return () => {
+      if (blobUrlRef.current) URL.revokeObjectURL(blobUrlRef.current)
+    }
+  }, [])
+
+  const loadAuthenticatedVideo = async () => {
+    if (videoSrc || loadingVideo) return
+    setLoadingVideo(true)
+    try {
+      const url = await api.projectMedia(job.id)
+      if (url) {
+        if (url.startsWith('blob:')) blobUrlRef.current = url
+        setVideoSrc(url)
+      }
+    } catch {
+      /* Fallback to poster preview in demo or unauthenticated mode */
+    } finally {
+      setLoadingVideo(false)
+    }
+  }
+
+  const handlePlace = async () => {
+    setPlacing(true)
+    setPlacedNote('')
+    try {
+      await onPlace(job, target)
+      const label = landingTargetOptions.find(opt => opt.value === target)?.label.split(' (')[0] || target
+      setPlacedNote(`Placed in ${label}`)
+    } finally {
+      setPlacing(false)
+    }
+  }
+
+  const badges: string[] = []
+  if (showcaseClip?.landingVisible) badges.push('Public 9:16 Reel')
+  else if (showcaseClip?.published) badges.push('Screening Room')
+  assignedSlots.forEach(slot => {
+    const label = landingTargetOptions.find(opt => opt.value === slot)?.label.split(' (')[0]
+    if (label) badges.push(label)
+  })
+
+  return (
+    <article className="admin-job-card">
+      <div className="admin-job-player" data-ratio={job.aspectRatio}>
+        {videoSrc ? (
+          <video controls playsInline preload="metadata" poster={job.posterUrl} src={videoSrc} aria-label={`Play ${job.title}`} />
+        ) : (
+          <button type="button" className="admin-job-poster-btn" onClick={() => void loadAuthenticatedVideo()} aria-label={`Load and play ${job.title}`}>
+            {job.posterUrl ? <img src={job.posterUrl} alt={job.title} loading="lazy" /> : <div className="admin-job-poster-fallback">{job.aspectRatio}</div>}
+            <span className="admin-job-play-badge">{loadingVideo ? '…' : '▶'}</span>
+          </button>
+        )}
+        <span className="admin-job-ratio-pill">{job.aspectRatio}</span>
+        <span className="admin-job-dur-pill">{job.durationSeconds}s</span>
+      </div>
+
+      <div className="admin-job-body">
+        <div className="admin-job-owner">{job.ownerName} · {job.ownerEmail}</div>
+        <h3 title={job.title}>{job.title}</h3>
+        <div className="admin-job-meta">{job.clipType} · {new Date(job.updatedAt).toLocaleDateString()}</div>
+
+        <div className="admin-job-badges">
+          {badges.length ? badges.map(b => <span key={b} className="admin-placement-badge is-live">● {b}</span>) : <span className="admin-placement-badge">Not placed yet</span>}
+        </div>
+      </div>
+
+      <div className="admin-job-placement-bar">
+        <label className="admin-placement-label">
+          <span>Add to landing section</span>
+          <select value={target} onChange={event => setTarget(event.target.value)} disabled={busy || placing}>
+            {landingTargetOptions.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+          </select>
+        </label>
+        <button type="button" className="admin-place-btn" disabled={busy || placing} onClick={() => void handlePlace()}>
+          {placing ? 'Placing…' : 'Add to landing ↗'}
+        </button>
+        {placedNote && <div className="admin-placed-toast" role="status">✓ {placedNote}</div>}
+      </div>
+    </article>
+  )
+}
+
+function AdminPage({
+  clips,
+  activeSection,
+  onSelectSection,
+  onChange,
+}: {
+  clips: ShowcaseClip[]
+  activeSection: AdminSectionId
+  onSelectSection: (id: AdminSectionId) => void
+  onChange: () => Promise<void>
+}) {
+  const [busy,setBusy]=useState(false)
+  const [error,setError]=useState('')
+  const [jobs,setJobs]=useState<AdminJob[]>([])
+  const [landingAssets,setLandingAssets]=useState<LandingMedia[]>([])
+  const [jobFilter,setJobFilter]=useState('')
+  const [jobScope,setJobScope]=useState<'all'|'vertical'|'placed'|'unplaced'>('all')
+  const [jobsLoading,setJobsLoading]=useState(true)
+  const [voiceLibrary,setVoiceLibrary]=useState<Voice[]>([])
+  const [voiceResult,setVoiceResult]=useState('')
+
+  const reloadJobs=useCallback(async()=>{
+    setJobsLoading(true)
+    try{
+      const [nextJobs,nextMedia]=await Promise.all([api.adminJobs(),api.landingMedia(true).catch(()=>[])])
+      setJobs(nextJobs)
+      setLandingAssets(nextMedia)
+    }catch(reason){setError(reason instanceof Error?reason.message:'Could not load finished jobs')}
+    finally{setJobsLoading(false)}
+  },[])
+
   useEffect(()=>{void reloadJobs();api.adminVoices().then(setVoiceLibrary).catch(()=>{})},[reloadJobs])
-  async function submit(event:FormEvent<HTMLFormElement>){event.preventDefault();setBusy(true);setError('');try{const formElement=event.currentTarget;const raw=new FormData(formElement);raw.set('published',String(raw.get('published')==='on'));raw.set('featured',String(raw.get('featured')==='on'));raw.set('landing_visible',String(raw.get('landing_visible')==='on'));await api.uploadShowcase(raw);formElement.reset();await onChange();track('AdminShowcaseUpload')}catch(reason){setError(reason instanceof Error?reason.message:'Upload failed')}finally{setBusy(false)}}
-  const visibleJobs=jobs.filter(job=>`${job.title} ${job.ownerEmail} ${job.clipType}`.toLowerCase().includes(jobFilter.toLowerCase()))
-  const assign=async(job:AdminJob,landingVisible:boolean)=>{setBusy(true);setError('');try{await api.assignProjectToShowcase(job,{landingVisible,published:true});await onChange()}catch(reason){setError(reason instanceof Error?reason.message:'Could not place this job')}finally{setBusy(false)}}
-  const generateVoices=async()=>{setBusy(true);setError('');setVoiceResult('');try{const result=await api.generateVoiceLibrary();setVoiceResult(`${result.generated} of ${result.total} previews are ready${result.failed?`; ${result.failed} need another try`:''}.`);setVoiceLibrary(await api.adminVoices())}catch(reason){setError(reason instanceof Error?reason.message:'Could not generate voice previews')}finally{setBusy(false)}}
-  return <section id="admin-landing" className="studio-page admin-page"><div className="page-intro admin-intro"><div><p className="kicker">06 / ADMIN / MEDIA CONTROL</p><h1>CURATE THE<br/><em>PUBLIC STUDIO.</em></h1></div><div className="admin-stamp">OWNER<br/>ACCESS ↗</div></div>{error&&<div className="error-banner">{error}</div>}<section className="admin-landing-status"><div><p className="kicker">PUBLIC 9:16 GALLERY / LIVE PLACEMENT</p><h2>{clips.filter(clip=>clip.published&&clip.landingVisible).length} CLIPS<br/><em>IN ROTATION.</em></h2></div><p>Only published 9:16 clips marked for the public gallery appear on the landing page. Visitors can tap each finished short to play it.</p></section><StudioPlacementMap/><PublicSiteMediaAdmin/><LandingMediaAdmin thumbnails/><LandingMediaAdmin/><div id="admin-clip-library" className="admin-grid"><form className="upload-panel" onSubmit={submit}><div className="panel-label"><span>UPLOAD A VERTICAL SHORT</span><small>9:16 PUBLIC GALLERY</small></div><h2>ADD A NEW<br/>GALLERY CLIP.</h2><label>Film title<input name="title" required maxLength={80} placeholder="The Moon Before Dark"/></label><div className="admin-fields"><label>Department<select name="department"><option value="learn">Learn & explain</option><option value="story">Story & spectacle</option><option value="engage">Engage & transform</option></select></label><label>Clip format<select name="aspectRatio"><option value="9:16">9:16 · Vertical short</option><option>1:1</option><option>16:9</option></select></label></div><label>Short description<textarea name="description" maxLength={220} placeholder="A one-line note about this film."/></label><label className="file-drop"><span className="file-icon">▶</span><b>Choose the final video</b><small>MP4 or WebM vertical short. Choose 9:16 above, then publish it to the public gallery.</small><input name="video" type="file" accept="video/*" required={!demoMode}/></label><label className="file-drop compact-drop"><span className="file-icon">▧</span><b>Optional poster image</b><small>JPG, PNG or WebP.</small><input name="poster" type="file" accept="image/*"/></label><div className="publish-checks"><label><input name="published" type="checkbox" defaultChecked/>Show in Studio overview & screening room</label><label><input name="landing_visible" type="checkbox" defaultChecked/>Add to public landing reel</label><label><input name="featured" type="checkbox"/>Make Studio premiere</label></div><button className="lime-button" disabled={busy}>{busy?'Uploading…':'Upload & place'} <span>↗</span></button></form><section className="media-library"><div className="section-heading"><div><p className="kicker">CURATED MEDIA LIBRARY</p><h2>EVERY PUBLIC<br/>PLACEMENT.</h2></div><span>{clips.length} clips</span></div><div className="admin-media-list">{clips.length?clips.map(clip=><article className="admin-media-item" key={clip.id}><div className="admin-media-thumb">{clip.videoUrl?<video controls playsInline preload="metadata" poster={clip.posterUrl} src={clip.videoUrl} aria-label={`Preview ${clip.title}`}/>:clip.posterUrl?<img src={clip.posterUrl} alt=""/>:'▶'}</div><div><h3>{clip.title}</h3><p>{departmentName(clip.department)} · {clip.aspectRatio} · {clip.published?'Published':'Draft'}{clip.landingVisible?' · Public gallery':''}{clip.featured?' · Premiere':''}</p></div><div className="admin-media-actions"><button onClick={async()=>{await api.updateShowcase(clip.id,{landingVisible:!clip.landingVisible,published:clip.landingVisible?clip.published:true});await onChange()}}>{clip.landingVisible?'Remove from public gallery':'Add to public gallery'}</button><button onClick={async()=>{await api.updateShowcase(clip.id,{published:!clip.published});await onChange()}}>{clip.published?'Remove from Studio':'Show in Studio'}</button><button className="danger" onClick={async()=>{if(confirm(`Delete “${clip.title}”?`)){await api.deleteShowcase(clip.id);await onChange()}}}>Delete</button></div></article>):<div className="admin-empty"><b>THE SHELF IS EMPTY.</b>Upload a real film or place a finished job below.</div>}</div></section></div><section id="admin-jobs" className="admin-jobs"><div className="admin-jobs-heading"><div><p className="kicker">ALL FINISHED USER JOBS</p><h2>SELECT FROM<br/><em>THE OUTPUT VAULT.</em></h2><p>Every successfully completed generation is available here. Adding one preserves its original output and creates a controlled public placement.</p></div><label><span>⌕</span><input value={jobFilter} onChange={event=>setJobFilter(event.target.value)} placeholder="Find a film, creator or type"/></label></div><div className="admin-job-list">{jobsLoading?<div className="admin-empty">Loading completed jobs…</div>:visibleJobs.length?visibleJobs.map(job=>{const current=clips.find(clip=>clip.sourceProjectId===job.id);return <article className="admin-job" key={job.id}><div className="admin-job-frame">{job.posterUrl?<img src={job.posterUrl} alt=""/>:<span>{job.aspectRatio}</span>}</div><div><p>{job.ownerName} · {job.ownerEmail}</p><h3>{job.title}</h3><small>{job.clipType} · {job.durationSeconds}s · {job.aspectRatio} · completed {new Date(job.updatedAt).toLocaleDateString()}</small></div><div className="admin-job-actions"><span className={current?.landingVisible?'placed':''}>{current?.landingVisible?'In public gallery':current?.published?'In screening room':'Not placed'}</span><button disabled={busy} onClick={()=>assign(job,false)}>Screening room</button><button className="job-primary" disabled={busy} onClick={()=>assign(job,true)}>{current?.landingVisible?'Update gallery':'Add to public gallery'} ↗</button></div></article>}):<div className="admin-empty">No completed jobs match this search.</div>}</div></section><FormatPromptsAdmin/><WorkerFleetAdmin/><section id="admin-voices" className="voice-library-admin"><div><p className="kicker">VOICE PREVIEW LIBRARY</p><h2>MAKE EVERY<br/><em>VOICE PLAYABLE.</em></h2><p>One action creates a short MP3 preview for each supported studio voice, stores its metadata in the database and publishes the preview to the creation desk.</p><button className="lime-button" disabled={busy} onClick={generateVoices}>{busy?'Generating previews…':'Generate all voice previews'} <span>↗</span></button>{voiceResult&&<p className="voice-result">{voiceResult}</p>}</div><div className="voice-admin-grid">{voiceLibrary.map(voice=><article key={voice.id}><b>{voice.name}</b><small>{voice.language}</small>{voice.previewUrl?<audio controls preload="none" src={voice.previewUrl}>Preview unavailable.</audio>:<span>Preview not generated</span>}</article>)}</div></section></section>
+
+  async function submit(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();setBusy(true);setError('')
+    try{
+      const formElement=event.currentTarget
+      const raw=new FormData(formElement)
+      raw.set('published',String(raw.get('published')==='on'))
+      raw.set('featured',String(raw.get('featured')==='on'))
+      raw.set('landing_visible',String(raw.get('landing_visible')==='on'))
+      await api.uploadShowcase(raw)
+      formElement.reset();await onChange();track('AdminShowcaseUpload')
+    }catch(reason){setError(reason instanceof Error?reason.message:'Upload failed')}
+    finally{setBusy(false)}
+  }
+
+  const placeJob=async(job:AdminJob,target:string)=>{
+    setBusy(true);setError('')
+    try{
+      if(target==='public_reel'){
+        await api.assignProjectToShowcase(job,{landingVisible:true,published:true})
+        await onChange()
+      }else if(target==='screening_only'){
+        await api.assignProjectToShowcase(job,{landingVisible:false,published:true})
+        await onChange()
+      }else{
+        await api.assignProjectToLandingSlot(job,target)
+        setLandingAssets(await api.landingMedia(true).catch(()=>landingAssets))
+      }
+    }catch(reason){
+      setError(reason instanceof Error?reason.message:'Could not place this clip on the landing page')
+      throw reason
+    }finally{setBusy(false)}
+  }
+
+  const generateVoices=async()=>{
+    setBusy(true);setError('');setVoiceResult('')
+    try{
+      const result=await api.generateVoiceLibrary()
+      setVoiceResult(`${result.generated} of ${result.total} previews are ready${result.failed?`; ${result.failed} need another try`:''}.`)
+      setVoiceLibrary(await api.adminVoices())
+    }catch(reason){setError(reason instanceof Error?reason.message:'Could not generate voice previews')}
+    finally{setBusy(false)}
+  }
+
+  const publicClipsCount=clips.filter(clip=>clip.published&&clip.landingVisible).length
+  const visibleJobs=jobs.filter(job=>{
+    const matchesText=`${job.title} ${job.ownerEmail} ${job.ownerName} ${job.clipType}`.toLowerCase().includes(jobFilter.toLowerCase())
+    if(!matchesText)return false
+    const isPlaced=Boolean(clips.find(c=>c.sourceProjectId===job.id&&c.landingVisible)||landingAssets.some(a=>a.title===job.title))
+    if(jobScope==='vertical')return job.aspectRatio==='9:16'
+    if(jobScope==='placed')return isPlaced
+    if(jobScope==='unplaced')return !isPlaced
+    return true
+  })
+
+  return (
+    <section className="admin-section-view">
+      {error&&<div className="error-banner" role="alert">{error}</div>}
+
+      {activeSection==='overview'&&(
+        <div className="admin-overview-stack">
+          <div className="page-intro admin-intro">
+            <div>
+              <p className="kicker">OWNER CONTROL ROOM</p>
+              <h1>Curate the <em>public studio.</em></h1>
+            </div>
+            <button type="button" className="admin-place-btn" onClick={()=>onSelectSection('jobs')}>Open Video History ▶</button>
+          </div>
+
+          <div className="admin-kpi-grid">
+            <article className="admin-kpi-card is-accent">
+              <span>PUBLIC 9:16 REEL</span>
+              <strong>{publicClipsCount}</strong>
+              <p>Clips auto-looping (10s) on the live landing page</p>
+            </article>
+            <article className="admin-kpi-card">
+              <span>GENERATED CLIPS</span>
+              <strong>{jobs.length}</strong>
+              <p>Completed user &amp; studio videos in Video History</p>
+            </article>
+            <article className="admin-kpi-card">
+              <span>LANDING SLOTS</span>
+              <strong>{landingAssets.length}</strong>
+              <p>Custom hero, workflow &amp; thumbnail placements active</p>
+            </article>
+            <article className="admin-kpi-card">
+              <span>SHOWCASE LIBRARY</span>
+              <strong>{clips.length}</strong>
+              <p>Total curated clips across landing &amp; screening room</p>
+            </article>
+          </div>
+
+          <section className="studio-placement-map">
+            <div className="placement-map-head">
+              <div>
+                <p className="kicker">JUMP TO ANY SECTION</p>
+                <h2>Manage every surface <em>without scrolling.</em></h2>
+              </div>
+              <p>Each admin workflow now lives in its own dedicated page from the fixed left menu.</p>
+            </div>
+            <div className="placement-map-grid">
+              <button type="button" className="placement-route" onClick={()=>onSelectSection('jobs')}><span>Play &amp; Assign</span><b>Video History</b><p>Watch generated 9:16 clips and place any clip into landing showcase sections.</p><small>Open Video History ↗</small></button>
+              <button type="button" className="placement-route" onClick={()=>onSelectSection('library')}><span>Upload &amp; Curate</span><b>Video Library</b><p>Upload MP4s directly and toggle public gallery or Studio screening visibility.</p><small>Open Video Library ↗</small></button>
+              <button type="button" className="placement-route" onClick={()=>onSelectSection('sections')}><span>Hero &amp; Workflow</span><b>Landing Sections</b><p>Manage hero featured clip, background loop, workflow output, and clip-type visuals.</p><small>Open Landing Sections ↗</small></button>
+              <button type="button" className="placement-route" onClick={()=>onSelectSection('thumbnails')}><span>6-Card Strip</span><b>Landing Thumbnails</b><p>Customize the 6 moving 9:16 portrait cards in the Action Gallery strip.</p><small>Open Thumbnails ↗</small></button>
+              <button type="button" className="placement-route" onClick={()=>onSelectSection('assets')}><span>68 SEO Pages</span><b>Public Page Assets</b><p>Swap shared artwork across all public SEO pages with revision history.</p><small>Open Page Assets ↗</small></button>
+              <button type="button" className="placement-route" onClick={()=>onSelectSection('prompts')}><span>AI Direction</span><b>Format Prompts</b><p>Customize aesthetic, story planner, and Canvas 2D directives per visual format.</p><small>Open Format Prompts ↗</small></button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {activeSection==='jobs'&&(
+        <section id="admin-jobs" className="admin-jobs-page">
+          <div className="admin-jobs-heading">
+            <div>
+              <p className="kicker">VIDEO HISTORY &amp; LANDING PLACEMENT</p>
+              <h2>Play generated clips.<br/><em>Showcase anywhere.</em></h2>
+              <p>Every completed generation appears below as a playable 9:16 card. Pick any landing page showcase section below a clip to feature it with a 10-second infinite auto-loop.</p>
+            </div>
+            <div className="admin-jobs-controls">
+              <label className="admin-search-box">
+                <span>⌕</span>
+                <input value={jobFilter} onChange={event=>setJobFilter(event.target.value)} placeholder="Search title, creator, or clip type"/>
+              </label>
+              <button type="button" className="admin-ghost-btn" onClick={()=>void reloadJobs()} disabled={jobsLoading}>Refresh ↻</button>
+            </div>
+          </div>
+
+          <div className="admin-filter-pills" role="group" aria-label="Filter video history">
+            {([['all',`All (${jobs.length})`],['vertical','9:16 Vertical'],['placed','Placed on Landing'],['unplaced','Not Placed']] as const).map(([key,label])=>(
+              <button type="button" key={key} className={jobScope===key?'active':''} onClick={()=>setJobScope(key)}>{label}</button>
+            ))}
+          </div>
+
+          {jobsLoading ? (
+            <div className="admin-empty">Loading generated video history…</div>
+          ) : visibleJobs.length ? (
+            <div className="admin-job-cards">
+              {visibleJobs.map(job=>{
+                const currentClip=clips.find(clip=>clip.sourceProjectId===job.id)
+                const assignedSlots=landingAssets.filter(asset=>asset.title===job.title).map(asset=>asset.slot)
+                return <AdminJobVideoCard key={job.id} job={job} showcaseClip={currentClip} assignedSlots={assignedSlots} busy={busy} onPlace={placeJob}/>
+              })}
+            </div>
+          ) : (
+            <div className="admin-empty">No completed video clips match this filter.</div>
+          )}
+        </section>
+      )}
+
+      {activeSection==='library'&&(
+        <div id="admin-clip-library" className="admin-grid">
+          <form className="upload-panel" onSubmit={submit}>
+            <div className="panel-label"><span>UPLOAD A VERTICAL SHORT</span><small>9:16 PUBLIC GALLERY</small></div>
+            <h2>Add a new gallery clip.</h2>
+            <label>Film title<input name="title" required maxLength={80} placeholder="The Moon Before Dark"/></label>
+            <div className="admin-fields">
+              <label>Department<select name="department"><option value="learn">Learn &amp; explain</option><option value="story">Story &amp; spectacle</option><option value="engage">Engage &amp; transform</option></select></label>
+              <label>Clip format<select name="aspectRatio"><option value="9:16">9:16 · Vertical short</option><option>1:1</option><option>16:9</option></select></label>
+            </div>
+            <label>Short description<textarea name="description" maxLength={220} placeholder="A one-line note about this film."/></label>
+            <label className="file-drop"><span className="file-icon">▶</span><b>Choose the final video</b><small>MP4 or WebM vertical short. Auto-loops first 10s on landing.</small><input name="video" type="file" accept="video/*" required={!demoMode}/></label>
+            <label className="file-drop compact-drop"><span className="file-icon">▧</span><b>Optional poster image</b><small>JPG, PNG or WebP.</small><input name="poster" type="file" accept="image/*"/></label>
+            <div className="publish-checks">
+              <label><input name="published" type="checkbox" defaultChecked/>Show in Studio overview &amp; screening room</label>
+              <label><input name="landing_visible" type="checkbox" defaultChecked/>Add to public landing reel (10s auto-loop)</label>
+              <label><input name="featured" type="checkbox"/>Make Studio premiere</label>
+            </div>
+            <button className="lime-button" disabled={busy}>{busy?'Uploading…':'Upload & place'} <span>↗</span></button>
+          </form>
+
+          <section className="media-library">
+            <div className="section-heading"><div><p className="kicker">CURATED MEDIA LIBRARY</p><h2>Every public placement.</h2></div><span>{clips.length} clips</span></div>
+            <div className="admin-media-list">
+              {clips.length?clips.map(clip=><article className="admin-media-item" key={clip.id}>
+                <div className="admin-media-thumb">{clip.videoUrl?<video controls playsInline preload="metadata" poster={clip.posterUrl} src={clip.videoUrl} aria-label={`Preview ${clip.title}`}/>:clip.posterUrl?<img src={clip.posterUrl} alt=""/>:'▶'}</div>
+                <div><h3>{clip.title}</h3><p>{departmentName(clip.department)} · {clip.aspectRatio} · {clip.published?'Published':'Draft'}{clip.landingVisible?' · Public gallery':''}{clip.featured?' · Premiere':''}</p></div>
+                <div className="admin-media-actions">
+                  <button onClick={async()=>{await api.updateShowcase(clip.id,{landingVisible:!clip.landingVisible,published:clip.landingVisible?clip.published:true});await onChange()}}>{clip.landingVisible?'Remove from landing':'Add to landing'}</button>
+                  <button onClick={async()=>{await api.updateShowcase(clip.id,{published:!clip.published});await onChange()}}>{clip.published?'Hide in Studio':'Show in Studio'}</button>
+                  <button className="danger" onClick={async()=>{if(confirm(`Delete “${clip.title}”?`)){await api.deleteShowcase(clip.id);await onChange()}}}>Delete</button>
+                </div>
+              </article>):<div className="admin-empty"><b>THE SHELF IS EMPTY.</b>Upload a real film or place one from Video History.</div>}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {activeSection==='sections'&&<LandingMediaAdmin/>}
+      {activeSection==='thumbnails'&&<LandingMediaAdmin thumbnails/>}
+      {activeSection==='assets'&&<PublicSiteMediaAdmin/>}
+      {activeSection==='prompts'&&<FormatPromptsAdmin/>}
+      {activeSection==='workers'&&<WorkerFleetAdmin/>}
+
+      {activeSection==='voices'&&(
+        <section id="admin-voices" className="voice-library-admin">
+          <div>
+            <p className="kicker">VOICE PREVIEW LIBRARY</p>
+            <h2>Make every <em>voice playable.</em></h2>
+            <p>One action creates a short MP3 preview for each supported studio voice, stores its metadata in the database and publishes the preview to the creation desk.</p>
+            <button className="lime-button" disabled={busy} onClick={generateVoices}>{busy?'Generating previews…':'Generate all voice previews'} <span>↗</span></button>
+            {voiceResult&&<p className="voice-result">{voiceResult}</p>}
+          </div>
+          <div className="voice-admin-grid">
+            {voiceLibrary.map(voice=><article key={voice.id}><b>{voice.name}</b><small>{voice.language}</small>{voice.previewUrl?<audio controls preload="none" src={voice.previewUrl}>Preview unavailable.</audio>:<span>Preview not generated</span>}</article>)}
+          </div>
+        </section>
+      )}
+    </section>
+  )
 }
 
 const normalizeAppPath=(value:string)=>value.length>1?value.replace(/\/+$/,''):value
-const isKnownAppPath=(value:string)=>value==='/login'||value==='/studio'||value==='/studio/create'||value==='/studio/projects'||/^\/studio\/projects\/[^/]+$/.test(value)||value==='/studio/screening'||value==='/studio/credits'||value==='/admin'
+const parseAdminPathSection=(value:string):AdminSectionId|null=>{
+  const match=value.match(/^\/admin\/([a-z-]+)$/)
+  return match&&isAdminSectionId(match[1])?match[1]:null
+}
+const isAdminPath=(value:string)=>value==='/admin'||parseAdminPathSection(value)!==null
+const isKnownAppPath=(value:string)=>value==='/'||value==='/login'||value==='/studio'||value==='/studio/create'||value==='/studio/projects'||/^\/studio\/projects\/[^/]+$/.test(value)||value==='/studio/screening'||value==='/studio/credits'||isAdminPath(value)
 
-function AppNotFound(){return <main className="auth-screen"><section className="auth-card"><p className="kicker">404 / ROUTE NOT FOUND</p><h2>THIS PAGE<br/>IS OFF THE MAP.</h2><p>The address doesn't match a ShortClipr page.</p><a className="lime-button" href="/studio">Return to the studio ↗</a></section></main>}
-function AccessDenied(){return <main className="auth-screen"><section className="auth-card"><p className="kicker">403 / OWNER ACCESS</p><h2>THIS ROOM<br/>IS RESTRICTED.</h2><p>Your account doesn't have permission to open the owner console.</p><a className="lime-button" href="/studio">Return to the studio ↗</a></section></main>}
+function AppNotFound(){return <main className="auth-screen"><section className="auth-card"><p className="kicker">404 / ROUTE NOT FOUND</p><h2>This page is off the map.</h2><p>The address doesn't match a ShortClipr page.</p><div style={{display:'flex',gap:'10px',marginTop:'18px',flexWrap:'wrap'}}><Link className="lime-button" to="/studio">Open Studio ↗</Link><a className="lime-button" href="/animation-maker/">Go to Landing Page ↗</a></div></section></main>}
+function AccessDenied(){return <main className="auth-screen"><section className="auth-card"><p className="kicker">403 / OWNER ACCESS</p><h2>This room is restricted.</h2><p>Your account doesn't have permission to open the owner console.</p><Link className="lime-button" to="/studio">Return to the studio ↗</Link></section></main>}
 
 export function App(){
   const path=normalizeAppPath(usePathname());const [user,setUser]=useState<User>();const [projects,setProjects]=useState<Project[]>([]);const [credits,setCredits]=useState<CreditBalance>({total:0,used:0,remaining:0});const [voices,setVoices]=useState<Voice[]>([]);const [showcase,setShowcase]=useState<ShowcaseClip[]>([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('')
-  const refresh=useCallback(async()=>{try{const [nextProjects,nextCredits,nextVoices,nextShowcase]=await Promise.all([api.projects(),api.credits(),api.voices(),api.showcase(path==='/admin')]);setProjects(nextProjects);setCredits(nextCredits);setVoices(nextVoices);setShowcase(nextShowcase)}catch(reason){setError(reason instanceof Error?reason.message:'Could not load the studio')}},[path])
+  const adminRoute=isAdminPath(path)
+  const adminSection:AdminSectionId=parseAdminPathSection(path)??(()=>{const s=new URLSearchParams(location.search).get('section');return isAdminSectionId(s)?s:'overview'})()
+  const selectAdminSection=useCallback((next:AdminSectionId)=>{go(next==='overview'?'/admin':`/admin/${next}`)},[])
+  const refresh=useCallback(async()=>{try{const [nextProjects,nextCredits,nextVoices,nextShowcase]=await Promise.all([api.projects(),api.credits(),api.voices(),api.showcase(adminRoute)]);setProjects(nextProjects);setCredits(nextCredits);setVoices(nextVoices);setShowcase(nextShowcase)}catch(reason){setError(reason instanceof Error?reason.message:'Could not load the studio')}},[adminRoute])
   const refreshAccount=useCallback(async()=>{setUser(await api.me());await refresh()},[refresh])
   useEffect(()=>{api.me().then(setUser).catch(()=>setUser(undefined)).finally(()=>setLoading(false))},[path])
+  useEffect(()=>{if(path==='/'&&user)go('/studio')},[path,user])
   useEffect(()=>{if(path==='/login'&&user)go('/studio')},[path,user])
   useEffect(()=>{if(user)refresh()},[user,refresh])
   useEffect(()=>{if(!user||!projects.some(project=>['queued','planning','rendering'].includes(project.status)))return;const timer=window.setInterval(()=>{void refresh()},8000);return()=>window.clearInterval(timer)},[user,projects,refresh])
@@ -741,15 +1146,15 @@ export function App(){
     if(path==='/studio/projects')return <ProjectsPage projects={projects}/>
     if(path==='/studio/screening')return <ScreeningPage clips={showcase}/>
     if(path==='/studio/credits')return <CreditsPage credits={credits} projects={projects} user={user!} onUpdated={refreshAccount}/>
-    if(path==='/admin')return user?.isAdmin?<AdminPage clips={showcase} onChange={refresh}/>:<section className="studio-page"><div className="error-banner">Admin access required.</div></section>
+    if(adminRoute)return user?.isAdmin?<AdminPage clips={showcase} activeSection={adminSection} onSelectSection={selectAdminSection} onChange={refresh}/>:<section className="studio-page"><div className="error-banner">Admin access required.</div></section>
     return <OverviewPage projects={projects} credits={credits} showcase={showcase.filter(clip=>clip.published)}/>
-  },[path,projectId,projects,credits,voices,showcase,user,refresh,refreshAccount])
-  if(loading)return <div className="app-loading">OPENING THE STUDIO…</div>
+  },[path,adminRoute,projectId,projects,credits,voices,showcase,user,adminSection,selectAdminSection,refresh,refreshAccount])
+  if(loading)return <div className="app-loading">Opening the studio…</div>
   if(!isKnownAppPath(path))return <AppNotFound/>
   if(path==='/login'&&!user)return <LoginPage onLogin={nextUser=>{setUser(nextUser);go('/studio')}}/>
   if(!user)return <LoginPage onLogin={setUser}/>
-  if(path==='/login')return <div className="app-loading">OPENING THE STUDIO…</div>
-  if(path==='/admin'&&!user.isAdmin)return <AccessDenied/>
-  if(path==='/admin')return <AdminShell user={user} onSignOut={()=>setUser(undefined)}>{error&&<div className="error-banner">{error}</div>}{page}</AdminShell>
+  if(path==='/login')return <div className="app-loading">Opening the studio…</div>
+  if(adminRoute&&!user.isAdmin)return <AccessDenied/>
+  if(adminRoute)return <AdminShell user={user} activeSection={adminSection} onSelectSection={selectAdminSection} onSignOut={()=>setUser(undefined)}>{error&&<div className="error-banner">{error}</div>}{page}</AdminShell>
   return <StudioShell path={path} user={user} credits={credits} onSignOut={()=>setUser(undefined)}>{error&&<div className="error-banner">{error}</div>}{page}</StudioShell>
 }

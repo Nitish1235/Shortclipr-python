@@ -48,7 +48,7 @@ async function exists(path) {
 }
 
 async function resolvesInternalPath(pathname) {
-  if (pathname === '/' || pathname === '/login' || /^\/(studio|admin)(\/|$)/.test(pathname)) return true;
+  if (pathname === '/' || pathname === '/login' || pathname === '/animation-maker' || pathname === '/animation-maker/' || /^\/(studio|admin)(\/|$)/.test(pathname)) return true;
   const clean = decodeURIComponent(pathname).replace(/^\//, '');
   const candidates = pathname.endsWith('/')
     ? [join(root, clean, 'index.html'), join(root, 'public', clean, 'index.html')]
