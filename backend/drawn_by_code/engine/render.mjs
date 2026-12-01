@@ -11,11 +11,12 @@
 //                 prints the GL renderer so you can see it took; MOTION_ANGLE picks the backend)
 // Times are in SECONDS. Every frame is deterministic: the same t gives the same image.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { openScene, findFfmpeg, parseArgs } from './browser.mjs';
 
-const { pos, opt } = parseArgs(process.argv.slice(2), ['frames', 'jpg', 'gpu']);
+const { pos, opt } = parseArgs(process.argv.slice(2), ['frames', 'jpg', 'gpu', 'qa-preflight-only']);
 const scene = pos[0];
 if (!scene || !fs.existsSync(scene)) {
     console.error('Usage: node engine/render.mjs <scene.js> [--size 1920] [--at 1,2.5] [--frames] [--from s] [--to s] [--audio f] [--out path]');
@@ -24,7 +25,14 @@ if (!scene || !fs.existsSync(scene)) {
 const dir = path.dirname(path.resolve(scene));
 const name = path.basename(dir);
 const outBase = path.join(dir, 'out');
-const { page, info, close, errors } = await openScene(scene, { size: opt.size ? Number(opt.size) : 1920, gpu: opt.gpu || process.env.MOTION_GPU === '1' });
+const defaultWorkers = (opt.at || opt.frames) ? 1 : Math.max(1, Math.min(4, os.cpus()?.length || 2));
+const workerCount = Math.max(1, Math.min(4, Number(opt.workers || process.env.DRAWN_BY_CODE_WORKERS || defaultWorkers)));
+const { page, pages, info, close, errors } = await openScene(scene, {
+    size: opt.size ? Number(opt.size) : 1920,
+    gpu: opt.gpu || process.env.MOTION_GPU === '1',
+    workers: workerCount,
+});
+const workerPages = Array.isArray(pages) && pages.length ? pages : [page];
 const { fps, total } = info;
 const t0 = Date.now();
 const assertNoPageErrors = () => {
@@ -70,10 +78,20 @@ const grab = async (i, type, phase = 'video_render') => {
     assertNoPageErrors();
     return data;
 };
-const grabBatch = async (indices, type, phase = 'video_render') => {
+const preflightFrame = async (i, phase = 'runtime_preflight') => {
+    try {
+        await page.evaluate((idx) => {
+            window.renderFrame(idx);
+        }, i);
+    } catch (error) {
+        reportFrameRuntimeError(i, error?.message || error, error?.name || 'Error', phase);
+    }
+    assertNoPageErrors();
+};
+const grabBatchOnPage = async (targetPage, indices, type, phase = 'video_render') => {
     let result;
     try {
-        result = await page.evaluate(([batch, mime]) => {
+        result = await targetPage.evaluate(([batch, mime]) => {
             const c = document.getElementById('c');
             const frames = [];
             for (let k = 0; k < batch.length; k++) {
@@ -105,18 +123,21 @@ try {
     // Optional production QA capture: sample a few frames inside each storyboard
     // shot without opening a second Chromium session or changing MP4 rendering.
     if (opt['qa-at']) {
+        const preflightOnly = Boolean(opt['qa-preflight-only']);
         const out = opt['qa-out'] ?? path.join(outBase, 'motion-qa');
         const times = [...new Set(String(opt['qa-at']).split(',').map(Number))]
             .filter((value) => Number.isFinite(value) && value >= 0);
-        let canWriteFrames = true;
-        try {
-            fs.mkdirSync(out, { recursive: true });
-        } catch (error) {
-            canWriteFrames = false;
-            console.warn(JSON.stringify({
-                event: 'drawn_by_code.motion_qa.capture_storage_failed',
-                error: String(error).slice(0, 500),
-            }));
+        let canWriteFrames = !preflightOnly;
+        if (canWriteFrames) {
+            try {
+                fs.mkdirSync(out, { recursive: true });
+            } catch (error) {
+                canWriteFrames = false;
+                console.warn(JSON.stringify({
+                    event: 'drawn_by_code.motion_qa.capture_storage_failed',
+                    error: String(error).slice(0, 500),
+                }));
+            }
         }
 
         const qaStartedAt = Date.now();
@@ -127,13 +148,18 @@ try {
             // Frame execution is the runtime preflight and is always fatal on error.
             // Only the optional PNG write is allowed to fail without aborting render.
             const frameStartedAt = Date.now();
-            const imageData = await grab(frame, 'image/png', 'runtime_preflight');
+            let imageData = null;
+            if (preflightOnly) {
+                await preflightFrame(frame, 'runtime_preflight');
+            } else {
+                imageData = await grab(frame, 'image/png', 'runtime_preflight');
+            }
             const frameMs = Date.now() - frameStartedAt;
             if (frameMs > maxQaFrameMs) maxQaFrameMs = frameMs;
             if (frameMs > maxAllowedQaFrameMs) {
                 throw new Error(`Slow frame detected during runtime_preflight at frame ${frame} (${(frame / fps).toFixed(2)}s): ${frameMs}ms > ${maxAllowedQaFrameMs}ms`);
             }
-            if (!canWriteFrames) continue;
+            if (!canWriteFrames || !imageData) continue;
             const file = path.join(out, `q_${String(index).padStart(3, '0')}.png`);
             try {
                 fs.writeFileSync(file, Buffer.from(imageData, 'base64'));
@@ -146,7 +172,14 @@ try {
             }
         }
 
-        if (canWriteFrames) {
+        if (preflightOnly) {
+            console.log(JSON.stringify({
+                event: 'drawn_by_code.runtime_preflight.passed',
+                frame_count: times.length,
+                max_frame_ms: maxQaFrameMs,
+                total_ms: Date.now() - qaStartedAt,
+            }));
+        } else if (canWriteFrames) {
             console.log(JSON.stringify({
                 event: 'drawn_by_code.motion_qa.captured',
                 frame_count: times.length,
@@ -192,7 +225,7 @@ try {
             const audio = opt.audio ?? (info.audio?.mix ? path.join(dir, info.audio.mix) : null);
             const args = ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(fps / step), '-c:v', 'mjpeg', '-i', '-'];
             if (audio && fs.existsSync(audio)) args.push('-ss', String(from / fps), '-i', audio, '-c:a', 'aac', '-b:a', '256k', '-shortest');
-            args.push('-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', String(opt.crf ?? 18), '-preset', opt.preset ?? 'veryfast', '-movflags', '+faststart', out);
+            args.push('-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', String(opt.crf ?? 19), '-preset', opt.preset ?? 'superfast', '-movflags', '+faststart', out);
             const ff = spawn(ffmpeg, args, { stdio: ['pipe', 'inherit', 'inherit'] });
             const done = new Promise((ok, ko) => {
                 ff.once('error', ko);
@@ -209,34 +242,44 @@ try {
             for (let i = from; i <= to; i += step) {
                 allFrameIndices.push(i);
             }
+            const batches = [];
+            for (let b = 0; b < allFrameIndices.length; b += batchSize) {
+                batches.push(allFrameIndices.slice(b, b + batchSize));
+            }
+            const parallelSpan = workerPages.length;
             let renderedFrames = 0;
             try {
-                for (let b = 0; b < allFrameIndices.length; b += batchSize) {
+                for (let b = 0; b < batches.length; b += parallelSpan) {
                     if (inputError) throw inputError;
-                    const batch = allFrameIndices.slice(b, b + batchSize);
-                    const batchImages = await grabBatch(batch, 'image/jpeg');
-                    for (let k = 0; k < batchImages.length; k++) {
-                        if (inputError) throw inputError;
-                        const buf = Buffer.from(batchImages[k], 'base64');
-                        if (!ff.stdin.write(buf)) await new Promise((ok, ko) => {
-                            const cleanup = () => {
-                                ff.stdin.off('drain', onDrain);
-                                ff.stdin.off('error', onError);
-                            };
-                            const onDrain = () => { cleanup(); ok(); };
-                            const onError = (error) => { cleanup(); ko(error); };
-                            ff.stdin.once('drain', onDrain);
-                            ff.stdin.once('error', onError);
-                            if (inputError) onError(inputError);
-                        });
-                        renderedFrames += 1;
-                        if (renderedFrames === 1 || renderedFrames % (fps * 3) === 0) {
-                            console.log(JSON.stringify({
-                                event: 'drawn_by_code.progress',
-                                rendered_frames: renderedFrames,
-                                total_frames: frameCount,
-                                progress: Math.min(99, Math.round(renderedFrames / frameCount * 100)),
-                            }));
+                    const wave = batches.slice(b, b + parallelSpan);
+                    const waveImages = await Promise.all(
+                        wave.map((batch, wIdx) => grabBatchOnPage(workerPages[wIdx], batch, 'image/jpeg')),
+                    );
+                    for (let w = 0; w < waveImages.length; w++) {
+                        const batchImages = waveImages[w];
+                        for (let k = 0; k < batchImages.length; k++) {
+                            if (inputError) throw inputError;
+                            const buf = Buffer.from(batchImages[k], 'base64');
+                            if (!ff.stdin.write(buf)) await new Promise((ok, ko) => {
+                                const cleanup = () => {
+                                    ff.stdin.off('drain', onDrain);
+                                    ff.stdin.off('error', onError);
+                                };
+                                const onDrain = () => { cleanup(); ok(); };
+                                const onError = (error) => { cleanup(); ko(error); };
+                                ff.stdin.once('drain', onDrain);
+                                ff.stdin.once('error', onError);
+                                if (inputError) onError(inputError);
+                            });
+                            renderedFrames += 1;
+                            if (renderedFrames === 1 || renderedFrames % (fps * 3) === 0) {
+                                console.log(JSON.stringify({
+                                    event: 'drawn_by_code.progress',
+                                    rendered_frames: renderedFrames,
+                                    total_frames: frameCount,
+                                    progress: Math.min(99, Math.round(renderedFrames / frameCount * 100)),
+                                }));
+                            }
                         }
                     }
                 }

@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from typing import Any
+from typing import Any, Callable
 
 from openai import AsyncOpenAI
 
@@ -109,7 +109,7 @@ class DeepSeekStoryPlanner:
         return parsed
 
     # ------------------------------------------------------------------
-    # Stage 1: Story Blueprint
+    # Stage 1: Story Blueprint (Pure Logic, Narrative Arc & Substance)
     # ------------------------------------------------------------------
     async def _plan_story(
         self,
@@ -123,47 +123,45 @@ class DeepSeekStoryPlanner:
         custom_story_block: str,
     ) -> dict[str, Any]:
         system_prompt = (
-            "You are ShortClipr's Master Story Architect for a high-craft 2D Canvas animation studio. "
-            "Your job is ONLY to turn any user topic into a tight, visually compelling narrative blueprint "
-            "whose beats progress naturally through rich worlds, real internal processes, or clear visual metaphors — "
-            "with zero filler beats and zero awkward puppet-show acting. Return strict JSON only."
+            "You are a world-class short-form documentary and fable writer (like Kurzgesagt, Veritasium, and TED-Ed). "
+            "Your ONLY job is to turn any user topic into a clear, gripping, logically connected story outline that "
+            "a real person actually wants to listen to from start to finish. "
+            "Focus 100% on real substance, clear cause-and-effect, and emotional or intellectual payoff — "
+            "NEVER write vague poetic fluff or disconnected visual captions. Return strict JSON only."
         )
         user_prompt = f"""
-TOPIC & FILM CONSTRAINTS:
+TOPIC & CONSTRAINTS:
 {json.dumps({
     "brief": brief,
-    "visual_style": format_name,
     "duration_seconds": duration,
-    "aspect_ratio": aspect_ratio,
     "language": language,
     "target_beats": target_shots,
 }, ensure_ascii=False, indent=2)}
 {custom_story_block}
-UNIVERSAL STORY-TO-VISUAL LAWS (APPLY TO EVERY TOPIC):
-1. World & Process Over Puppet Acting:
-   - Never design a beat around a character performing long continuous physical gestures (walking around, waving limbs, lecturing someone face-to-face).
-   - Instead, express the idea through **living environments, dramatic scale shifts, cross-section cutaways, real internal mechanisms/anatomy, and concrete physical metaphors**.
-   - If people/figures belong in the story, keep them as calm, iconic visual anchors inside a breathtaking world — advance their position or pose across beats, not through continuous limb animation.
-2. Real Depth & Zero Empty Filler:
-   - Every beat must visibly advance the story or explain the next concrete layer of how something works (e.g., wide context -> interior/cutaway or active transformation -> close-up of the real process -> clear visual payoff).
-   - Never waste a beat on an isolated floating object on a blank canvas or a disconnected random cutaway.
-3. Cohesive Visual Thread:
-   - Keep all {target_shots} beats anchored in ONE cohesive visual world or logical zoom progression (macro -> interior/detail -> payoff) so the film feels like one authored short film, not unrelated slides.
-4. Opening Hook & Closing Resolution:
-   - Beat 0 opens with an immediately recognizable, arresting visual world or curiosity gap (no generic title cards or slow intros).
-   - Final beat resolves the premise with a memorable visual payoff.
+STORYTELLING & COHERENCE LAWS (UNIVERSAL FOR ALL TOPICS):
+1. Real Narrative Logic ("Therefore / But / Because"):
+   - Every beat MUST logically follow from the previous beat. Never jump randomly between unrelated points.
+   - Structure a complete arc across the {target_shots} beats:
+     * Beat 0 (Hook): A sharp, relatable, or surprising truth/situation that immediately makes the listener curious.
+     * Middle Beats (Progression / How or Why): Concrete, accurate steps, cause-and-effect, conflict, or explanation — with real specifics (not vague generalities).
+     * Final Beat (Payoff): A clear, memorable conclusion, insight, or resolution that directly answers Beat 0.
+2. Make It Genuinely Interesting & Accurate:
+   - If the topic is a **how-it-works / science / fact** topic: explain the *actual* real-world mechanism clearly in plain terms (what goes in, what happens inside, why it matters).
+   - If the topic is a **story / fable / life lesson**: give it a real human situation, a clear turning point, and an earned takeaway — never generic clichés.
+3. Visualizable Substance (Without Turning the Story Into Image Captions):
+   - Give each beat a concrete `visual_focus` (a real place, object, cross-section, or visual metaphor) so the visual team can later build rich worlds and interiors around the story — while keeping `story_point` 100% focused on what the listener learns or feels.
 
 OUTPUT JSON SCHEMA (raw JSON only):
 {{
-  "title": "short punchy film title (<= 60 chars)",
-  "core_premise": "one-sentence distillation of what the film reveals or tells",
-  "visual_thread": "how the world, scale, or cutaway evolves coherently from Beat 0 to the final beat",
+  "title": "short, clear, compelling title (<= 60 chars)",
+  "core_premise": "one plain-English sentence stating the core insight or story arc",
+  "visual_thread": "one cohesive visual world or macro-to-detail journey connecting Beat 0 to the final beat",
   "beats": [
     {{
       "index": 0,
-      "narrative_role": "hook | context | cutaway | process | escalation | transformation | payoff",
-      "story_point": "the exact factual or emotional idea this beat communicates",
-      "visual_focus": "concrete world, internal structure, or visual metaphor shown on screen (never vague, never an empty shell)"
+      "narrative_role": "hook | setup | mechanism | turning_point | escalation | payoff",
+      "story_point": "the concrete fact, event, or logical step the narrator communicates here (must connect directly to previous beat)",
+      "visual_focus": "concrete scene, object, or internal process that supports this beat"
     }}
   ]
 }}
@@ -190,7 +188,7 @@ Return exactly {target_shots} beats indexed 0 to {target_shots - 1}.
         }
 
     # ------------------------------------------------------------------
-    # Stage 2: Pure Storyteller Narration (TTS)
+    # Stage 2: Pure Storyteller Narration (Listenable Spoken Script)
     # ------------------------------------------------------------------
     async def _plan_narration(
         self,
@@ -204,40 +202,45 @@ Return exactly {target_shots} beats indexed 0 to {target_shots - 1}.
     ) -> dict[str, Any]:
         beat_count = len(story["beats"])
         system_prompt = (
-            "You are a master documentary and fable voiceover storyteller writing spoken narration for TTS. "
-            "You write ONLY in a single, captivating storyteller narrator voice — never character dialogue. "
-            "Return strict JSON only."
+            "You are a top-tier voiceover scriptwriter who writes natural, gripping, deeply listenable spoken scripts "
+            "for short videos (in the clear, engaging spoken style of Veritasium, Kurzgesagt, Vox, and master storytellers). "
+            "Your scripts sound like a smart human speaking out loud — NEVER like AI poetry, NEVER like image descriptions, "
+            "and NEVER like character dialogue. Return strict JSON only."
         )
         user_prompt = f"""
-STORY BLUEPRINT:
+STORY OUTLINE:
 {json.dumps(story, ensure_ascii=False, indent=2)}
 
-TTS CONSTRAINTS:
+SPOKEN TTS CONSTRAINTS:
 - Language: {language}
-- Duration: {duration} seconds
-- Total word budget across ALL {beat_count} beats combined: {min_words} to {max_words} words (~2.5 words/sec).
+- Video Duration: {duration} seconds
+- Total word count of `full_narration`: strictly between {min_words} and {max_words} words (~2.5 words/sec).
+- Number of segments (`narration_beats`): exactly {beat_count} (indexed 0 to {beat_count - 1}).
 {custom_story_block}
-PURE STORYTELLER TTS LAWS:
-1. Single Narrator Voice ONLY:
-   - Write in third-person or reflective documentary/storyteller voice.
-   - STRICTLY FORBIDDEN: character dialogue, quotation marks ("..."), script lines, or "he said / she replied / the father told his son" back-and-forth exchanges. Summarize meaning as a storyteller instead.
-2. Visual-Locked Spoken Cadence:
-   - Every beat's `narration_beat` must directly describe or illuminate what is visibly happening in that beat's `visual_focus`.
-   - Use short, crisp, natural spoken sentences with clean punctuation for natural TTS pauses.
-3. Ban Cliché AI Openers:
-   - Never open with "Did you know...", "In today's world...", "Have you ever wondered...", "Let's dive in", or "Imagine if...". Open immediately with an evocative image, contrast, or curiosity gap in the first 6 words.
-4. Exact Beat Alignment:
-   - Output exactly {beat_count} items in `narration_beats` matching indices 0..{beat_count - 1}.
+HOW TO WRITE A GREAT, LISTENABLE SPOKEN SCRIPT:
+1. Write ONE Continuous Story FIRST, Then Split It:
+   - Write `full_narration` as ONE smooth, natural spoken monologue from start to finish where every sentence flows effortlessly into the next using real conversational connectors ("because", "but", "until", "so", "and that's why").
+   - Then split that exact `full_narration` cleanly at natural sentence boundaries into {beat_count} `narration_beats` matching Beats 0..{beat_count - 1} (so joining `narration_beats` equals `full_narration`).
+2. Sound Like a Real Human — Ban AI Slop & Image Captions:
+   - NEVER describe pictures or camera shots ("Golden light sweeps across...", "Beneath the outer wall, crimson streams glow..."). Tell the **story or explanation** itself!
+   - Use plain, vivid, everyday spoken words (8th-grade clarity). Short and medium sentences mixed naturally so TTS rhythm feels alive and easy to listen to.
+   - Ban cliché AI openers ("Did you know...", "In today's world...", "Have you ever wondered...", "Imagine if...", "Let's dive in").
+   - Ban melodramatic AI buzzwords ("tapestry", "symphony", "silent dance", "whispered", "crimson", "unveils", "testament").
+3. Pure Storyteller Voice ONLY (No Dialogue Scripts):
+   - Single narrator voice throughout.
+   - STRICTLY FORBIDDEN: quotation marks ("..."), character-to-character dialogue, or back-and-forth "he said / she replied" lines. Tell what happened in warm, clear storyteller voice instead.
+4. Make Every Second Make Sense:
+   - Read the entire `full_narration` back silently in your thinking step. Ask: *"If I heard ONLY this audio with my eyes closed, would it make 100% sense, keep me hooked, and leave me satisfied?"* If any sentence feels confusing, disconnected, or robotic, rewrite it until it flows naturally.
 
 OUTPUT JSON SCHEMA (raw JSON only):
 {{
+  "full_narration": "one smooth, natural, complete spoken script totaling {min_words}-{max_words} words",
   "narration_beats": [
     {{
       "index": 0,
-      "narration_beat": "exact spoken storyteller sentence(s) for this beat"
+      "narration_beat": "exact contiguous slice of full_narration for beat 0"
     }}
-  ],
-  "full_narration": "all narration_beats joined cleanly in order"
+  ]
 }}
 """.strip()
 
@@ -367,6 +370,7 @@ OUTPUT JSON SCHEMA (raw JSON only):
         self,
         *,
         story: dict[str, Any],
+        narration_beats: list[str],
         art_dir: dict[str, Any],
     ) -> dict[str, Any]:
         system_prompt = (
@@ -377,6 +381,9 @@ OUTPUT JSON SCHEMA (raw JSON only):
         user_prompt = f"""
 STORY BLUEPRINT:
 {json.dumps(story, ensure_ascii=False, indent=2)}
+
+LOCKED SPOKEN NARRATION BEATS:
+{json.dumps(narration_beats, ensure_ascii=False, indent=2)}
 
 ART DIRECTION & PALETTE:
 {json.dumps(art_dir, ensure_ascii=False, indent=2)}
@@ -588,6 +595,7 @@ Return exactly {beat_count} scenes indexed 0 to {beat_count - 1}.
         self,
         project: dict[str, Any],
         format_overrides: dict[str, dict[str, Any]] | None = None,
+        on_narration_ready: Callable[[str], None] | None = None,
     ) -> dict[str, Any]:
         if self.client is None:
             raise RuntimeError("DEEPSEEK_API_KEY is not configured")
@@ -632,16 +640,26 @@ Return exactly {beat_count} scenes indexed 0 to {beat_count - 1}.
             custom_story_block=custom_story_block,
         )
 
-        # Stage 2 (Narration) & Stage 3 (Art Direction) run in parallel
-        narration_data, art_dir_raw = await asyncio.gather(
-            self._plan_narration(
+        # Stage 2 (Narration) & Stage 3 (Art Direction) run in parallel.
+        # Notify caller as soon as narration finishes so TTS can overlap Stages 4 & 5.
+        async def _run_narration_and_notify() -> dict[str, Any]:
+            result = await self._plan_narration(
                 story=story,
                 duration=duration,
                 language=language,
                 min_words=min_words,
                 max_words=max_words,
                 custom_story_block=custom_story_block,
-            ),
+            )
+            if on_narration_ready is not None and result.get("narration"):
+                try:
+                    on_narration_ready(result["narration"])
+                except Exception:
+                    logger.warning("deepseek.story.on_narration_ready_failed", exc_info=True)
+            return result
+
+        narration_data, art_dir_raw = await asyncio.gather(
+            _run_narration_and_notify(),
             self._plan_art_direction(
                 brief=brief,
                 story=story,
@@ -653,6 +671,7 @@ Return exactly {beat_count} scenes indexed 0 to {beat_count - 1}.
         # Stage 4: Visual Bible
         bible = await self._plan_visual_bible(
             story=story,
+            narration_beats=narration_data["narration_beats"],
             art_dir=art_dir_raw,
         )
         # Explicit UI selections remain authoritative even if the model drifts.

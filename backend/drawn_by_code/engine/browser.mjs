@@ -149,7 +149,7 @@ async function launchBrowser(chromium, executablePath, gpu) {
     return chromium.launch(soft);
 }
 
-export async function openScene(scenePath, { size, gpu = process.env.MOTION_GPU === '1' } = {}) {
+export async function openScene(scenePath, { size, gpu = process.env.MOTION_GPU === '1', workers = 1 } = {}) {
     let chromium;
     try {
         ({ chromium } = await import('playwright-core'));
@@ -174,36 +174,45 @@ export async function openScene(scenePath, { size, gpu = process.env.MOTION_GPU 
 
     try {
         browser = await launchBrowser(chromium, executablePath, gpu);
-        const page = await browser.newPage({ viewport: { width: 800, height: 800 } });
+        const workerCount = Math.max(1, Math.min(4, Number(workers) || 1));
         const errors = [];
-        page.on('console', (m) => {
-            if (m.type() === 'error') errors.push(m.text());
-            console.log('[page]', m.text());
-        });
-        page.on('pageerror', (e) => {
-            errors.push(e.message);
-            console.error('[page error]', e.message);
-        });
-
         const q = new URLSearchParams({ scene: rel(scenePath), render: '1' });
         if (size) q.set('size', String(size));
-        await page.goto(`http://127.0.0.1:${port}/engine/player.html?${q}`);
+        const url = `http://127.0.0.1:${port}/engine/player.html?${q}`;
 
+        const openWorkerPage = async (idx) => {
+            const p = await browser.newPage({ viewport: { width: 800, height: 800 } });
+            p.on('console', (m) => {
+                if (m.type() === 'error') errors.push(m.text());
+                if (idx === 0 || m.type() === 'error') console.log('[page]', m.text());
+            });
+            p.on('pageerror', (e) => {
+                errors.push(e.message);
+                console.error('[page error]', e.message);
+            });
+            await p.goto(url);
+            try {
+                await p.waitForFunction(() => window.READY === true, null, { timeout: 60000 });
+            } catch (error) {
+                const msg = await p.evaluate(() => document.getElementById('err')?.textContent).catch(() => '');
+                throw new Error('The scene never reached READY.\n' + (msg || errors.join('\n') || error.message));
+            }
+            return p;
+        };
+
+        const pages = await Promise.all(
+            Array.from({ length: workerCount }, (_, idx) => openWorkerPage(idx)),
+        );
+        const page = pages[0];
         const glName = await page.evaluate(() => {
             const g = document.createElement('canvas').getContext('webgl2');
             const e = g && g.getExtension('WEBGL_debug_renderer_info');
             return g ? (e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER)) : 'no WebGL2';
         });
-        console.log(`GL: ${glName}${gpu && /swiftshader|llvmpipe|software/i.test(glName) ? '  (!) --gpu asked, but this is software GL' : ''}`);
+        console.log(`GL: ${glName}${gpu && /swiftshader|llvmpipe|software/i.test(glName) ? '  (!) --gpu asked, but this is software GL' : ''} (workers=${pages.length})`);
 
-        try {
-            await page.waitForFunction(() => window.READY === true, null, { timeout: 60000 });
-        } catch (error) {
-            const msg = await page.evaluate(() => document.getElementById('err')?.textContent).catch(() => '');
-            throw new Error('The scene never reached READY.\n' + (msg || errors.join('\n') || error.message));
-        }
         const info = await page.evaluate(() => window.SCENE_INFO);
-        return { page, info, close, errors };
+        return { page, pages, info, close, errors };
     } catch (error) {
         await close();
         throw error;

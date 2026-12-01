@@ -108,7 +108,7 @@ class DeepSeekAnimationCompiler:
     def __init__(self, settings: Settings):
         self.model = settings.DEEPSEEK_ANIMATION_MODEL
         self.max_output_tokens = settings.DEEPSEEK_MAX_OUTPUT_TOKENS
-        self.max_parallel_shots = max(1, min(4, settings.DEEPSEEK_MAX_PARALLEL_SHOTS))
+        self.max_parallel_shots = max(1, min(8, settings.DEEPSEEK_MAX_PARALLEL_SHOTS))
         self.enable_thinking = getattr(settings, "DEEPSEEK_ENABLE_THINKING", True)
         self.shared_reasoning_effort = getattr(settings, "DEEPSEEK_CODING_REASONING_EFFORT", "low") or "low"
         self.client = (
@@ -1028,41 +1028,18 @@ STORYBOARD:
             + coder_addon
         )
 
-        # Prefer cohesive single-pass compilation for <= 6 shots so every shot shares exact geometry & anchors.
-        compiled: list[dict[str, Any]] | None = None
-        shared_js = ""
-        if len(scenes) <= 6:
-            try:
-                shared_js, compiled = await self._compile_single_pass(
-                    scenes=scenes,
-                    visual_bible=visual_bible,
-                    art_direction_instructions=art_direction_instructions,
-                    duration=duration,
-                    logical=logical,
-                    aspect=aspect,
-                    style_id=style_id,
-                    visual_direction=visual_direction,
-                )
-            except (ValueError, RuntimeError) as single_pass_error:
-                if "DEEPSEEK_API_KEY" in str(single_pass_error):
-                    raise
-                logger.warning(
-                    "deepseek.animation.single_pass_fallback",
-                    extra={"reason": str(single_pass_error)[:500], "shot_count": len(scenes)},
-                )
-                compiled = None
-
-        if compiled is None:
-            shared_js, compiled = await self._compile_two_stage(
-                scenes=scenes,
-                visual_bible=visual_bible,
-                art_direction_instructions=art_direction_instructions,
-                duration=duration,
-                logical=logical,
-                aspect=aspect,
-                style_id=style_id,
-                visual_direction=visual_direction,
-            )
+        # Compile shared visual kit once, then generate all shots concurrently in parallel
+        # (with thinking enabled) for much lower wall-clock latency than a single sequential stream.
+        shared_js, compiled = await self._compile_two_stage(
+            scenes=scenes,
+            visual_bible=visual_bible,
+            art_direction_instructions=art_direction_instructions,
+            duration=duration,
+            logical=logical,
+            aspect=aspect,
+            style_id=style_id,
+            visual_direction=visual_direction,
+        )
 
         # Stage 3: Assemble + Syntax / AST Linker / VM-Preflight Auto-Repair Loop
         max_auto_repairs = 3

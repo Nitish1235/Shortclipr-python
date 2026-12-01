@@ -261,7 +261,7 @@ class Dispatcher:
                 project["user_id"], project["credits_reserved"],
             )
         await connection.execute(
-            "UPDATE projects SET status='failed',error_code='worker_delivery_failed',error_message=$2 WHERE id=$1",
+            "UPDATE projects SET status='cancelled',cancelled_at=now(),error_code='worker_delivery_failed',error_message=$2 WHERE id=$1",
             project_id, message[:1000],
         )
         await connection.execute(
@@ -271,7 +271,7 @@ class Dispatcher:
         )
         await connection.execute(
             """INSERT INTO project_events(project_id,event_type,stage,progress,payload)
-               VALUES($1,'failed','watcher',0,jsonb_build_object('code','worker_delivery_failed'))""",
+               VALUES($1,'cancelled','watcher',0,jsonb_build_object('code','worker_delivery_failed','auto_cancelled',true))""",
             project_id,
         )
         logger.error(

@@ -130,39 +130,13 @@ async def create_project(payload: CreateProjectRequest, user: CurrentUser = Depe
     return dict(row)
 
 
-@router.post("/projects/{project_id}/cancel", status_code=204)
+@router.post("/projects/{project_id}/cancel", status_code=403)
 async def cancel_project(project_id: UUID, user: CurrentUser = Depends(current_user), pool: asyncpg.Pool = Depends(get_pool)):
-    async with pool.acquire() as connection:
-        async with connection.transaction():
-            project = await connection.fetchrow("SELECT * FROM projects WHERE id=$1 AND user_id=$2 FOR UPDATE", project_id, user.id)
-            if not project:
-                raise HTTPException(status_code=404, detail="Project not found")
-            if project["status"] not in {"queued", "planning", "rendering"}:
-                raise HTTPException(status_code=409, detail="Project can no longer be cancelled")
-            version = project["credit_reservation_version"]
-            released = await connection.fetchval(
-                """INSERT INTO credit_ledger(user_id,project_id,entry_type,amount,idempotency_key)
-                   VALUES($1,$2,'release',$3,$4) ON CONFLICT DO NOTHING RETURNING id""",
-                user.id, project_id, -project["credits_reserved"],
-                f"project:{project_id}:v{version}:cancel-release",
-            )
-            await connection.execute(
-                """UPDATE projects SET status='cancelled',cancelled_at=now()
-                   WHERE id=$1 AND status IN ('queued','planning','rendering')""",
-                project_id,
-            )
-            await connection.execute(
-                """UPDATE job_attempts SET status='cancelled',lease_token=NULL,
-                   lease_expires_at=NULL,worker_region=NULL
-                   WHERE project_id=$1 AND status IN ('ready','leased','running')""",
-                project_id,
-            )
-            if released:
-                await connection.execute(
-                    "UPDATE credit_accounts SET reserved_credits=GREATEST(0,reserved_credits-$2) WHERE user_id=$1",
-                    user.id, project["credits_reserved"],
-                )
-    return Response(status_code=204)
+    """Manual cancellation is disabled once generation starts; unrecoverable errors auto-cancel."""
+    raise HTTPException(
+        status_code=403,
+        detail="Productions cannot be cancelled once started. If an unrecoverable error occurs, it will be cancelled automatically and your render time will be returned.",
+    )
 
 
 @router.get("/account/credits", response_model=CreditBalanceResponse)

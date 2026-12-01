@@ -245,7 +245,8 @@ class DrawnByCodeRenderer:
             env.update({"CHROME_PATH": self.chrome, "FFMPEG_PATH": self.ffmpeg, "NODE_ENV": "production"})
             command = [
                 self.node, str(self.root / "engine" / "render.mjs"), str(scene_file),
-                "--size", str(self.widths[aspect]), "--out", str(output_path), "--crf", "18",
+                "--size", str(self.widths[aspect]), "--out", str(output_path),
+                "--crf", "19", "--preset", "superfast",
             ]
             sample_fractions = (0.15, 0.5, 0.85) if build_contact_sheet else (0.5,)
             motion_samples = self._motion_qa_samples(plan.get("shot_manifest"), fractions=sample_fractions)
@@ -253,8 +254,11 @@ class DrawnByCodeRenderer:
             if motion_samples:
                 command.extend([
                     "--qa-at", ",".join(f"{item['time_seconds']:.6f}" for item in motion_samples),
-                    "--qa-out", str(qa_frames_dir),
                 ])
+                if build_contact_sheet:
+                    command.extend(["--qa-out", str(qa_frames_dir)])
+                else:
+                    command.append("--qa-preflight-only")
             proc = await asyncio.create_subprocess_exec(
                 *command,
                 cwd=str(self.root),

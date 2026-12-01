@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     DEEPSEEK_CODING_REASONING_EFFORT: str = "low"
     DEEPSEEK_PLAN_MAX_OUTPUT_TOKENS: int = 32768
     DEEPSEEK_MAX_OUTPUT_TOKENS: int = 65536
-    DEEPSEEK_MAX_PARALLEL_SHOTS: int = 3
+    DEEPSEEK_MAX_PARALLEL_SHOTS: int = 6
     DEEPSEEK_ENABLE_SHOT_REVIEW: bool = True
     OPENAI_LUNA_MODEL: str = "gpt-6-luna"
     OPENAI_TERRA_MODEL: str = "gpt-6.1-terra"

@@ -89,10 +89,10 @@ async def requeue_project(
             )
             if not project:
                 raise HTTPException(status_code=404, detail="Project not found")
-            if project["status"] != "failed":
+            if project["status"] not in {"failed", "cancelled"}:
                 raise HTTPException(
                     status_code=409,
-                    detail=f"Project is '{project['status']}', only 'failed' projects can be requeued",
+                    detail=f"Project is '{project['status']}', only 'failed' or 'cancelled' projects can be requeued",
                 )
 
             account = await connection.fetchrow(

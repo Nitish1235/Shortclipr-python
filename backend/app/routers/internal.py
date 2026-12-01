@@ -292,7 +292,7 @@ async def fail_project_in_transaction(
             project["user_id"], project["credits_reserved"],
         )
     await connection.execute(
-        "UPDATE projects SET status='failed',error_code=$2,error_message=$3 WHERE id=$1",
+        "UPDATE projects SET status='cancelled',cancelled_at=now(),error_code=$2,error_message=$3 WHERE id=$1",
         project_id, code, message,
     )
     await connection.execute(
@@ -302,8 +302,8 @@ async def fail_project_in_transaction(
         project_id,
     )
     await connection.execute(
-        "INSERT INTO project_events(project_id,event_type,stage,progress,payload) VALUES($1,'failed',$2,0,$3::jsonb)",
-        project_id, code.split("_")[0], json.dumps({"code": code}),
+        "INSERT INTO project_events(project_id,event_type,stage,progress,payload) VALUES($1,'cancelled',$2,0,$3::jsonb)",
+        project_id, code.split("_")[0], json.dumps({"code": code, "auto_cancelled": True}),
     )
 
 
@@ -431,27 +431,80 @@ async def run_planning(
             format_overrides = {}
 
         # ── Stage 1: story, narration script and timed shot plan ────────────
-        async with timed(logger, "planning.deepseek_story") as ctx:
-            plan_value = artifacts.get("story_plan")
-            if isinstance(plan_value, str):
-                plan = json.loads(plan_value)
-            elif isinstance(plan_value, dict):
-                plan = plan_value
-            else:
-                plan = await planner.plan(dict(project), format_overrides=format_overrides)
-                await save_pipeline_artifacts(
-                    pool, project_id, attempt_id, lease_token,
-                    story_plan=json.dumps(plan),
+        # Overlap TTS synthesis with Planner Stages 4 & 5 as soon as Stage 2 (narration) completes.
+        early_tts_task: asyncio.Task[tuple[str, str, bytes]] | None = None
+
+        async def _synthesize_and_upload_narration(narration_text: str) -> tuple[str, str, bytes]:
+            async with timed(logger, "planning.tts") as stage:
+                audio_bytes, timestamp_bytes = await speech.synthesize(narration_text, project["voice_id"])
+                await assert_worker_lease(pool, project_id, attempt_id, lease_token, "api")
+                if not audio_bytes:
+                    raise RuntimeError("TTS returned empty narration audio")
+                prefix = f"projects/{project['user_id']}/{project_id}/audio"
+                ts_payload = timestamp_bytes or b"[]"
+                audio_object, timestamps_object = await gather_cancel_on_error(
+                    storage.upload_bytes_private(audio_bytes, "audio/mpeg", prefix, ".mp3"),
+                    storage.upload_bytes_private(ts_payload, "application/json", prefix, ".json"),
                 )
-                logger.info("planning.artifact_saved", extra={"artifact":"story_plan"})
-            ctx["scene_count"] = len(plan["scenes"])
-            ctx["narration_chars"] = len(plan.get("narration", ""))
-            ctx["title"] = plan.get("title", "")[:60]
-            ctx["cache_hit"] = bool(artifacts.get("story_plan"))
+                try:
+                    await save_pipeline_artifacts(
+                        pool, project_id, attempt_id, lease_token,
+                        audio_object=audio_object,
+                        timestamps_object=timestamps_object,
+                    )
+                except BaseException:
+                    # These objects have not been committed to the artifact
+                    # manifest, so clean up successful uploads if lease is lost.
+                    await asyncio.gather(
+                        storage.delete(audio_object),
+                        storage.delete(timestamps_object),
+                        return_exceptions=True,
+                    )
+                    raise
+                stage["audio_bytes"] = len(audio_bytes)
+                stage["timestamps_bytes"] = len(ts_payload)
+                stage["audio_object"] = audio_object
+                return audio_object, timestamps_object, ts_payload
+
+        def _kickoff_early_tts(narration_text: str) -> None:
+            nonlocal early_tts_task
+            if early_tts_task is None and not (artifacts.get("audio_object") and artifacts.get("timestamps_object")):
+                early_tts_task = asyncio.create_task(_synthesize_and_upload_narration(narration_text))
+
+        try:
+            async with timed(logger, "planning.deepseek_story") as ctx:
+                plan_value = artifacts.get("story_plan")
+                if isinstance(plan_value, str):
+                    plan = json.loads(plan_value)
+                elif isinstance(plan_value, dict):
+                    plan = plan_value
+                else:
+                    plan = await planner.plan(
+                        dict(project),
+                        format_overrides=format_overrides,
+                        on_narration_ready=_kickoff_early_tts,
+                    )
+                    await save_pipeline_artifacts(
+                        pool, project_id, attempt_id, lease_token,
+                        story_plan=json.dumps(plan),
+                    )
+                    logger.info("planning.artifact_saved", extra={"artifact":"story_plan"})
+                ctx["scene_count"] = len(plan["scenes"])
+                ctx["narration_chars"] = len(plan.get("narration", ""))
+                ctx["title"] = plan.get("title", "")[:60]
+                ctx["cache_hit"] = bool(artifacts.get("story_plan"))
+                ctx["early_tts_started"] = early_tts_task is not None
+        except BaseException:
+            if early_tts_task is not None and not early_tts_task.done():
+                early_tts_task.cancel()
+                await asyncio.gather(early_tts_task, return_exceptions=True)
+            raise
 
         # ── Stage 2: audio-first narration TTS + timestamp-synced animation codegen ──
         async with timed(logger, "planning.deepseek_animation_and_tts") as ctx:
             async def synthesize_narration() -> tuple[str, str, bytes]:
+                if early_tts_task is not None:
+                    return await early_tts_task
                 cached_audio = artifacts.get("audio_object")
                 cached_timestamps = artifacts.get("timestamps_object")
                 if cached_audio and cached_timestamps:
@@ -468,36 +521,7 @@ async def run_planning(
                         finally:
                             shutil.rmtree(ts_tmp.parent, ignore_errors=True)
                     return cached_audio, cached_timestamps, cached_ts_bytes
-                async with timed(logger, "planning.tts") as stage:
-                    audio_bytes, timestamp_bytes = await speech.synthesize(plan["narration"], project["voice_id"])
-                    await assert_worker_lease(pool, project_id, attempt_id, lease_token, "api")
-                    if not audio_bytes:
-                        raise RuntimeError("TTS returned empty narration audio")
-                    prefix = f"projects/{project['user_id']}/{project_id}/audio"
-                    ts_payload = timestamp_bytes or b"[]"
-                    audio_object, timestamps_object = await gather_cancel_on_error(
-                        storage.upload_bytes_private(audio_bytes, "audio/mpeg", prefix, ".mp3"),
-                        storage.upload_bytes_private(ts_payload, "application/json", prefix, ".json"),
-                    )
-                    try:
-                        await save_pipeline_artifacts(
-                            pool, project_id, attempt_id, lease_token,
-                            audio_object=audio_object,
-                            timestamps_object=timestamps_object,
-                        )
-                    except BaseException:
-                        # These objects have not been committed to the artifact
-                        # manifest, so clean up successful uploads if lease is lost.
-                        await asyncio.gather(
-                            storage.delete(audio_object),
-                            storage.delete(timestamps_object),
-                            return_exceptions=True,
-                        )
-                        raise
-                    stage["audio_bytes"] = len(audio_bytes)
-                    stage["timestamps_bytes"] = len(ts_payload)
-                    stage["audio_object"] = audio_object
-                    return audio_object, timestamps_object, ts_payload
+                return await _synthesize_and_upload_narration(plan["narration"])
 
             async def compile_animation():
                 cached = artifacts.get("animation_program")
