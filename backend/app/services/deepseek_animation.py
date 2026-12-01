@@ -110,12 +110,12 @@ class DeepSeekAnimationCompiler:
         self.max_output_tokens = settings.DEEPSEEK_MAX_OUTPUT_TOKENS
         self.max_parallel_shots = max(1, min(8, settings.DEEPSEEK_MAX_PARALLEL_SHOTS))
         self.enable_thinking = getattr(settings, "DEEPSEEK_ENABLE_THINKING", True)
-        self.shared_reasoning_effort = getattr(settings, "DEEPSEEK_CODING_REASONING_EFFORT", "low") or "low"
+        self.shared_reasoning_effort = getattr(settings, "DEEPSEEK_CODING_REASONING_EFFORT", "high") or "high"
         self.client = (
             AsyncOpenAI(
                 api_key=settings.DEEPSEEK_API_KEY,
                 base_url="https://api.deepseek.com",
-                timeout=240.0,
+                timeout=360.0,
                 max_retries=0,
             )
             if settings.DEEPSEEK_API_KEY else None
@@ -790,8 +790,8 @@ Write pure JavaScript containing:
    ... through `function drawShot_{len(scenes) - 1}(g, t, env, absoluteTime) {{ ... }}`
    where `t` is local shot time in seconds (starts at 0), `absoluteTime` is film time in seconds,
    and `env` has `{{ W: {logical[0]}, H: {logical[1]}, fps: 30, duration: {duration}, k }}`.
-3. Do NOT call `Motion.scene(...)` â€” the compiler assembles the scene wrapper automatically.
-4. THINKING & CODE BUDGET: Keep your internal thinking phase brief (<350 words: just map out `STAGE` coordinates and helper signatures), and keep your final JavaScript modular and concise (16,000â€“26,000 characters total across shared helpers and all shots by parameterizing reusable helpers and loops).
+3. Do NOT call `Motion.scene(...)` — the compiler assembles the scene wrapper automatically.
+4. ARCHITECTURE & QUALITY: Carefully plan `STAGE` coordinates, proportions, layered backgrounds, internal details, and reusable drawing helpers before coding so every shot looks cohesive, richly illustrated, and visually consistent across cuts. Keep your final JavaScript clean and modular (18,000–32,000 characters total) using parameterized helpers and loops.
 5. Return raw JavaScript only (no Markdown explanations, no JSON wrapper).
 
 {_TOOLKIT_REFERENCE}
@@ -853,8 +853,7 @@ Define ONLY:
 3. DO NOT write shot-specific environments, one-off cutaways, or per-shot choreography here — each shot is compiled
    in parallel next and will draw its own detailed scene-specific world and `internal_details` using your `PALETTE`,
    `STAGE`, and style helpers.
-4. STRICT THINKING & CODE BUDGET: Keep internal thinking very brief (<200 words), and keep this entire file
-   compact (**3,000–6,500 characters total**).
+4. CODE BUDGET: Keep this shared foundation clean and modular (**6,000–12,000 characters total**) using reusable parameterized helpers.
 5. Do NOT call `Motion.scene(...)` in this library. Return raw JavaScript only.
 
 {_TOOLKIT_REFERENCE}
@@ -876,9 +875,9 @@ VISUAL BIBLE SUMMARY:
 """.strip()
 
         shared_js = await self._code_completion(
-            "You are a senior Canvas 2D motion-graphics engineer. Return only clean, compact executable JavaScript (3,000-6,500 chars).",
+            "You are a senior Canvas 2D motion-graphics engineer. Return only clean, modular executable JavaScript.",
             shared_prompt,
-            min(self.max_output_tokens, 24576),
+            min(self.max_output_tokens, 49152),
             label="Shared visual kit",
             enable_thinking=self.enable_thinking,
         )
@@ -1036,18 +1035,42 @@ STORYBOARD:
             + coder_addon
         )
 
-        # Compile shared visual kit once, then generate all shots concurrently in parallel
-        # (with thinking enabled) for much lower wall-clock latency than a single sequential stream.
-        shared_js, compiled = await self._compile_two_stage(
-            scenes=scenes,
-            visual_bible=visual_bible,
-            art_direction_instructions=art_direction_instructions,
-            duration=duration,
-            logical=logical,
-            aspect=aspect,
-            style_id=style_id,
-            visual_direction=visual_direction,
-        )
+        # Prefer cohesive single-pass compilation for <= 6 shots at high reasoning so every shot
+        # shares exact authored art assets, proportions, horizon, lighting, and visual continuity.
+        compiled: list[dict[str, Any]] | None = None
+        shared_js = ""
+        if len(scenes) <= 6:
+            try:
+                shared_js, compiled = await self._compile_single_pass(
+                    scenes=scenes,
+                    visual_bible=visual_bible,
+                    art_direction_instructions=art_direction_instructions,
+                    duration=duration,
+                    logical=logical,
+                    aspect=aspect,
+                    style_id=style_id,
+                    visual_direction=visual_direction,
+                )
+            except (ValueError, RuntimeError) as single_pass_error:
+                if "DEEPSEEK_API_KEY" in str(single_pass_error):
+                    raise
+                logger.warning(
+                    "deepseek.animation.single_pass_fallback",
+                    extra={"reason": str(single_pass_error)[:500], "shot_count": len(scenes)},
+                )
+                compiled = None
+
+        if compiled is None:
+            shared_js, compiled = await self._compile_two_stage(
+                scenes=scenes,
+                visual_bible=visual_bible,
+                art_direction_instructions=art_direction_instructions,
+                duration=duration,
+                logical=logical,
+                aspect=aspect,
+                style_id=style_id,
+                visual_direction=visual_direction,
+            )
 
         # Stage 3: Assemble + Syntax / AST Linker / VM-Preflight Auto-Repair Loop
         max_auto_repairs = 3

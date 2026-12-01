@@ -33,9 +33,9 @@ class Settings(BaseSettings):
     DEEPSEEK_ENABLE_VISUAL_QA: bool = False
     DEEPSEEK_ENABLE_SHOT_REPAIR: bool = False
     DEEPSEEK_ENABLE_THINKING: bool = True
-    DEEPSEEK_REASONING_EFFORT: str = "low"  # legacy fallback; stage policies below take precedence
-    DEEPSEEK_PLANNING_REASONING_EFFORT: str = "low"
-    DEEPSEEK_CODING_REASONING_EFFORT: str = "low"
+    DEEPSEEK_REASONING_EFFORT: str = "high"  # legacy fallback; stage policies below take precedence
+    DEEPSEEK_PLANNING_REASONING_EFFORT: str = "high"
+    DEEPSEEK_CODING_REASONING_EFFORT: str = "high"
     DEEPSEEK_PLAN_MAX_OUTPUT_TOKENS: int = 32768
     DEEPSEEK_MAX_OUTPUT_TOKENS: int = 65536
     DEEPSEEK_MAX_PARALLEL_SHOTS: int = 6

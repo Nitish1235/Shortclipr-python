@@ -31,13 +31,13 @@ class DeepSeekStoryPlanner:
     def __init__(self, settings: Settings):
         self.model = settings.DEEPSEEK_STORY_MODEL
         self.enable_thinking = getattr(settings, "DEEPSEEK_ENABLE_THINKING", True)
-        self.reasoning_effort = getattr(settings, "DEEPSEEK_PLANNING_REASONING_EFFORT", "low") or "low"
+        self.reasoning_effort = getattr(settings, "DEEPSEEK_PLANNING_REASONING_EFFORT", "high") or "high"
         self.max_output_tokens = settings.DEEPSEEK_PLAN_MAX_OUTPUT_TOKENS
         self.client = (
             AsyncOpenAI(
                 api_key=settings.DEEPSEEK_API_KEY,
                 base_url="https://api.deepseek.com",
-                timeout=180.0,
+                timeout=240.0,
                 max_retries=0,
             )
             if settings.DEEPSEEK_API_KEY else None
@@ -177,7 +177,7 @@ Return exactly {target_shots} beats indexed 0 to {target_shots - 1}. Include `ch
             stage="story",
             system_prompt=system_prompt,
             user_prompt=user_prompt,
-            max_tokens=12288,
+            max_tokens=16384,
         )
         title = str(data.get("title") or "").strip()
         beats = data.get("beats")
@@ -259,7 +259,7 @@ OUTPUT JSON SCHEMA (raw JSON only):
             stage="narration",
             system_prompt=system_prompt,
             user_prompt=user_prompt,
-            max_tokens=10240,
+            max_tokens=16384,
         )
         raw_beats = data.get("narration_beats")
         beat_texts: list[str] = []
@@ -358,7 +358,7 @@ OUTPUT JSON SCHEMA (raw JSON only):
             stage="art_direction",
             system_prompt=system_prompt,
             user_prompt=user_prompt,
-            max_tokens=10240,
+            max_tokens=16384,
         )
         raw_style_id = data.get("style_id")
         resolved_style_id = (
@@ -460,7 +460,7 @@ OUTPUT JSON SCHEMA (raw JSON only):
             stage="visual_bible",
             system_prompt=system_prompt,
             user_prompt=user_prompt,
-            max_tokens=16384,
+            max_tokens=24576,
         )
         raw_bible = {
             "style_id": art_dir["style_id"],
@@ -570,7 +570,7 @@ Return exactly {beat_count} scenes indexed 0 to {beat_count - 1}.
             stage="shot_list",
             system_prompt=system_prompt,
             user_prompt=user_prompt,
-            max_tokens=20480,
+            max_tokens=32768,
         )
         raw_scenes = data.get("scenes")
         if not isinstance(raw_scenes, list) or len(raw_scenes) < 3:
@@ -664,22 +664,11 @@ Return exactly {beat_count} scenes indexed 0 to {beat_count - 1}.
             ),
         )
 
-        # Stage 4 (Visual Bible) & Stage 5 (Shot List) run in parallel using the canonical entity_ids from Stage 1.
-        bible, scenes = await asyncio.gather(
-            self._plan_visual_bible(
-                story=story,
-                narration_beats=narration_data["narration_beats"],
-                art_dir=art_dir_raw,
-            ),
-            self._plan_shot_list(
-                story=story,
-                narration_beats=narration_data["narration_beats"],
-                art_dir=art_dir_raw,
-                entity_catalog=story.get("entity_ids") or {},
-                aspect_ratio=aspect_ratio,
-                duration=duration,
-                total_frames=total_frames,
-            ),
+        # Stage 4: Deep Visual Bible (runs before Shot List so every shot inherits exact components, atmospheres & poses)
+        bible = await self._plan_visual_bible(
+            story=story,
+            narration_beats=narration_data["narration_beats"],
+            art_dir=art_dir_raw,
         )
         # Explicit UI selections remain authoritative even if the model drifts.
         bible = apply_visual_direction(bible, explicit_style)
@@ -693,6 +682,44 @@ Return exactly {beat_count} scenes indexed 0 to {beat_count - 1}.
             requested_style=explicit_style,
             style_notes=bible.get("style_notes", ""),
             craft_blueprint=bible["visual_direction"].get("style_craft_blueprint"),
+        )
+
+        # Stage 5: Cinematic Shot List grounded in the complete Visual Bible
+        rich_catalog = {
+            "environments": [
+                {
+                    "id": e["id"],
+                    "name": e.get("name", e["id"]),
+                    "background": e.get("background", ""),
+                    "midground": e.get("midground", ""),
+                    "foreground": e.get("foreground", ""),
+                    "atmosphere": e.get("atmosphere", ""),
+                }
+                for e in bible.get("environments", [])
+            ],
+            "props": [
+                {
+                    "id": p["id"],
+                    "name": p.get("name", p["id"]),
+                    "material": p.get("material", ""),
+                    "components": p.get("components", []),
+                    "moving_parts": p.get("moving_parts", []),
+                }
+                for p in bible.get("props", [])
+            ],
+            "characters": [
+                {"id": c["id"], "name": c.get("name", c["id"]), "poses": c.get("poses", [])}
+                for c in bible.get("characters", [])
+            ],
+        }
+        scenes = await self._plan_shot_list(
+            story=story,
+            narration_beats=narration_data["narration_beats"],
+            art_dir=art_dir_raw,
+            entity_catalog=rich_catalog,
+            aspect_ratio=aspect_ratio,
+            duration=duration,
+            total_frames=total_frames,
         )
         if len(scenes) < minimum_scenes:
             raise RuntimeError(f"DeepSeek must return at least {minimum_scenes} shots")
