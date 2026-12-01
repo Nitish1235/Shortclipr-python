@@ -845,11 +845,12 @@ for a {logical[0]}x{logical[1]} ({aspect}) film (`{style_id}` style).
 
 TASK
 Define:
-1. A top-level `const STAGE = {{ ... }};` object declaring shared horizon, ground, and focal anchor
+1. A top-level `const PALETTE = ...; const STAGE = {{ ... }};` object declaring shared horizon, ground, and focal anchor
    coordinates for `W={logical[0]}, H={logical[1]}` so every shot aligns cleanly.
 2. Clean top-level named functions for this topic's environments, subjects, cutaways, and custom motions.
    Put a concise 1-line `//` comment above each main function explaining its arguments and origin.
-3. Do NOT call `Motion.scene(...)` in this library. Return raw JavaScript only.
+3. THINKING & CODE BUDGET: Keep your internal thinking phase concise (<400 words: map out `STAGE` coordinates, palette, and helper signatures, then write code immediately). Keep the shared visual kit modular and concise (8,000–16,000 characters total) by using parameterized helpers and loops instead of repetitive hardcoded coordinates.
+4. Do NOT call `Motion.scene(...)` in this library. Return raw JavaScript only.
 
 {_TOOLKIT_REFERENCE}
 
@@ -871,7 +872,7 @@ STORYBOARD OVERVIEW:
         shared_js = await self._code_completion(
             "You are a senior Canvas 2D motion-graphics engineer. Return only clean executable JavaScript.",
             shared_prompt,
-            min(self.max_output_tokens, 32768),
+            min(self.max_output_tokens, 49152),
             label="Shared visual kit",
             enable_thinking=self.enable_thinking,
         )
@@ -905,6 +906,7 @@ OUTPUT CONTRACT
 Return ONLY executable JavaScript statements for the body of `drawShot_N(g, t, env, absoluteTime)`.
 - `t` is local shot time in seconds (starts at 0); `absoluteTime` is film time in seconds.
 - `env` has `{{ W: {logical[0]}, H: {logical[1]}, fps: 30, duration: {duration}, k }}`.
+- THINKING & CODE BUDGET: Keep internal thinking brief (<200 words) and keep this shot body clean and concise (2,000–5,500 characters) by calling the shared helpers and loops.
 - Return raw JavaScript statements only (no outer function wrapper, no JSON, no explanation).
 
 AVAILABLE SHARED LIBRARY FUNCTIONS:
@@ -949,7 +951,7 @@ STORYBOARD:
                 body = await self._code_completion(
                     shot_system_prompt,
                     shot_user_prompt,
-                    min(self.max_output_tokens, 24000),
+                    min(self.max_output_tokens, 32768),
                     label=f"Shot {scene['index'] + 1}",
                     enable_thinking=self.enable_thinking,
                 )
