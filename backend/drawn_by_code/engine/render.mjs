@@ -25,7 +25,7 @@ if (!scene || !fs.existsSync(scene)) {
 const dir = path.dirname(path.resolve(scene));
 const name = path.basename(dir);
 const outBase = path.join(dir, 'out');
-const defaultWorkers = (opt.at || opt.frames) ? 1 : Math.max(1, Math.min(4, os.cpus()?.length || 2));
+const defaultWorkers = (opt.at || opt.frames) ? 1 : Math.max(1, Math.min(3, os.cpus()?.length || 2));
 const workerCount = Math.max(1, Math.min(4, Number(opt.workers || process.env.DRAWN_BY_CODE_WORKERS || defaultWorkers)));
 const { page, pages, info, close, errors } = await openScene(scene, {
     size: opt.size ? Number(opt.size) : 1920,

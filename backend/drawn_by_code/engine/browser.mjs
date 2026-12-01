@@ -204,12 +204,16 @@ export async function openScene(scenePath, { size, gpu = process.env.MOTION_GPU 
             Array.from({ length: workerCount }, (_, idx) => openWorkerPage(idx)),
         );
         const page = pages[0];
-        const glName = await page.evaluate(() => {
-            const g = document.createElement('canvas').getContext('webgl2');
-            const e = g && g.getExtension('WEBGL_debug_renderer_info');
-            return g ? (e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER)) : 'no WebGL2';
-        });
-        console.log(`GL: ${glName}${gpu && /swiftshader|llvmpipe|software/i.test(glName) ? '  (!) --gpu asked, but this is software GL' : ''} (workers=${pages.length})`);
+        if (gpu) {
+            const glName = await page.evaluate(() => {
+                const g = document.createElement('canvas').getContext('webgl2');
+                const e = g && g.getExtension('WEBGL_debug_renderer_info');
+                return g ? (e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER)) : 'no WebGL2';
+            });
+            console.log(`GL: ${glName}${/swiftshader|llvmpipe|software/i.test(glName) ? '  (!) --gpu asked, but this is software GL' : ''} (workers=${pages.length})`);
+        } else {
+            console.log(`Canvas2D CPU render (workers=${pages.length})`);
+        }
 
         const info = await page.evaluate(() => window.SCENE_INFO);
         return { page, pages, info, close, errors };

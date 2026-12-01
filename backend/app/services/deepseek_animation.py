@@ -840,21 +840,24 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
         """Fallback / long-film 2-stage compilation: shared STAGE + helpers, then parallel shots."""
         shared_prompt = f"""
 ROLE
-You are a senior Canvas 2D motion-graphics artist writing the shared JavaScript visual library
+You are a senior Canvas 2D motion-graphics artist writing a LIGHTWEIGHT shared JavaScript foundation
 for a {logical[0]}x{logical[1]} ({aspect}) film (`{style_id}` style).
 
-TASK
-Define:
-1. A top-level `const PALETTE = ...; const STAGE = {{ ... }};` object declaring shared horizon, ground, and focal anchor
-   coordinates for `W={logical[0]}, H={logical[1]}` so every shot aligns cleanly.
-2. Clean top-level named functions for this topic's environments, subjects, cutaways, and custom motions.
-   Put a concise 1-line `//` comment above each main function explaining its arguments and origin.
-3. THINKING & CODE BUDGET: Keep your internal thinking phase concise (<400 words: map out `STAGE` coordinates, palette, and helper signatures, then write code immediately). Keep the shared visual kit modular and concise (8,000–16,000 characters total) by using parameterized helpers and loops instead of repetitive hardcoded coordinates.
-4. Do NOT call `Motion.scene(...)` in this library. Return raw JavaScript only.
+TASK (KEEP THIS FILE SMALL & FAST — PARALLEL SHOTS WILL DRAW SCENE-SPECIFIC WORLDS)
+Define ONLY:
+1. `const PALETTE = ...;` (from `visual_direction.palette`) and `const STAGE = {{ ... }};` declaring shared horizon,
+   ground, and focal anchor coordinates for `W={logical[0]}, H={logical[1]}` so every shot aligns cleanly.
+2. **2–4 concise, reusable procedural style & atmosphere helpers** tailored to `{style_id}` (e.g., backdrop/lighting wash,
+   styled shape/material brush, ambient particle/wind/flow helper) — plus at most 1–2 compact helpers for a single
+   hero entity that appears across 3+ shots. Put a 1-line `//` comment above each function explaining its arguments.
+3. DO NOT write shot-specific environments, one-off cutaways, or per-shot choreography here — each shot is compiled
+   in parallel next and will draw its own detailed scene-specific world and `internal_details` using your `PALETTE`,
+   `STAGE`, and style helpers.
+4. STRICT THINKING & CODE BUDGET: Keep internal thinking very brief (<200 words), and keep this entire file
+   compact (**3,000–6,500 characters total**).
+5. Do NOT call `Motion.scene(...)` in this library. Return raw JavaScript only.
 
 {_TOOLKIT_REFERENCE}
-
-{_CRAFT_REFERENCE_SNIPPET}
 
 VISUAL DIRECTION:
 {json.dumps(visual_direction, ensure_ascii=False)}
@@ -862,17 +865,20 @@ VISUAL DIRECTION:
 ART DIRECTION:
 {art_direction_instructions}
 
-VISUAL BIBLE:
-{json.dumps(visual_bible, ensure_ascii=False)}
-
-STORYBOARD OVERVIEW:
-{json.dumps([{"index": s["index"], "purpose": s.get("purpose"), "internal_details": s.get("internal_details", []), "environment_motion": s.get("environment_motion", ""), "camera_motion": s.get("camera_motion", s.get("camera", "")), "subject_pose": s.get("subject_pose", ""), "characters": s.get("characters", []), "props": s.get("props", []), "environment": s.get("environment", "")} for s in scenes], ensure_ascii=False)}
+VISUAL BIBLE SUMMARY:
+{json.dumps({
+    "style_id": visual_bible.get("style_id"),
+    "style_notes": visual_bible.get("style_notes", ""),
+    "environments": [{"id": e.get("id"), "name": e.get("name"), "spatial_layout": e.get("spatial_layout", "")} for e in visual_bible.get("environments", [])],
+    "props": [{"id": p.get("id"), "name": p.get("name"), "material": p.get("material", "")} for p in visual_bible.get("props", [])],
+    "characters": [{"id": c.get("id"), "name": c.get("name"), "design": c.get("design", {})} for c in visual_bible.get("characters", [])],
+}, ensure_ascii=False)}
 """.strip()
 
         shared_js = await self._code_completion(
-            "You are a senior Canvas 2D motion-graphics engineer. Return only clean executable JavaScript.",
+            "You are a senior Canvas 2D motion-graphics engineer. Return only clean, compact executable JavaScript (3,000-6,500 chars).",
             shared_prompt,
-            min(self.max_output_tokens, 49152),
+            min(self.max_output_tokens, 24576),
             label="Shared visual kit",
             enable_thinking=self.enable_thinking,
         )
@@ -906,7 +912,7 @@ OUTPUT CONTRACT
 Return ONLY executable JavaScript statements for the body of `drawShot_N(g, t, env, absoluteTime)`.
 - `t` is local shot time in seconds (starts at 0); `absoluteTime` is film time in seconds.
 - `env` has `{{ W: {logical[0]}, H: {logical[1]}, fps: 30, duration: {duration}, k }}`.
-- THINKING & CODE BUDGET: Keep internal thinking brief (<200 words) and keep this shot body clean and concise (2,000–5,500 characters) by calling the shared helpers and loops.
+- THINKING & CODE BUDGET: Keep internal thinking brief (<200 words) and keep this shot body rich, clean, and self-contained (3,500–7,500 characters) by reusing `PALETTE`, `STAGE`, and the shared style helpers while drawing this shot's full-bleed world and `internal_details` directly.
 - Return raw JavaScript statements only (no outer function wrapper, no JSON, no explanation).
 
 AVAILABLE SHARED LIBRARY FUNCTIONS:

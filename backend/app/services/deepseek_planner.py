@@ -156,6 +156,11 @@ OUTPUT JSON SCHEMA (raw JSON only):
   "title": "short, clear, compelling title (<= 60 chars)",
   "core_premise": "one plain-English sentence stating the core insight or story arc",
   "visual_thread": "one cohesive visual world or macro-to-detail journey connecting Beat 0 to the final beat",
+  "entity_ids": {{
+    "environments": [{{"id": "env_main", "name": "Main Environment Name"}}],
+    "props": [{{"id": "prop_hero", "name": "Hero Subject / Object Name"}}],
+    "characters": []
+  }},
   "beats": [
     {{
       "index": 0,
@@ -165,7 +170,7 @@ OUTPUT JSON SCHEMA (raw JSON only):
     }}
   ]
 }}
-Return exactly {target_shots} beats indexed 0 to {target_shots - 1}.
+Return exactly {target_shots} beats indexed 0 to {target_shots - 1}. Include `characters` in `entity_ids` ONLY if living people/creatures belong in the story.
 """.strip()
 
         data = await self._json_completion(
@@ -180,10 +185,16 @@ Return exactly {target_shots} beats indexed 0 to {target_shots - 1}.
             raise RuntimeError("Story stage is missing a valid title")
         if not isinstance(beats, list) or len(beats) < 3:
             raise RuntimeError("Story stage must return at least 3 beats")
+        raw_entities = data.get("entity_ids") if isinstance(data.get("entity_ids"), dict) else {}
+        entity_ids = {
+            key: [item for item in raw_entities.get(key, []) if isinstance(item, dict) and item.get("id")]
+            for key in ("environments", "props", "characters")
+        }
         return {
             "title": title[:76],
             "core_premise": str(data.get("core_premise") or "").strip(),
             "visual_thread": str(data.get("visual_thread") or "").strip(),
+            "entity_ids": entity_ids,
             "beats": [b for b in beats[:12] if isinstance(b, dict)],
         }
 
@@ -399,7 +410,7 @@ UNIVERSAL VISUAL BIBLE LAWS (APPLY TO EVERY TOPIC):
    - Include `characters` ONLY if the story genuinely needs people or creatures. If the topic is about a system, nature, science, or concept without characters, leave `characters` as `[]`.
    - When characters ARE included, design them as clean, iconic, cohesive silhouettes/figures meant to hold **clear key poses** (`poses`: 2–4 distinct static/held poses across different shots) — NEVER design them around complex continuous hand/finger/limb puppeteering.
 4. Stable, Clean IDs:
-   - Use concise snake_case IDs (`env_...`, `prop_...`, `char_...`) that the Shot List stage will reference verbatim.
+   - Reuse the EXACT `id` values declared in `STORY BLUEPRINT.entity_ids` verbatim so the parallel Shot List references match 100%. Use concise snake_case (`env_...`, `prop_...`, `char_...`) for any additional entities.
 
 OUTPUT JSON SCHEMA (raw JSON only):
 {{
@@ -470,7 +481,8 @@ OUTPUT JSON SCHEMA (raw JSON only):
         *,
         story: dict[str, Any],
         narration_beats: list[str],
-        visual_bible: dict[str, Any],
+        art_dir: dict[str, Any],
+        entity_catalog: dict[str, Any],
         aspect_ratio: str,
         duration: int,
         total_frames: int,
@@ -483,25 +495,6 @@ OUTPUT JSON SCHEMA (raw JSON only):
             }
             for idx, beat in enumerate(story["beats"])
         ]
-        entity_catalog = {
-            "environments": [
-                {"id": e["id"], "name": e.get("name", e["id"]), "atmosphere": e.get("atmosphere", "")}
-                for e in visual_bible.get("environments", [])
-            ],
-            "props": [
-                {
-                    "id": p["id"],
-                    "name": p.get("name", p["id"]),
-                    "components": p.get("components", []),
-                    "moving_parts": p.get("moving_parts", []),
-                }
-                for p in visual_bible.get("props", [])
-            ],
-            "characters": [
-                {"id": c["id"], "name": c.get("name", c["id"]), "poses": c.get("poses", [])}
-                for c in visual_bible.get("characters", [])
-            ],
-        }
 
         system_prompt = (
             "You are ShortClipr's Director of Photography & Animation Staging Supervisor. "
@@ -512,7 +505,10 @@ OUTPUT JSON SCHEMA (raw JSON only):
 STORY BEATS WITH LOCKED NARRATION:
 {json.dumps(beats_with_narration, ensure_ascii=False, indent=2)}
 
-VISUAL BIBLE ENTITY CATALOG (USE ONLY THESE EXACT IDs):
+ART DIRECTION SUMMARY:
+{json.dumps({"style_id": art_dir.get("style_id"), "style_notes": art_dir.get("style_notes", ""), "lighting_mood": (art_dir.get("visual_direction") or {}).get("lighting_mood", ""), "camera_style": (art_dir.get("visual_direction") or {}).get("camera_style", "")}, ensure_ascii=False)}
+
+CANONICAL ENTITY IDs (USE THESE EXACT IDs):
 {json.dumps(entity_catalog, ensure_ascii=False, indent=2)}
 
 FRAME & CANVAS SPECS:
@@ -668,11 +664,22 @@ Return exactly {beat_count} scenes indexed 0 to {beat_count - 1}.
             ),
         )
 
-        # Stage 4: Visual Bible
-        bible = await self._plan_visual_bible(
-            story=story,
-            narration_beats=narration_data["narration_beats"],
-            art_dir=art_dir_raw,
+        # Stage 4 (Visual Bible) & Stage 5 (Shot List) run in parallel using the canonical entity_ids from Stage 1.
+        bible, scenes = await asyncio.gather(
+            self._plan_visual_bible(
+                story=story,
+                narration_beats=narration_data["narration_beats"],
+                art_dir=art_dir_raw,
+            ),
+            self._plan_shot_list(
+                story=story,
+                narration_beats=narration_data["narration_beats"],
+                art_dir=art_dir_raw,
+                entity_catalog=story.get("entity_ids") or {},
+                aspect_ratio=aspect_ratio,
+                duration=duration,
+                total_frames=total_frames,
+            ),
         )
         # Explicit UI selections remain authoritative even if the model drifts.
         bible = apply_visual_direction(bible, explicit_style)
@@ -686,16 +693,6 @@ Return exactly {beat_count} scenes indexed 0 to {beat_count - 1}.
             requested_style=explicit_style,
             style_notes=bible.get("style_notes", ""),
             craft_blueprint=bible["visual_direction"].get("style_craft_blueprint"),
-        )
-
-        # Stage 5: Cinematic Shot List
-        scenes = await self._plan_shot_list(
-            story=story,
-            narration_beats=narration_data["narration_beats"],
-            visual_bible=bible,
-            aspect_ratio=aspect_ratio,
-            duration=duration,
-            total_frames=total_frames,
         )
         if len(scenes) < minimum_scenes:
             raise RuntimeError(f"DeepSeek must return at least {minimum_scenes} shots")
