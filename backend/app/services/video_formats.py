@@ -1,4 +1,9 @@
-"""Non-blocking Visual Video Format registry pairing each aesthetic medium with universal storytelling principles."""
+"""Self-Generating Visual Cinema Style Registry (16 signature styles + AI Auto).
+
+Each style defines ONLY its artistic craft medium & Canvas 2D procedural grammar.
+Colors, lighting, time of day, environments, characters, and objects are NEVER
+hardcoded here — DeepSeek derives them 100% from the user's topic at runtime.
+"""
 from __future__ import annotations
 
 import re
@@ -6,6 +11,25 @@ from typing import Any
 
 VIDEO_FORMAT_NAMES: tuple[str, ...] = (
     "AI Auto",
+    "Editorial 2D Cinema",
+    "Expressive Sketch / Comic-Plus",
+    "Tactile Layered Paper Diorama",
+    "Isometric Miniature Cinema",
+    "Graphic Novel Cinema",
+    "Atmospheric 2.5D Illustration",
+    "Kinetic Editorial Motion",
+    "Cinematic Blueprint / Technical Drafting",
+    "Generative Art Cinema",
+    "Retro Risograph / Print Studio",
+    "Vintage Scientific Engraving",
+    "Watercolor Storybook",
+    "Shadow Theatre",
+    "Cinematic Pixel Art",
+    "Retro-Futurist Illustration",
+    "Neon Noir Motion Cinema",
+)
+
+LEGACY_CLIP_TYPE_NAMES: tuple[str, ...] = (
     "Stickman Sketch",
     "Character Story",
     "Inside-Look Cutaway",
@@ -15,9 +39,6 @@ VIDEO_FORMAT_NAMES: tuple[str, ...] = (
     "Data, Money & Scale",
     "Paper-Cutout Fable",
     "Tech & Blueprint System",
-)
-
-LEGACY_CLIP_TYPE_NAMES: tuple[str, ...] = (
     "Animated explainer",
     "Comparisons & visual facts",
     "Historical story",
@@ -45,232 +66,187 @@ VIDEO_FORMAT_PROFILES: dict[str, dict[str, Any]] = {
         "name": "✦ AI Auto Director",
         "department": "learn",
         "style_id": "ai-auto",
-        "default_palette": {
-            "bg": "#0d0d0d",
-            "bg2": "#1a1a2e",
-            "ink": "#f8f8f8",
-            "primary": "#6c63ff",
-            "accent": "#ff6584",
-            "secondary": "#43e97b",
-        },
-        "lighting_mood": "topic_native",
-        "camera_style": "topic_native",
-        "motion_feel": "topic_native",
         "aesthetic_direction": (
-            "AI Auto Director: no fixed visual style. "
-            "The AI analyses the topic, mood, and audience of {{brief}} and autonomously selects the most "
-            "appropriate visual format from the 9 specialist styles (Stickman Sketch, Character Story, "
-            "Inside-Look Cutaway, Whiteboard Draw-Along, Map & Territory Doc, Dark Noir & Mystery, "
-            "Data Money & Scale, Paper-Cutout Fable, Tech & Blueprint System). "
-            "All lighting, palette, and motion decisions are topic-native — nothing is forced."
+            "AI Auto Director: analyzes {{brief}} and autonomously selects the single best visual cinema style "
+            "from the 16 signature craft styles, inventing 100% topic-native colors, lighting, objects, and "
+            "multi-plane worlds with zero forced palette or mood."
         ),
-        "ai_auto": True,  # sentinel so pipeline can detect and route to best-fit format
+        "ai_auto": True,
     },
-    "stickman_sketch": {
-        "id": "stickman_sketch",
-        "name": "Stickman Sketch",
+    "editorial_2d_cinema": {
+        "id": "editorial_2d_cinema",
+        "name": "Editorial 2D Cinema",
+        "department": "learn",
+        "style_id": "cinematic-editorial",
+        "aesthetic_direction": (
+            "Editorial 2D Cinema (Kurzgesagt / TED-Ed craft): bold, crisp vector silhouettes with soft volumetric "
+            "shading, clean inner highlights, multi-plane parallax worlds, and fluid scale-shifting cinematography. "
+            "Invent 100% topic-native colors, lighting, and surroundings."
+        ),
+    },
+    "expressive_sketch_comic": {
+        "id": "expressive_sketch_comic",
+        "name": "Expressive Sketch / Comic-Plus",
         "department": "story",
         "style_id": "comic",
-        "default_palette": {
-            "bg": "#FAF7F0",
-            "bg2": "#EFE9DA",
-            "ink": "#18181B",
-            "primary": "#2563EB",
-            "accent": "#EF4444",
-            "secondary": "#F59E0B",
-        },
-        "lighting_mood": "bright_editorial",
-        "camera_style": "snappy_cut",
-        "motion_feel": "snappy_expressive",
         "aesthetic_direction": (
-            "Expressive hand-drawn ink stickman animation on warm sketch paper (#FAF7F0 -> #EFE9DA). "
-            "Use bold dark ink contours (#18181B, lineWidth 6–9), 2-bone IK limbs (ShortcliprStyles.solveIK) with "
-            "lively gestures, expressive facial features (brows, pupils, mouth states), and vibrant accent color pops "
-            "for props, cutaways, maps, or visual gags."
+            "Expressive Sketch / Comic-Plus: lively hand-drawn ink linework with varied stroke weights, energetic "
+            "2-bone IK character acting, expressive faces/hands, snappy comic timing, and selective color washes "
+            "for hero props and gags. Derive paper/backdrop tone and palette purely from the topic."
         ),
     },
-    "character_story": {
-        "id": "character_story",
-        "name": "Character Story",
-        "department": "story",
-        "style_id": "cinematic-editorial",
-        "default_palette": {
-            "bg": "#132238",
-            "bg2": "#1E3A5F",
-            "ink": "#F8FAFC",
-            "primary": "#38BDF8",
-            "accent": "#FF6B4A",
-            "secondary": "#FBBF24",
-        },
-        "lighting_mood": "warm_sunlit_shadows",
-        "camera_style": "multiplane_parallax",
-        "motion_feel": "smooth_fluid",
-        "aesthetic_direction": (
-            "Full-color 2D illustrated character & world animation (Kurzgesagt / TED-Ed aesthetic). "
-            "When characters appear, build anatomically tapered 2-bone limbs (ShortcliprStyles.solveIK + "
-            "ShortcliprStyles.limbPath) with distinct hair, expressive eyes/brows, clothed torsos, and grounded shoes "
-            "inside multi-plane parallax environments."
-        ),
-    },
-    "inside_cutaway": {
-        "id": "inside_cutaway",
-        "name": "Inside-Look Cutaway",
-        "department": "learn",
-        "style_id": "cinematic-editorial",
-        "default_palette": {
-            "bg": "#0F1E2E",
-            "bg2": "#1B334B",
-            "ink": "#F4F6F8",
-            "primary": "#38BDF8",
-            "accent": "#F43F5E",
-            "secondary": "#F59E0B",
-        },
-        "lighting_mood": "dramatic_internal_glow",
-        "camera_style": "macro_zoom_cutaway",
-        "motion_feel": "continuous_organic_flow",
-        "aesthetic_direction": (
-            "Cinematic science & inside-look cutaway illustration. Establish the recognizable whole subject in its "
-            "natural context first, then smoothly push the camera in (ShortcliprStyles.cameraRig) to peel open an "
-            "internal cross-section while keeping the subject's outer silhouette walls visible around the internal "
-            "chambers, vessels, strata, and pointOnPath particle/cell flows."
-        ),
-    },
-    "whiteboard_draw": {
-        "id": "whiteboard_draw",
-        "name": "Whiteboard Draw-Along",
-        "department": "learn",
-        "style_id": "line",
-        "default_palette": {
-            "bg": "#FCFBF7",
-            "bg2": "#F3EFE4",
-            "ink": "#1E293B",
-            "primary": "#0284C7",
-            "accent": "#F59E0B",
-            "secondary": "#10B981",
-        },
-        "lighting_mood": "bright_editorial",
-        "camera_style": "clean_board_pan",
-        "motion_feel": "progressive_sketch",
-        "aesthetic_direction": (
-            "Live progressive marker & highlighter drawing on a studio board (#FCFBF7 -> #F3EFE4). "
-            "Progressively draw bold dark ink outlines (#1E293B, lineWidth 5–7) over local shot time using "
-            "setLineDash/lineDashOffset, then fade in warm highlighter accent fills (#F59E0B, #0284C7, #10B981) "
-            "and curved causal arrows connecting the visual metaphors."
-        ),
-    },
-    "map_history": {
-        "id": "map_history",
-        "name": "Map & Territory Doc",
-        "department": "learn",
-        "style_id": "cinematic-editorial",
-        "default_palette": {
-            "bg": "#0D1B2A",
-            "bg2": "#1B263B",
-            "ink": "#F4F1EA",
-            "primary": "#D4C5A9",
-            "accent": "#FF5A36",
-            "secondary": "#38BDF8",
-        },
-        "lighting_mood": "editorial_cartographic",
-        "camera_style": "map_flyover_zoom",
-        "motion_feel": "strategic_sweep",
-        "aesthetic_direction": (
-            "Editorial documentary cartography & spatial storytelling (Vox / Johnny Harris aesthetic). "
-            "Combine sculpted landmass coastlines (ShortcliprStyles.smoothPath), shallow-water contour rings, "
-            "animated route vectors (ShortcliprStyles.pointOnPath), pulsing beacons, and smooth cameraRig flyovers "
-            "with close-up ground/cutaway vignettes whenever the story zooms into a location."
-        ),
-    },
-    "dark_noir": {
-        "id": "dark_noir",
-        "name": "Dark Noir & Mystery",
-        "department": "story",
-        "style_id": "70s-poster",
-        "default_palette": {
-            "bg": "#070A10",
-            "bg2": "#111827",
-            "ink": "#E5E7EB",
-            "primary": "#38BDF8",
-            "accent": "#E11D48",
-            "secondary": "#F59E0B",
-        },
-        "lighting_mood": "noir_chiaroscuro",
-        "camera_style": "slow_creeping_push",
-        "motion_feel": "tense_measured",
-        "aesthetic_direction": (
-            "Atmospheric dark-mode investigative noir (LEMMiNO / Fern aesthetic). "
-            "Use deep midnight slate depth planes (#070A10 -> #111827), dramatic rim-lit silhouettes, additive "
-            "volumetric light cones (globalCompositeOperation = 'screen' in cyan/amber/crimson), drifting fog/dust "
-            "motes, and measured cameraRig push-ins."
-        ),
-    },
-    "data_scale": {
-        "id": "data_scale",
-        "name": "Data, Money & Scale",
-        "department": "engage",
-        "style_id": "risograph",
-        "default_palette": {
-            "bg": "#0B111E",
-            "bg2": "#162033",
-            "ink": "#F8FAFC",
-            "primary": "#38BDF8",
-            "accent": "#A3E635",
-            "secondary": "#F97316",
-        },
-        "lighting_mood": "high_contrast_editorial",
-        "camera_style": "scale_pullback",
-        "motion_feel": "crisp_spring_quant",
-        "aesthetic_direction": (
-            "High-contrast editorial scale & comparison motion graphics. "
-            "Make quantities and contrasts physically tangible: side-by-side reference objects on a calibrated "
-            "baseline, stacking structures/towers, spring-animated trajectories, cameraRig scale pull-backs, and "
-            "concise 1–2 token bold numeric/unit callouts anchored to the visual objects."
-        ),
-    },
-    "paper_fable": {
-        "id": "paper_fable",
-        "name": "Paper-Cutout Fable",
+    "tactile_paper_diorama": {
+        "id": "tactile_paper_diorama",
+        "name": "Tactile Layered Paper Diorama",
         "department": "story",
         "style_id": "layered-paper",
-        "default_palette": {
-            "bg": "#F3EAD8",
-            "bg2": "#E4D5B7",
-            "ink": "#2C2520",
-            "primary": "#4A7C74",
-            "accent": "#D96B43",
-            "secondary": "#D4A03E",
-        },
-        "lighting_mood": "warm_backlit_diorama",
-        "camera_style": "multiplane_parallax",
-        "motion_feel": "gentle_poetic_drift",
         "aesthetic_direction": (
-            "Tactile multi-plane cut-paper diorama (#F3EAD8 -> #E4D5B7). "
-            "Stack 4–5 overlapping paper silhouette planes (ShortcliprStyles.smoothPath) with soft physical cardstock "
-            "drop shadows (shadowBlur 18, shadowOffsetY 9), warm sun/moon/lantern radial backlighting, and gentle "
-            "multi-plane parallax movement."
+            "Tactile Layered Paper Diorama: 4–5 physically separated cut-paper silhouette planes with crisp deckled "
+            "edges, consistent soft directional cardstock drop shadows, atmospheric backlighting, and gentle "
+            "multi-plane parallax. Derive paper colors and lighting temperature 100% from the topic."
         ),
     },
-    "tech_blueprint": {
-        "id": "tech_blueprint",
-        "name": "Tech & Blueprint System",
-        "department": "engage",
+    "isometric_miniature_cinema": {
+        "id": "isometric_miniature_cinema",
+        "name": "Isometric Miniature Cinema",
+        "department": "learn",
         "style_id": "isometric-technical",
-        "default_palette": {
-            "bg": "#0B192C",
-            "bg2": "#132A4A",
-            "ink": "#E2E8F0",
-            "primary": "#38BDF8",
-            "accent": "#A3E635",
-            "secondary": "#F59E0B",
-        },
-        "lighting_mood": "technical_clean",
-        "camera_style": "exploded_assembly",
-        "motion_feel": "precision_mechanical",
         "aesthetic_direction": (
-            "Precision engineering & system architecture visualization (#0B192C -> #132A4A). "
-            "Render multi-part mechanical, architectural, or system assemblies with clear top/side face value steps, "
-            "exploded-view component transitions, and glowing acid-lime (#A3E635) signal/force pulses traveling along "
-            "conduits via ShortcliprStyles.pointOnPath."
+            "Isometric Miniature Cinema: true 30-degree isometric floating diorama worlds and cutaways with crisp "
+            "3-face value shading (top lit, left mid, right shadow), miniature living details, and smooth camera "
+            "glides/zooms. Derive all materials, time of day, and colors 100% from the topic."
+        ),
+    },
+    "graphic_novel_cinema": {
+        "id": "graphic_novel_cinema",
+        "name": "Graphic Novel Cinema",
+        "department": "story",
+        "style_id": "comic",
+        "aesthetic_direction": (
+            "Graphic Novel Cinema: dramatic sequential comic-book staging with bold ink contours, sculpted deep "
+            "shadow shapes, dynamic diagonal compositions, cinematic close-ups, and selective halftone texture. "
+            "Derive the color palette and lighting mood purely from the topic's drama."
+        ),
+    },
+    "atmospheric_25d_illustration": {
+        "id": "atmospheric_25d_illustration",
+        "name": "Atmospheric 2.5D Illustration",
+        "department": "story",
+        "style_id": "cinematic-editorial",
+        "aesthetic_direction": (
+            "Atmospheric 2.5D Illustration: lush painterly layered environments with strong aerial/atmospheric "
+            "perspective, volumetric sunbeams or mist shafts, soft rim lighting, and drifting foreground/midground "
+            "parallax depth. Derive sky, light temperature, and palette 100% from the topic."
+        ),
+    },
+    "kinetic_editorial_motion": {
+        "id": "kinetic_editorial_motion",
+        "name": "Kinetic Editorial Motion",
+        "department": "engage",
+        "style_id": "risograph",
+        "aesthetic_direction": (
+            "Kinetic Editorial Motion (Vox / Swiss modernist craft): bold asymmetric graphic hierarchy, spring-driven "
+            "geometric transformations, physical scale comparisons, sweeping motion trajectories, and razor-sharp "
+            "visual metaphors. Derive background and accent colors purely from the topic."
+        ),
+    },
+    "cinematic_blueprint_drafting": {
+        "id": "cinematic_blueprint_drafting",
+        "name": "Cinematic Blueprint / Technical Drafting",
+        "department": "learn",
+        "style_id": "blueprint",
+        "aesthetic_direction": (
+            "Cinematic Blueprint / Technical Drafting: precision architectural and mechanical drafting with "
+            "exploded-view assemblies, section cutaways, calibrated construction marks, and luminous energy/signal "
+            "flows along conduits. Adapt drafting surface tone and highlight colors naturally to the topic."
+        ),
+    },
+    "generative_art_cinema": {
+        "id": "generative_art_cinema",
+        "name": "Generative Art Cinema",
+        "department": "engage",
+        "style_id": "cinematic-editorial",
+        "aesthetic_direction": (
+            "Generative Art Cinema: mesmerizing mathematical flow-fields, harmonic wave ribbons, emergent particle "
+            "swarms, and hypnotic procedural geometry synchronized to narration beats using deterministic noise "
+            "and additive light blending. Derive color harmony and mood 100% from the topic."
+        ),
+    },
+    "retro_risograph_print": {
+        "id": "retro_risograph_print",
+        "name": "Retro Risograph / Print Studio",
+        "department": "engage",
+        "style_id": "risograph",
+        "aesthetic_direction": (
+            "Retro Risograph / Print Studio: tactile soy-ink printmaking with bold graphic silhouettes, deliberate "
+            "2–3px color-plate misregistration, multiply/screen overprint intersections, and restrained halftone "
+            "dot grain. Choose 3–4 topic-authentic spot inks and paper tone."
+        ),
+    },
+    "vintage_scientific_engraving": {
+        "id": "vintage_scientific_engraving",
+        "name": "Vintage Scientific Engraving",
+        "department": "learn",
+        "style_id": "engraving",
+        "aesthetic_direction": (
+            "Vintage Scientific Engraving: 19th-century copperplate natural-history etching where tonal volume is "
+            "built from clipped directional crosshatching and fine ink contour density, paired with selective "
+            "hand-tinted color washes on focal subjects. Derive parchment/ink tones from the topic."
+        ),
+    },
+    "watercolor_storybook": {
+        "id": "watercolor_storybook",
+        "name": "Watercolor Storybook",
+        "department": "story",
+        "style_id": "paper-cutout",
+        "aesthetic_direction": (
+            "Watercolor Storybook: delicate layered translucent pigment washes composited with multiply blending, "
+            "organic perturbed edges that pool naturally like wet paint on textured paper, and expressive fine "
+            "ink/brush accents. Derive every wash color and daylight/twilight mood 100% from the topic."
+        ),
+    },
+    "shadow_theatre": {
+        "id": "shadow_theatre",
+        "name": "Shadow Theatre",
+        "department": "story",
+        "style_id": "layered-paper",
+        "aesthetic_direction": (
+            "Shadow Theatre: theatrical backlit screen storytelling featuring crisp articulated 2-bone IK dark "
+            "silhouettes, ornate cutout scenery layers, luminous rim highlights, and glowing atmospheric smoke "
+            "or embers behind the screen. Derive the backlit screen hue and mood 100% from the topic."
+        ),
+    },
+    "cinematic_pixel_art": {
+        "id": "cinematic_pixel_art",
+        "name": "Cinematic Pixel Art",
+        "department": "engage",
+        "style_id": "pixel-art",
+        "aesthetic_direction": (
+            "Cinematic Pixel Art: high-craft 16-bit/32-bit pixel cinema built strictly on a crisp integer-snapped "
+            "virtual pixel grid with intentional pixel clusters, discrete 3–4 step color ramps, parallax pixel "
+            "layers, and zero blurry anti-aliased gradients. Derive the pixel palette 100% from the topic."
+        ),
+    },
+    "retro_futurist_illustration": {
+        "id": "retro_futurist_illustration",
+        "name": "Retro-Futurist Illustration",
+        "department": "story",
+        "style_id": "70s-poster",
+        "aesthetic_direction": (
+            "Retro-Futurist Illustration: 1970s Syd Mead / space-age gouache poster craft with sweeping aerodynamic "
+            "curves, monumental architectural horizons, bold sunlit/shadow graphic blocking, and nostalgic analog "
+            "speculative-design flair. Derive palette and atmosphere 100% from the topic."
+        ),
+    },
+    "neon_noir_motion": {
+        "id": "neon_noir_motion",
+        "name": "Neon Noir Motion Cinema",
+        "department": "story",
+        "style_id": "70s-poster",
+        "aesthetic_direction": (
+            "Neon Noir Motion Cinema: sleek high-contrast neo-noir cinematography with volumetric light beams, "
+            "additive neon blooms ('screen'), rain-slicked or reflective ground planes, razor-sharp silhouettes, "
+            "and moody atmospheric depth. Derive the neon accents and ambient hue 100% from the topic."
         ),
     },
 }
@@ -285,95 +261,139 @@ _FORMAT_BY_UI_NAME.update({
 })
 
 _LEGACY_CLIP_TYPE_TO_FORMAT: dict[str, str] = {
-    "animated explainer": "inside_cutaway",
-    "comparisons & visual facts": "data_scale",
-    "historical story": "map_history",
-    "maps & geography": "map_history",
-    "space & scale journey": "data_scale",
-    "what-if simulation": "inside_cutaway",
-    "myth-busting experiment": "whiteboard_draw",
-    "news & event recap": "map_history",
-    "character comedy": "stickman_sketch",
-    "mini story or fable": "paper_fable",
-    "mystery & suspense": "dark_noir",
-    "horror short": "dark_noir",
-    "animated conversation": "stickman_sketch",
-    "quiz & visual puzzle": "whiteboard_draw",
-    "sports tactics": "tech_blueprint",
-    "architecture transformation": "tech_blueprint",
+    "stickman sketch": "expressive_sketch_comic",
+    "character story": "editorial_2d_cinema",
+    "inside-look cutaway": "editorial_2d_cinema",
+    "whiteboard draw-along": "expressive_sketch_comic",
+    "map & territory doc": "kinetic_editorial_motion",
+    "dark noir & mystery": "neon_noir_motion",
+    "data, money & scale": "kinetic_editorial_motion",
+    "paper-cutout fable": "tactile_paper_diorama",
+    "tech & blueprint system": "cinematic_blueprint_drafting",
+    "animated explainer": "editorial_2d_cinema",
+    "comparisons & visual facts": "kinetic_editorial_motion",
+    "historical story": "vintage_scientific_engraving",
+    "maps & geography": "kinetic_editorial_motion",
+    "space & scale journey": "retro_futurist_illustration",
+    "what-if simulation": "editorial_2d_cinema",
+    "myth-busting experiment": "expressive_sketch_comic",
+    "news & event recap": "kinetic_editorial_motion",
+    "character comedy": "expressive_sketch_comic",
+    "mini story or fable": "watercolor_storybook",
+    "mystery & suspense": "graphic_novel_cinema",
+    "horror short": "shadow_theatre",
+    "animated conversation": "expressive_sketch_comic",
+    "quiz & visual puzzle": "retro_risograph_print",
+    "sports tactics": "cinematic_blueprint_drafting",
+    "architecture transformation": "isometric_miniature_cinema",
 }
 
 _AUTO_KEYWORD_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     (
-        "stickman_sketch",
+        "expressive_sketch_comic",
         (
-            "stickman", "stick figure", "stick-figure", "sam o'nella", "casually explained",
-            "paint explained", "funny", "comedy", "humor", "joke", "sarcastic", "awkward",
+            "stickman", "funny", "comedy", "humor", "joke", "sarcastic", "awkward",
             "procrastinat", "relatable", "toxic people", "habit", "dating", "coworker", "boss",
         ),
     ),
     (
-        "map_history",
+        "neon_noir_motion",
         (
-            "map", "border", "empire", "geopolit", "country", "countries", "continent",
-            "invasion", "trade route", "silk road", "strait", "canal", "island", "territory",
-            "war", "dynasty", "roman", "ottoman", "mongol", "colonial", "geography",
+            "cyberpunk", "neon", "heist", "hacker", "midnight", "detective", "crime",
+            "conspiracy", "undercover", "noir", "city night",
         ),
     ),
     (
-        "dark_noir",
+        "graphic_novel_cinema",
         (
-            "mystery", "unsolved", "disappear", "crime", "detective", "horror", "creepy",
-            "eerie", "ghost", "haunted", "noir", "conspiracy", "murder", "vanished",
-            "anomaly", "bermuda", "dyatlov", "scary", "nightmare", "shadow",
+            "mystery", "unsolved", "disappear", "thriller", "superhero", "villain", "comic",
+            "dramatic", "murder", "vanished", "escape",
         ),
     ),
     (
-        "data_scale",
+        "shadow_theatre",
+        (
+            "legend", "myth", "folklore", "ghost", "haunted", "horror", "creepy", "shadow",
+            "dragon", "ancient tale", "monster", "nightmare",
+        ),
+    ),
+    (
+        "watercolor_storybook",
+        (
+            "fable", "parable", "childhood", "ocean", "forest", "garden", "season", "poetry",
+            "heartwarming", "gentle", "storybook", "nature", "whale", "bird",
+        ),
+    ),
+    (
+        "tactile_paper_diorama",
+        (
+            "stoic", "stoicism", "marcus aurelius", "seneca", "philosophy", "monk", "zen",
+            "wisdom", "mindful", "paper", "diorama", "craft",
+        ),
+    ),
+    (
+        "vintage_scientific_engraving",
+        (
+            "history", "historical", "century", "darwin", "galileo", "newton", "ancient",
+            "roman", "victorian", "alchemy", "fossil", "evolution", "expedition", "astronomy",
+        ),
+    ),
+    (
+        "isometric_miniature_cinema",
+        (
+            "city", "urban", "supply chain", "factory", "port", "infrastructure", "village",
+            "architecture", "building", "airport", "traffic", "miniature", "isometric", "economy",
+        ),
+    ),
+    (
+        "cinematic_blueprint_drafting",
+        (
+            "engine", "turbine", "gearbox", "hydraulic", "blueprint", "bridge", "skyscraper",
+            "lock", "cpu", "gpu", "transistor", "circuit", "microchip", "rocket", "submarine",
+            "mechanism", "how it works",
+        ),
+    ),
+    (
+        "kinetic_editorial_motion",
         (
             "money", "billion", "million", "trillion", "wealth", "salary", "tax", "inflation",
-            "compound", "invest", "stock", "economy", "gdp", "vs ", " versus ", "compare",
-            "comparison", "scale", "biggest", "smallest", "richest", "ranked", "ranking",
+            "compound", "invest", "stock", "gdp", "vs ", " versus ", "compare", "comparison",
+            "scale", "ranked", "map", "border", "geopolit", "statistics",
         ),
     ),
     (
-        "whiteboard_draw",
+        "generative_art_cinema",
         (
-            "whiteboard", "draw-along", "sketchnote", "framework", "mental model", "step-by-step",
-            "3 rules", "5 rules", "4 rules", "productivity", "study", "checklist", "lesson",
-            "formula", "pareto", "feynman", "pomodoro", "how to learn",
+            "math", "fractal", "chaos", "quantum", "frequency", "sound wave", "algorithm",
+            "neural", "ai ", "music theory", "symmetry", "fibonacci", "entropy",
         ),
     ),
     (
-        "paper_fable",
+        "retro_futurist_illustration",
         (
-            "stoic", "stoicism", "marcus aurelius", "seneca", "epictetus", "philosophy",
-            "fable", "parable", "monk", "zen", "buddha", "wisdom", "mindful", "poem",
-            "poetic", "myth", "folklore", "paper cutout", "cut-paper",
+            "future", "mars", "colony", "space", "galaxy", "black hole", "starship", "1970",
+            "sci-fi", "terraforming", "dyson", "exoplanet", "orbit",
         ),
     ),
     (
-        "tech_blueprint",
+        "cinematic_pixel_art",
         (
-            "algorithm", "software", "code", "cpu", "gpu", "transistor", "circuit", "microchip",
-            "engine", "turbine", "gearbox", "hydraulic", "blueprint", "isometric", "architecture",
-            "skyscraper", "bridge", "lock", "server", "database", "blockchain", "network",
+            "video game", "gaming", "retro", "8-bit", "16-bit", "pixel", "arcade", "rpg",
+            "speedrun", "console", "nintendo",
         ),
     ),
     (
-        "inside_cutaway",
+        "retro_risograph_print",
         (
-            "anatomy", "body", "organ", "heart", "brain", "kidney", "liver", "lung", "bone",
-            "joint", "knee", "muscle", "vein", "artery", "blood", "cell", "dna", "virus",
-            "bacteria", "immune", "glacier", "volcano", "tectonic", "magma", "ocean", "cutaway",
-            "inside", "beneath", "cross-section", "photosynthesis",
+            "design", "poster", "culture", "brand", "psychology", "cognitive bias", "quiz",
+            "paradox", "illusion", "marketing",
         ),
     ),
     (
-        "character_story",
+        "atmospheric_25d_illustration",
         (
-            "character", "boy", "girl", "man", "woman", "hero", "journey", "explorer",
-            "child", "father", "mother", "friend", "story of", "biography", "inventor",
+            "journey", "mountain", "expedition", "survival", "volcano", "glacier", "storm",
+            "lightning", "deep sea", "desert", "climate",
         ),
     ),
 )
@@ -384,7 +404,7 @@ def resolve_video_format(
     brief: str | None = None,
     visual_style: str | None = None,
 ) -> dict[str, Any]:
-    """Resolve any UI format card, `AI Auto`, or legacy clip_type into a concrete format profile."""
+    """Resolve any UI style card, `AI Auto`, or legacy clip_type into a concrete style profile."""
     raw_type = (clip_type or "").strip()
     lowered_type = raw_type.lower()
 
@@ -393,6 +413,9 @@ def resolve_video_format(
         return dict(VIDEO_FORMAT_PROFILES[format_key])
 
     clean_style = (visual_style or "").split("|captions:", 1)[0].strip()
+    if clean_style.lower() in _FORMAT_BY_UI_NAME and _FORMAT_BY_UI_NAME[clean_style.lower()] != "ai_auto":
+        return dict(VIDEO_FORMAT_PROFILES[_FORMAT_BY_UI_NAME[clean_style.lower()]])
+
     text = f"{brief or ''} {raw_type} {clean_style}".lower()
     best_key: str | None = None
     best_score = 0
@@ -408,18 +431,10 @@ def resolve_video_format(
     if best_key and best_score > 0:
         return dict(VIDEO_FORMAT_PROFILES[best_key])
 
-    style_hint = clean_style.lower()
-    if style_hint in {"paper craft", "layered-paper", "paper-cutout"}:
-        return dict(VIDEO_FORMAT_PROFILES["paper_fable"])
-    if style_hint in {"diagrammatic", "isometric-technical", "blueprint"}:
-        return dict(VIDEO_FORMAT_PROFILES["tech_blueprint"])
-    if style_hint in {"line"}:
-        return dict(VIDEO_FORMAT_PROFILES["whiteboard_draw"])
-
     if lowered_type in _LEGACY_CLIP_TYPE_TO_FORMAT:
         return dict(VIDEO_FORMAT_PROFILES[_LEGACY_CLIP_TYPE_TO_FORMAT[lowered_type]])
 
-    return dict(VIDEO_FORMAT_PROFILES["inside_cutaway"])
+    return dict(VIDEO_FORMAT_PROFILES["editorial_2d_cinema"])
 
 
 PROMPT_PLACEHOLDERS: tuple[dict[str, str], ...] = (
@@ -488,36 +503,33 @@ def apply_format_prompt_override(
     raw_coder = str(override.get("coder_prompt_addon") or "").strip() if isinstance(override, dict) else ""
 
     result["aesthetic_direction"] = render_format_placeholders(
-        raw_aesthetic, project=project, format_profile=result, caption_style=caption_style,
+        raw_aesthetic, project=project, format_profile=result, caption_style=caption_style
     )
     result["story_prompt_addon"] = render_format_placeholders(
-        raw_story, project=project, format_profile=result, caption_style=caption_style,
+        raw_story, project=project, format_profile=result, caption_style=caption_style
     )
     result["coder_prompt_addon"] = render_format_placeholders(
-        raw_coder, project=project, format_profile=result, caption_style=caption_style,
+        raw_coder, project=project, format_profile=result, caption_style=caption_style
     )
     return result
 
 
 async def ensure_format_prompts_table(pool: Any) -> None:
-    if pool is None:
-        return
     await pool.execute(_CREATE_TABLE_SQL)
 
 
 async def load_format_prompt_overrides(pool: Any) -> dict[str, dict[str, Any]]:
-    """Fetch all admin-customized visual format prompts from Postgres."""
-    if pool is None:
-        return {}
+    """Fetch all admin-customized format prompts from Postgres keyed by format_id."""
     await ensure_format_prompts_table(pool)
     rows = await pool.fetch(
-        "SELECT format_id, aesthetic_direction, story_prompt_addon, coder_prompt_addon, updated_by, updated_at FROM video_format_prompts"
+        "SELECT format_id, aesthetic_direction, story_prompt_addon, coder_prompt_addon, updated_by, updated_at "
+        "FROM video_format_prompts"
     )
     return {row["format_id"]: dict(row) for row in rows}
 
 
 async def list_admin_format_prompts(pool: Any) -> list[dict[str, Any]]:
-    """Return all 9 editable visual formats merged with their saved admin overrides and defaults."""
+    """Return all 16 editable visual styles (+ AI Auto) merged with saved admin overrides and defaults."""
     overrides = await load_format_prompt_overrides(pool)
     items: list[dict[str, Any]] = []
     for format_id, profile in VIDEO_FORMAT_PROFILES.items():

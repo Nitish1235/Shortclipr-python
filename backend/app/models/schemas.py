@@ -10,6 +10,23 @@ AspectRatio = Literal["9:16", "1:1", "16:9"]
 ProjectStatus = Literal["draft", "queued", "planning", "rendering", "complete", "failed", "cancelled"]
 ClipType = Literal[
     "AI Auto",
+    "Editorial 2D Cinema",
+    "Expressive Sketch / Comic-Plus",
+    "Tactile Layered Paper Diorama",
+    "Isometric Miniature Cinema",
+    "Graphic Novel Cinema",
+    "Atmospheric 2.5D Illustration",
+    "Kinetic Editorial Motion",
+    "Cinematic Blueprint / Technical Drafting",
+    "Generative Art Cinema",
+    "Retro Risograph / Print Studio",
+    "Vintage Scientific Engraving",
+    "Watercolor Storybook",
+    "Shadow Theatre",
+    "Cinematic Pixel Art",
+    "Retro-Futurist Illustration",
+    "Neon Noir Motion Cinema",
+    # Legacy names kept for backward compatibility with existing records/tests
     "Stickman Sketch",
     "Character Story",
     "Inside-Look Cutaway",

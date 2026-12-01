@@ -134,11 +134,29 @@ def build_art_direction(
     *,
     requested_style: str | None,
     style_notes: str = "",
+    craft_blueprint: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Build the normalized art-direction contract for a validated renderer style."""
+    """Build the normalized art-direction contract, blending topic-native self-generated craft with style grammar."""
     if style_id not in _STYLE_RULES:
         raise ValueError(f"No art-direction profile registered for style: {style_id}")
     profile = _STYLE_RULES[style_id]
+    rules = {key: (list(value) if isinstance(value, list) else value) for key, value in profile.items()}
+    # Never hard-push fixed light/dark colors or lighting against the user's topic.
+    rules["color"] = (
+        (craft_blueprint or {}).get("color_strategy")
+        or "Derive 100% of colors from the topic's real world (60-30-10 balance + strong figure-ground value separation)."
+    )
+    rules["lighting"] = (
+        (craft_blueprint or {}).get("lighting_strategy")
+        or "Derive lighting temperature, direction, and atmosphere 100% from the topic's setting and emotional beat."
+    )
+    if isinstance(craft_blueprint, dict):
+        if craft_blueprint.get("edge_and_line"):
+            rules["shape_language"] = f"{craft_blueprint['edge_and_line']} ({rules['shape_language']})"
+        if craft_blueprint.get("surface_and_texture"):
+            rules["materials"] = f"{craft_blueprint['surface_and_texture']} ({rules['materials']})"
+        if craft_blueprint.get("motion_cadence"):
+            rules["camera"] = f"{craft_blueprint['motion_cadence']} ({rules['camera']})"
     return {
         "schema_version": ART_DIRECTION_SCHEMA_VERSION,
         "stage": "art_direction",
@@ -146,8 +164,7 @@ def build_art_direction(
         "selected_by": "user" if requested_style is not None else "model",
         "style_id": style_id,
         "rationale": style_notes.strip()[:1000],
-        "rules": {key: (list(value) if isinstance(value, list) else value)
-                  for key, value in profile.items()},
+        "rules": rules,
     }
 
 

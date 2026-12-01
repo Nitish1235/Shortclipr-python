@@ -10,6 +10,24 @@ from typing import Any
 # UI choices resolve to dedicated art systems where implemented; other choices retain legacy mappings.
 UI_STYLE_ALIASES: dict[str, str | None] = {
     "AI Auto": None,
+    # 16 Signature Visual Cinema Styles
+    "Editorial 2D Cinema": "cinematic-editorial",
+    "Expressive Sketch / Comic-Plus": "comic",
+    "Tactile Layered Paper Diorama": "layered-paper",
+    "Isometric Miniature Cinema": "isometric-technical",
+    "Graphic Novel Cinema": "comic",
+    "Atmospheric 2.5D Illustration": "cinematic-editorial",
+    "Kinetic Editorial Motion": "risograph",
+    "Cinematic Blueprint / Technical Drafting": "blueprint",
+    "Generative Art Cinema": "cinematic-editorial",
+    "Retro Risograph / Print Studio": "risograph",
+    "Vintage Scientific Engraving": "engraving",
+    "Watercolor Storybook": "paper-cutout",
+    "Shadow Theatre": "layered-paper",
+    "Cinematic Pixel Art": "pixel-art",
+    "Retro-Futurist Illustration": "70s-poster",
+    "Neon Noir Motion Cinema": "70s-poster",
+    # Legacy UI labels kept for backward compatibility
     "Editorial": "cinematic-editorial",
     "Cinematic": "70s-poster",
     "Diagrammatic": "isometric-technical",

@@ -169,7 +169,7 @@ _DEFAULT_PALETTES_BY_STYLE: dict[str, dict[str, str]] = {
 
 
 def validate_visual_direction(value: Any, style_id: str) -> dict[str, Any]:
-    """Normalize DeepSeek's topic-specific visualography decision without forcing light/dark palettes."""
+    """Preserve DeepSeek's topic-native visual direction & self-generated craft blueprint without forcing palettes."""
     raw = value if isinstance(value, dict) else {}
     default_pal = _DEFAULT_PALETTES_BY_STYLE.get(style_id, _DEFAULT_PALETTES_BY_STYLE["cinematic-editorial"])
     raw_pal = raw.get("palette") if isinstance(raw.get("palette"), dict) else {}
@@ -181,36 +181,30 @@ def validate_visual_direction(value: Any, style_id: str) -> dict[str, Any]:
         return default_pal[key]
 
     palette = {key: clean_color(key) for key in ("bg", "bg2", "ink", "primary", "accent", "secondary")}
+    for optional_key in ("highlight", "shadow"):
+        candidate = raw_pal.get(optional_key)
+        if isinstance(candidate, str) and re.fullmatch(r"#[0-9a-fA-F]{3,8}|rgba?\([^)]+\)", candidate.strip()):
+            palette[optional_key] = candidate.strip()
 
-    genre = str(raw.get("visual_genre") or "").strip() or (
-        "isometric_engineering" if style_id in {"isometric-technical", "blueprint"}
-        else "layered_papercraft" if style_id in {"layered-paper", "paper-cutout"}
-        else "comic_cel_action" if style_id == "comic"
-        else "retro_pixel_arcade" if style_id == "pixel-art"
-        else "vox_editorial" if style_id in {"risograph", "line"}
-        else "kurzgesagt_cosmic"
-    )
-    lighting = str(raw.get("lighting_mood") or "").strip() or (
-        "technical_clean" if style_id in {"isometric-technical", "blueprint", "line"}
-        else "warm_sunlit_shadows" if style_id in {"layered-paper", "paper-cutout", "70s-poster"}
-        else "dramatic_rim_glow"
-    )
-    camera_style = str(raw.get("camera_style") or "").strip() or (
-        "crisp_orthographic" if style_id in {"isometric-technical", "blueprint"}
-        else "multiplane_parallax"
-    )
-    motion_feel = str(raw.get("motion_feel") or "").strip() or (
-        "posterized_12fps" if style_id in {"comic", "paper-cutout"}
-        else "mechanical_precise" if style_id in {"isometric-technical", "blueprint"}
-        else "snappy_spring"
-    )
-    return {
+    genre = str(raw.get("visual_genre") or "").strip() or "topic_native_cinema"
+    lighting = str(raw.get("lighting_mood") or "").strip() or "topic_native"
+    camera_style = str(raw.get("camera_style") or "").strip() or "cinematic_motivated"
+    motion_feel = str(raw.get("motion_feel") or "").strip() or "expressive_dynamic"
+    result: dict[str, Any] = {
         "visual_genre": genre[:80],
         "palette": palette,
         "lighting_mood": lighting[:80],
         "camera_style": camera_style[:80],
         "motion_feel": motion_feel[:80],
     }
+    craft = raw.get("style_craft_blueprint")
+    if isinstance(craft, dict):
+        result["style_craft_blueprint"] = {
+            k: str(v).strip()[:280]
+            for k, v in craft.items()
+            if isinstance(k, str) and isinstance(v, str) and v.strip()
+        }
+    return result
 
 
 def validate_visual_bible(value: Any) -> dict[str, Any]:

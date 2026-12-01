@@ -62,24 +62,23 @@ class DeepSeekStoryPlanner:
         )
         explicit_style = resolve_visual_style(project.get("visual_style", "AI Auto"))
         requested_style = explicit_style or format_profile["style_id"]
-        default_palette_json = json.dumps(format_profile["default_palette"], ensure_ascii=False, separators=(",", ":"))
         custom_story_block = (
             f"\nADMIN CUSTOM FORMAT STORY DIRECTIVE:\n{format_profile['story_prompt_addon']}\n"
             if format_profile.get("story_prompt_addon") else ""
         )
 
         system_prompt = """
-You are ShortClipr's Film Director and Visual Storyboard Architect for a pure 2D Canvas animation engine.
-Ground every story and visual plan in universal first principles of human visual perception, dual-coding
-storytelling, and spatial continuity. Output valid JSON only.
+You are ShortClipr's Viral Short-Form Film Director and Self-Generating Visual System Architect for a pure 2D Canvas animation engine.
+Your mission: turn any topic into an unforgettable, high-retention animated short that viewers watch from second 0 to the final frame — NOT a generic slideshow.
+You invent 100% of the color palette, lighting, environment, objects, characters, and style-specific rendering craft directly from the topic and requested visual craft medium. Output valid JSON only.
 """.strip()
 
         user_prompt = f"""
-PROJECT BRIEF & FORMAT:
+PROJECT BRIEF & VISUAL CRAFT MEDIUM:
 {json.dumps({
     "brief": project.get("brief", ""),
-    "visual_format": format_profile["name"],
-    "aesthetic_direction": format_profile["aesthetic_direction"],
+    "visual_style_name": format_profile["name"],
+    "craft_medium_seed": format_profile["aesthetic_direction"],
     "style_id": requested_style,
     "language": project.get("language", "en"),
     "duration_seconds": duration,
@@ -89,44 +88,62 @@ PROJECT BRIEF & FORMAT:
     "total_word_budget": f"{min_words}-{max_words} words",
 }, ensure_ascii=False, indent=2)}
 {custom_story_block}
-UNIVERSAL FIRST PRINCIPLES OF VISUAL STORYTELLING (Apply autonomously to any topic):
-1. Silhouette & Context Recognition First (The Mute Test on Shot 0):
-   - The human visual cortex identifies outer contours and real-world context before internal details.
-   - Open Shot 0 (0.0s–2.0s) showing the recognizable whole subject in its natural context with an immediate, dramatic action already underway at frame 0, paired with a curiosity-spiking opening `narration_beat`.
-   - Ensure the hero subject's outer silhouette is immediately identifiable even with the sound muted.
-2. The Context-to-Detail Funnel & Persistent Spatial Identity:
-   - Guide the viewer's eye smoothly from macro context -> focal mechanism/detail -> resolved whole.
-   - When multiple shots explore the same subject, preserve its recognizable outer boundary, orientation, and spatial anchor (`continuity_note`) across cuts and camera zooms so internal or close-up actions remain visually anchored inside or around the recognizable subject.
-3. Dual-Coding Synchresis (Voice & Screen Co-Authored):
-   - Write in `{project.get("language", "en")}` totaling {min_words}–{max_words} words across all {target_shots} `narration_beat`s (~2.5 words/sec).
-   - Every `narration_beat` must name concrete physical entities and transformations that are visibly happening in that shot's `visual_change`.
-   - Freely include characters, cutaways, maps, props, or scale comparisons in any shot whenever that visual best proves the spoken beat.
-4. Topic-Driven Visual World — 60-30-10 Color, Value Separation & Environmental Storytelling:
-   - Let the **topic itself** dictate whether the world is bright sunlit daylight, crisp snow, warm golden sunset, parchment/studio paper, underwater teal, or dark space/night — NEVER force dark or light colors that don't belong to the topic.
-   - Apply the **60-30-10 Rule & Squint-Test Value Separation**: 60% harmonious topic-authentic background canvas (`bg`, `bg2`), 30% supporting midground environment/structure, and 10% high-contrast focal accent (`accent`, `primary`) on the single dominant `focal_entity` in the upper-middle frame (`y = 25%..65%`, keeping `y > 74%` clean for captions). If the topic's background is bright, make the Hero Subject rich/darker for instant separation; if the background is dark, make the Hero Subject luminous/bright.
-   - Environmental Depth & Atmospheric Perspective: Dress every `environment` and shot with multi-plane depth (`distant horizon/vista` softened toward the ambient air/haze color -> `midground stage & story clues` -> `foreground framing silhouette` + subtle ambient air/light cues) so the world feels lived-in without cluttering the hero.
-   - Volumetric Multi-Part Objects & Pacing: Describe every `prop` and `character` with concrete visual sub-parts, directional lighting, and a recognizable outer silhouette; vary shot scale (`wide`, `medium`, `close_up`) and framing across cuts so the viewer's eye stays engaged every 2–3 seconds.
+VIRAL SHORT-FORM RETENTION & SELF-GENERATING VISUAL LAWS:
+1. Frame-0 Pattern Interrupt + The Mute Test (0.0s–2.0s):
+   - 60–70% of viewers swipe in the first 2 seconds. Open Shot 0 MID-ACTION with an unmistakable real-world silhouette + visual anomaly, dramatic contrast, or scale shock at frame 0 (NEVER a blank build-in, generic icon, or slow intro).
+   - Ban cliché AI openings ("Did you know...", "In today's world...", "Have you ever wondered...", "Let's dive in", "Imagine if..."). Open with a punchy Curiosity Gap or Contrarian Hook in the first 6 spoken words.
+2. 2–3 Second Visual Stimulus Reset ("Dopamine Stacking" — Zero Dead Frames):
+   - Every shot MUST specify a `mid_shot_twist` — a concrete visual escalation happening halfway through the shot (cutaway peel, 15% camera punch-in, scale jump, character expression flip, fracture, or transformation) so the screen never sits static.
+3. Topic-Driven World & Self-Generated Style Craft (NEVER Force Light or Dark):
+   - Let the **topic itself** dictate 100% of the world: sunlit daylight, crisp snow, warm golden hour, cream parchment, underwater teal, neon dusk, or midnight space. NEVER force dark or light tones that clash with the topic.
+   - Invent a bespoke 60-30-10 color `palette` (`bg`, `bg2`, `ink`, `primary`, `accent`, `secondary`, `highlight`, `shadow`) with strong **Squint-Test luminance separation** between the single dominant `focal_entity` (upper-middle `y = 22%..64%`, keeping `y > 74%` clean for captions) and its immediate backdrop.
+   - Invent `style_craft_blueprint` describing exactly how `{format_profile["name"]}` should render edges, fills/textures, lighting/shadows, color harmony, and motion cadence for THIS topic.
+4. Virtual Cinematography, Scale Shifts & Visual Bridges (No Slideshow Cuts):
+   - Vary shot scales (`wide`, `medium`, `close_up`, `cutaway`, `scale_pullback`) and camera moves (push-in, tracking pan, zoom-through) across shots while preserving spatial continuity (`continuity_note`).
+   - Connect adjacent shots via `visual_bridge` (match-cut silhouette, zoom-through cutaway, pan-follow, or shape morph) instead of abrupt disconnected cuts.
+   - Dress every `environment` with multi-plane depth (`background` softened by atmospheric perspective -> `midground` stage with 3–5 contextual story props -> `foreground` framing & living air/particles).
+5. Dual-Coding Spoken Cadence & Closing Payoff / Re-Watch Loop:
+   - Write in `{project.get("language", "en")}` totaling {min_words}–{max_words} words across all {target_shots} `narration_beat`s (~2.5 words/sec), short spoken sentences, 8th-grade clarity, zero filler.
+   - Every `narration_beat` must visibly happen on screen via concrete physical metaphors (show, don't lecture).
+   - Final shot must resolve Shot 0's open loop with a crisp visual payoff and motion that loops cleanly toward Frame 0.
 
-DIRECTOR SELF-CRITIQUE (Execute inside your thinking phase before outputting JSON):
-- Test 1 (2-Second Scroll-Stop): If a viewer sees Shot 0 on mute, do they immediately recognize the real-world subject from its outer silhouette and feel compelled to watch what happens next? If Shot 0 is too abstract or zoomed into an unidentifiable surface, re-stage it to show the recognizable subject in context.
-- Test 2 (Spatial Continuity): Looking from Shot 0 through Shot {target_shots - 1}, does the viewer always stay oriented to where they are relative to the main subject, without the subject unexpectedly vanishing or flipping orientation?
-- Test 3 (Audio-Visual Lock): Does every single `narration_beat` have a matching, unmistakable physical transformation (`visual_change`) on screen?
+DIRECTOR SELF-CRITIQUE (Execute silently in thinking before outputting JSON):
+- Test 1 (Mute Scroll-Stop): Does Shot 0 grab attention in <0.5s on mute with a recognizable silhouette already in dramatic motion?
+- Test 2 (Zero Dead Frames): Does every shot have both a clear `visual_change` AND a distinct `mid_shot_twist`?
+- Test 3 (Topic-Native Palette & Craft): Are the palette, lighting, and `style_craft_blueprint` genuinely born from the topic + `{format_profile["name"]}` (not generic defaults)?
 
 OUTPUT JSON SCHEMA (Return raw JSON only):
 {{
-  "title": "short film title",
+  "title": "short punchy film title",
   "narration": "full spoken narration joining all shot narration_beats",
   "visual_bible": {{
     "style_id": "{requested_style}",
-    "style_notes": "concise art direction & lighting mood for this topic",
+    "style_notes": "concise art direction & emotional atmosphere invented for this topic",
     "visual_direction": {{
-      "palette": {default_palette_json},
-      "lighting_mood": "{format_profile["lighting_mood"]}",
-      "camera_style": "{format_profile["camera_style"]}",
-      "motion_feel": "{format_profile["motion_feel"]}"
+      "visual_genre": "short descriptor combining this topic + {format_profile["name"]}",
+      "palette": {{
+        "bg": "#hex_for_topic_primary_backdrop",
+        "bg2": "#hex_for_topic_secondary_backdrop",
+        "ink": "#hex_for_crisp_contours_and_contrast",
+        "primary": "#hex_for_main_subject_mass",
+        "accent": "#hex_for_10pct_high_contrast_focal_pop",
+        "secondary": "#hex_for_supporting_midground_elements",
+        "highlight": "#hex_for_rim_light_or_specular",
+        "shadow": "#hex_for_grounded_cast_shadows"
+      }},
+      "lighting_mood": "topic-authentic lighting mood (e.g. crisp morning sunlight, misty golden dusk, backlit amber glow)",
+      "camera_style": "motivated virtual camera grammar for this film",
+      "motion_feel": "expressive motion cadence matching {format_profile["name"]}",
+      "style_craft_blueprint": {{
+        "edge_and_line": "how contours, strokes, or crisp grid/cut edges are drawn in {format_profile["name"]}",
+        "surface_and_texture": "fast Canvas 2D shading/wash/hatching/overprint/pixel/paper technique for this style",
+        "lighting_strategy": "key light direction, rim highlights, cast shadows, and atmospheric depth for this topic",
+        "color_strategy": "60-30-10 color balance & figure-ground value separation for this topic",
+        "motion_cadence": "timing feel (snappy springs, smooth parallax, 12fps comic holds, pixel-snapped steps, etc.)"
+      }}
     }},
     "characters": [{{"id":"char_id","name":"Name","design":{{"silhouette":"...","face":"...","clothing":"...","palette":["#..."],"proportions":"..."}},"poses":["..."],"expressions":["..."]}}],
-    "props": [{{"id":"prop_id","name":"Name","design":"concrete multi-part 2D silhouette, sub-components & material"}}],
+    "props": [{{"id":"prop_id","name":"Name","design":"concrete multi-part 2D silhouette, 5-9 sub-components & material"}}],
     "environments": [{{"id":"env_id","name":"Name","design":"full-bleed place","foreground":"...","midground":"...","background":"...","atmosphere":"..."}}],
     "mechanisms": []
   }},
@@ -134,21 +151,23 @@ OUTPUT JSON SCHEMA (Return raw JSON only):
     "index": 0,
     "start_frame": 0,
     "end_frame": 150,
-    "narration_beat": "exact spoken words for this shot",
-    "purpose": "why this shot exists",
-    "visual_description": "concrete scene, recognizable silhouettes, sub-parts, and lighting",
-    "visual_objective": "single clear visual takeaway",
-    "composition": "spatial framing and focal placement",
+    "narration_beat": "exact punchy spoken words for this shot",
+    "purpose": "viral narrative role (hook / escalation / reveal / scale_shift / payoff_loop)",
+    "visual_description": "concrete scene, recognizable silhouettes, compound sub-parts, and topic lighting",
+    "visual_objective": "single unmistakable visual takeaway",
+    "composition": "spatial framing and focal placement in upper-middle sweet spot",
     "shot_scale": "wide",
     "camera_angle": "eye_level",
     "depth_layers": ["background", "midground hero subject", "foreground"],
     "focal_entity": "entity_id_or_subject",
-    "visual_change": "start state -> physical transformation -> end state",
+    "visual_change": "start state at t=0 -> physical transformation -> end state",
+    "mid_shot_twist": "2-3s mid-shot visual stimulus reset (camera punch-in, cutaway peel, scale jump, or reaction flip)",
+    "visual_bridge": "how this shot visually bridges into the next shot (match-cut, zoom-through, pan-follow, or loop back to Shot 0)",
     "continuity_note": "how the subject silhouette, orientation, and spatial anchor connect to adjacent shots",
     "characters": [],
     "props": ["prop_id"],
     "environment": "env_id",
-    "action": "primary visible motion/action",
+    "action": "primary visible motion/action already live at t=0",
     "camera": "concrete camera framing & movement",
     "transition_out": "cut"
   }}]
@@ -243,9 +262,6 @@ OUTPUT JSON SCHEMA (Return raw JSON only):
             if not isinstance(vd, dict):
                 vd = {}
                 raw_bible["visual_direction"] = vd
-            pal = vd.get("palette") if isinstance(vd.get("palette"), dict) else {}
-            # Fill only missing keys from format defaults; always preserve the topic-driven palette chosen by the planner.
-            vd["palette"] = {**format_profile["default_palette"], **pal}
         bible = validate_visual_bible(raw_bible)
         # Explicit UI selections are authoritative even if the model drifts.
         bible = apply_visual_direction(bible, requested_style)
@@ -257,6 +273,7 @@ OUTPUT JSON SCHEMA (Return raw JSON only):
             bible["style_id"],
             requested_style=requested_style,
             style_notes=bible.get("style_notes", ""),
+            craft_blueprint=bible["visual_direction"].get("style_craft_blueprint"),
         )
 
         use_beat_weights = all(bool(b) for b in beats)

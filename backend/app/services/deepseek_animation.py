@@ -79,25 +79,25 @@ AVAILABLE RUNTIME & VISUAL-FINISHING HELPERS (pre-loaded globals — never redef
 """.strip()
 
 _CRAFT_REFERENCE_SNIPPET = """
-STUDIO VISUAL DIRECTION — TOPIC-DRIVEN WORLD, DEPTH, COLOR & VOLUMETRIC CRAFT:
-1. Topic-Authentic Atmosphere & Multi-Plane Depth (Never Force Light or Dark):
-   - Let the **topic itself** determine the lighting and palette (bright daylight sky, warm sunset, snowy terrain, studio paper, underwater teal, or dark midnight/space — never force dark or light tones that clash with the story).
-   - Build every frame with clear spatial depth planes and **atmospheric perspective**:
-     * Far Background / Horizon: Paint the full-bleed sky/environment gradient and soften distant landmarks (mountains, skylines, clouds, tissue walls, or stars) toward the ambient air/haze color with lower contrast so they recede naturally.
-     * Midground Stage (The Action Plane): Place grounded surfaces, contextual story props (3–5 relevant environmental details that tell what is happening here), and the Hero Subject in the upper-middle focal sweet spot (`y = 24%..64%`, keeping `y > 74%` clean when captions are on).
-     * Foreground & Living Air: Frame edges subtly when appropriate and add topic-appropriate ambient life (drifting dust motes, mist, snow, sunbeams via `lightBeam`, focal `glow`, or `particles`) so the air between layers feels alive from `t = 0`.
-2. 60-30-10 Color Balance & Value Separation (The Squint Test):
-   - Use 60% harmonious topic-native background canvas (`PALETTE.bg`, `PALETTE.bg2`), 30% supporting midground structure, and 10% high-contrast focal accent (`PALETTE.accent`, `PALETTE.primary`) on the active Hero Subject.
-   - Ensure strong luminance contrast between the Hero Subject and its immediate backdrop (rich/dark hero on bright backdrops; luminous/bright hero on dark backdrops).
-3. Volumetric 3D-on-2D Object Craft (Never Flat 1-Color Shapes):
-   - Give primary objects, organs, props, terrain masses, and character parts rich volume and tactile material finish:
-     * Wrap primary shapes in `ShortcliprStyles.shadedShape(g, (ctx) => { ShortcliprStyles.smoothPath(ctx, pts, { closed: true }); }, { fill: gradOrColor, stroke: PALETTE.ink, lineWidth: 2.5, highlight: 'rgba(255,255,255,0.34)', innerShadow: 'rgba(8,12,24,0.18)' })` (or `clayShape` / `paperLayer` when matching the format).
-     * Use multi-stop directional gradients across large forms (lit face -> saturated core -> shadow side), grounded contact shadows, and 5–9 compound layered sub-parts per hero subject with active flows via `pointOnPath`.
-4. Silhouette Readability, Continuity & Continuous Motion:
-   - Frame the Hero Subject at ~45%–70% of canvas width in Shot 0 with immediate in-frame motion at `t = 0` so its silhouette and story hook read in <0.5s even on mute.
-   - Share a top-level `STAGE` coordinate map (`horizonY`, `groundY`, focal `(x, y)` anchors) and a shared hero-subject helper in one consistent orientation across shots; use `ShortcliprStyles.cameraRig(g, env, { cx, cy, zoom })` and clipped cutaway windows (`g.clip()`) so close-ups stay visually anchored inside the recognizable subject.
-5. Deterministic & CPU-Fast:
-   - Always pair `g.save()` / `g.restore()`. Use `Motion.rng` / `Motion.noise1` (never `Math.random`, `Date`, `performance`, `window`, `document`, `fetch`, `eval`, or `mix()`). Avoid `g.filter`, `getImageData`/`putImageData`, and `shadowBlur > 0` inside tight particle loops.
+SELF-GENERATING CINEMA ENGINE — PROCEDURAL STYLE CRAFT, TOPIC-DRIVEN WORLD & VIRAL MOTION:
+1. Self-Generate Your Own Style Rendering Helpers in Top-Level Shared Code:
+   - Read `visual_direction.style_craft_blueprint` and `video_format_name` from the Visual Bible, then write 2–3 custom, fast procedural style helpers tailored specifically to this film's style and reuse them across EVERY shot for 100% visual cohesion:
+     * Watercolor / Atmospheric 2.5D: layer 3–4 perturbed translucent `smoothPath` washes with `g.globalCompositeOperation = 'multiply'` (alpha 0.14–0.24) for authentic wet-edge pigment pooling + soft directional `lightBeam` / `glow`.
+     * Retro Risograph / Graphic Novel / Kinetic Editorial: draw bold graphic silhouettes with 2–3px offset color-plate overprints (`multiply`/`screen`) and deterministic sparse halftone dot accents.
+     * Vintage Scientific Engraving: fill base parchment/ink silhouette, clip (`g.clip()`), and draw fast directional parallel/crosshatch line loops whose spacing encodes shadow value.
+     * Cinematic Pixel Art: snap ALL coordinates & sizes to a crisp virtual pixel grid (`const P = 6; const snap = v => Math.round(v / P) * P;`) using discrete 3-step color ramps and crisp `fillRect` clusters (zero blurry gradients).
+     * Isometric Miniature Cinema: define `iso(x, y, z)` 30° projection helper with clean 3-value face shading (top lit, left mid, right dark) on a floating diorama base.
+     * Shadow Theatre: paint a luminous backlit atmospheric screen + pure dark articulated 2-bone IK silhouettes (`solveIK` + `limbPath`) with bright rim edges.
+     * Editorial 2D / Expressive Sketch / Paper Diorama / Blueprint / Generative Art / Retro-Futurist / Neon Noir: combine `shadedShape`, `paperLayer`, `clayShape`, `glow`, `lightBeam` (`screen`), `smoothPath`, `pointOnPath`, and `solveIK` into your custom style helper.
+2. Topic-Authentic Atmosphere & Multi-Plane Depth (NEVER Force Light or Dark):
+   - Use ONLY the topic-native `PALETTE` from `visual_direction.palette` (60% harmonious backdrop `bg`/`bg2`, 30% midground stage, 10% high-contrast focal `accent`/`primary` on the Hero Subject).
+   - Build every frame with atmospheric perspective: Far Background softened toward air/haze -> Grounded Midground Stage with 3–5 contextual story props & Hero Subject in upper-middle sweet spot (`y = 22%..64%`, keeping `y > 74%` clean when captions are on) -> Foreground framing & living ambient air (`particles`, `lightBeam`, `glow`).
+3. Viral Retention Pacing (Zero Dead Frames):
+   - Shot 0 MUST open mid-action at `t = 0` with the Hero Subject framed at ~45%–70% of canvas width so its silhouette and story hook read in <0.5s even on mute.
+   - Inside EVERY shot, choreograph: (a) live motion at `t = 0`, (b) the shot's `mid_shot_twist` escalation around 40%–65% of shot duration (camera push-in via `cameraRig`, cutaway reveal via `g.clip()`, scale jump, or state transformation), and (c) the `visual_bridge` motion leading cleanly into the next shot.
+   - Build primary subjects with 5–9 compound layered sub-parts + continuous secondary life (breathing, blinking, drifting flow along `pointOnPath`, subtle camera drift) so nothing ever freezes.
+4. Deterministic & 30 FPS CPU-Fast:
+   - Always pair `g.save()` / `g.restore()` (especially around `globalCompositeOperation`, `g.clip()`, and `cameraRig`). Use `Motion.rng` / `Motion.noise1` (never `Math.random`, `Date`, `performance`, `window`, `document`, `fetch`, `eval`, or `mix()`). Avoid `g.filter`, `getImageData`/`putImageData`, and `shadowBlur > 0` inside tight particle loops.
 """.strip()
 
 
@@ -753,6 +753,8 @@ RULES:
                 "depth_layers": s.get("depth_layers", []),
                 "focal_entity": s.get("focal_entity", ""),
                 "visual_change": s.get("visual_change", ""),
+                "mid_shot_twist": s.get("mid_shot_twist", ""),
+                "visual_bridge": s.get("visual_bridge", ""),
                 "continuity_note": s.get("continuity_note", ""),
                 "camera": s.get("camera", ""),
                 "characters": s.get("characters", []),

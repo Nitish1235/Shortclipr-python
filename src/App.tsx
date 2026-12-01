@@ -556,7 +556,7 @@ function FormatPromptsAdmin(){
           {selected.styleId==='ai-auto'
             ? <div className="format-ai-auto-info">
                 <div className="format-ai-auto-badge">✦ AUTO-ROUTING — NO FIXED PROMPT</div>
-                <p><b>AI Auto Director</b> does not have a fixed visual style of its own. When a user picks this option, the AI reads their topic (<code>{'{{brief}}'}</code>) and automatically routes to the most appropriate specialist format from the 9 below — Stickman Sketch, Character Story, Inside-Look Cutaway, Whiteboard Draw-Along, Map &amp; Territory Doc, Dark Noir &amp; Mystery, Data Money &amp; Scale, Paper-Cutout Fable, or Tech &amp; Blueprint System.</p>
+                <p><b>AI Auto Director</b> does not have a fixed visual style of its own. When a user picks this option, the AI reads their topic (<code>{'{{brief}}'}</code>) and automatically routes to the best-fit visual craft from the 16 signature styles below (Editorial 2D Cinema, Expressive Sketch / Comic-Plus, Tactile Layered Paper Diorama, Isometric Miniature Cinema, Graphic Novel Cinema, Atmospheric 2.5D Illustration, Kinetic Editorial Motion, Cinematic Blueprint / Technical Drafting, Generative Art Cinema, Retro Risograph / Print Studio, Vintage Scientific Engraving, Watercolor Storybook, Shadow Theatre, Cinematic Pixel Art, Retro-Futurist Illustration, or Neon Noir Motion Cinema).</p>
                 <p>The prompt that actually fires is the one belonging to whichever specialist format the AI chooses. <b>To influence what AI Auto produces, customise the prompts of the individual specialist formats below.</b></p>
                 <div className="format-default-block">
                   <span>Auto-selection description (read-only)</span>
