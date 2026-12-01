@@ -417,10 +417,13 @@ REVIEW DIMENSIONS
    relative scale and visible state continuity across sampled shots.
 6. Shot variety: meaningful changes in camera distance, viewpoint and composition.
    Variety is valuable when motivated; do not penalize a deliberate sustained view.
-7. Render quality: clipping, malformed shapes, broken overlaps, visual collisions,
-   illegible small details, empty frames, accidental text, artifacts and clutter.
+7. Render quality & visual richness: flag bare/empty hero shapes lacking their declared
+   internal_details (e.g., flat unfilled outlines/blobs with no cutaway or structural detail),
+   empty/flat backgrounds with no atmospheric depth, awkward or unnatural character limb poses,
+   clipping, malformed shapes, broken overlaps, visual collisions, illegible small details,
+   empty frames, accidental text, artifacts and clutter.
 8. Storyboard fidelity: whether each shot visibly delivers its stated objective,
-   focal entity and visual change.
+   focal entity, internal_details, key pose, and visual progression with zero off-topic filler.
 
 SCORING
 Use integer scores from 0 to 100.

@@ -90,8 +90,8 @@ VIDEO_FORMAT_PROFILES: dict[str, dict[str, Any]] = {
         "department": "story",
         "style_id": "comic",
         "aesthetic_direction": (
-            "Expressive Sketch / Comic-Plus: lively hand-drawn ink linework with varied stroke weights, energetic "
-            "2-bone IK character acting, expressive faces/hands, snappy comic timing, and selective color washes "
+            "Expressive Sketch / Comic-Plus: lively hand-drawn ink linework with varied stroke weights, expressive "
+            "visual metaphors, snappy comic timing, and selective color washes "
             "for hero props and gags. Derive paper/backdrop tone and palette purely from the topic."
         ),
     },
@@ -211,7 +211,7 @@ VIDEO_FORMAT_PROFILES: dict[str, dict[str, Any]] = {
         "department": "story",
         "style_id": "layered-paper",
         "aesthetic_direction": (
-            "Shadow Theatre: theatrical backlit screen storytelling featuring crisp articulated 2-bone IK dark "
+            "Shadow Theatre: theatrical backlit screen storytelling featuring crisp dark "
             "silhouettes, ornate cutout scenery layers, luminous rim highlights, and glowing atmospheric smoke "
             "or embers behind the screen. Derive the backlit screen hue and mood 100% from the topic."
         ),

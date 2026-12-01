@@ -72,10 +72,8 @@ AVAILABLE RUNTIME & VISUAL-FINISHING HELPERS (pre-loaded globals — never redef
    - ShortcliprStyles.particles(g, env, t, count=22, color='rgba(255,255,255,0.28)', { size=3, speed=18, mode='float' }) -> ambient floating bokeh, dust motes, or energy sparks
    - ShortcliprStyles.spring(t, start=0, stiffness=180, damping=14) -> damped spring 0 -> 1
    - ShortcliprStyles.cameraRig(g, env, { cx, cy, zoom, rotation, shake, t }) -> smooth 2D zoom/pan camera (always wrap in g.save()/g.restore())
-   - ShortcliprStyles.solveIK(x0, y0, tx, ty, L1, L2, bendDir=1) -> pure 2-bone IK math returning { jx, jy, ex, ey, a1, a2 }
    - ShortcliprStyles.smoothPath(g, points, { closed=false, tension=0.5 }) -> traces a smooth Catmull-Rom cubic bezier spline through [[x0,y0],[x1,y1],...] onto `g`
    - ShortcliprStyles.pointOnPath(points, u) -> returns { x, y, angle, nx, ny } at normalized distance `u` (0..1) along [[x0,y0],...]
-   - ShortcliprStyles.limbPath(g, x0, y0, jx, jy, ex, ey, w0=28, w1=22, w2=15) -> traces a closed, anatomically tapered 2-bone limb contour onto `g`
 """.strip()
 
 _CRAFT_REFERENCE_SNIPPET = """
@@ -87,16 +85,19 @@ SELF-GENERATING CINEMA ENGINE — PROCEDURAL STYLE CRAFT, TOPIC-DRIVEN WORLD & V
      * Vintage Scientific Engraving: fill base parchment/ink silhouette, clip (`g.clip()`), and draw fast directional parallel/crosshatch line loops whose spacing encodes shadow value.
      * Cinematic Pixel Art: snap ALL coordinates & sizes to a crisp virtual pixel grid (`const P = 6; const snap = v => Math.round(v / P) * P;`) using discrete 3-step color ramps and crisp `fillRect` clusters (zero blurry gradients).
      * Isometric Miniature Cinema: define `iso(x, y, z)` 30° projection helper with clean 3-value face shading (top lit, left mid, right dark) on a floating diorama base.
-     * Shadow Theatre: paint a luminous backlit atmospheric screen + pure dark articulated 2-bone IK silhouettes (`solveIK` + `limbPath`) with bright rim edges.
-     * Editorial 2D / Expressive Sketch / Paper Diorama / Blueprint / Generative Art / Retro-Futurist / Neon Noir: combine `shadedShape`, `paperLayer`, `clayShape`, `glow`, `lightBeam` (`screen`), `smoothPath`, `pointOnPath`, and `solveIK` into your custom style helper.
-2. Topic-Authentic Atmosphere & Multi-Plane Depth (NEVER Force Light or Dark):
-   - Use ONLY the topic-native `PALETTE` from `visual_direction.palette` (60% harmonious backdrop `bg`/`bg2`, 30% midground stage, 10% high-contrast focal `accent`/`primary` on the Hero Subject).
-   - Build every frame with atmospheric perspective: Far Background softened toward air/haze -> Grounded Midground Stage with 3–5 contextual story props & Hero Subject in upper-middle sweet spot (`y = 22%..64%`, keeping `y > 74%` clean when captions are on) -> Foreground framing & living ambient air (`particles`, `lightBeam`, `glow`).
-3. Viral Retention Pacing (Zero Dead Frames):
-   - Shot 0 MUST open mid-action at `t = 0` with the Hero Subject framed at ~45%–70% of canvas width so its silhouette and story hook read in <0.5s even on mute.
-   - Inside EVERY shot, choreograph: (a) live motion at `t = 0`, (b) the shot's `mid_shot_twist` escalation around 40%–65% of shot duration (camera push-in via `cameraRig`, cutaway reveal via `g.clip()`, scale jump, or state transformation), and (c) the `visual_bridge` motion leading cleanly into the next shot.
-   - Build primary subjects with 5–9 compound layered sub-parts + continuous secondary life (breathing, blinking, drifting flow along `pointOnPath`, subtle camera drift) so nothing ever freezes.
-4. Deterministic & 30 FPS CPU-Fast:
+     * Shadow Theatre: paint a luminous backlit atmospheric screen + crisp dark cutout silhouettes and layered scenery with bright rim edges.
+     * Editorial 2D / Expressive Sketch / Paper Diorama / Blueprint / Generative Art / Retro-Futurist / Neon Noir: combine `shadedShape`, `paperLayer`, `clayShape`, `glow`, `lightBeam` (`screen`), `smoothPath`, and `pointOnPath` into your custom style helper (if a scene genuinely needs any custom articulation or rigging, author it cleanly yourself in shared code rather than relying on canned limb helpers).
+2. Full-Bleed Living World & Multi-Plane Depth (NEVER Empty Voids):
+   - Use ONLY the topic-native `PALETTE` from `visual_direction.palette` (60% harmonious backdrop `bg`/`bg2`, 30% grounded midground stage, 10% high-contrast focal `accent`/`primary`).
+   - Build EVERY shot as a complete, atmospheric world: Far Background softened toward air/haze + directional `lightBeam`/`glow` -> Grounded Midground Stage with contextual landmarks/depth in upper-middle sweet spot (`y = 22%..66%`, keeping `y > 74%` clean when captions are on) -> Foreground framing silhouettes & living air (`particles`, mist, foliage). Never float an object on a bare flat canvas.
+3. Zero Empty Shapes — Rich Internal & Structural Detail:
+   - NEVER draw a hero subject as a single flat silhouette or hollow outline (e.g., never a bare flat shape with no interior).
+   - Explicitly draw EVERY item listed in the shot's `internal_details` and the Visual Bible's `components` using layered fills, inner shadows (`shadedShape`, `clayShape`, `paperLayer`), clipped cutaway interiors (`g.clip()`), surface texture, and directional rim highlights.
+4. Universal 3-Layer Motion Priority (Living World + Smooth Camera + Key-Pose Subject):
+   - PRIMARY MOTION (`environment_motion`): Put 70% of the continuous motion into the living world and real processes — phase-offset sine wind sway on grass/crops/trees, drifting clouds/mist, shifting sunbeams, water ripples, falling rain/dust, or pulsing fluid/particle streams traveling smoothly along `pointOnPath`.
+   - CINEMA CAMERA (`camera_motion`): Use calm, motivated 2D camera moves via `cameraRig` (slow push-in, gentle horizontal parallax pan, cutaway zoom-in, or wide pull-back).
+   - RESTRAINED KEY-POSE SUBJECT (`subject_pose` + `subject_micro_motion`): When a shot includes a living character/figure, render them cleanly in their ONE held `subject_pose` with at most the subtle `subject_micro_motion` (gentle breathing, scarf/hat/hair flutter, slight lean). NEVER chain unnatural multi-step body locomotion (e.g., bending -> standing -> walking -> gesturing) inside one shot — pose changes happen cleanly across shot cuts.
+5. Deterministic & 30 FPS CPU-Fast:
    - Always pair `g.save()` / `g.restore()` (especially around `globalCompositeOperation`, `g.clip()`, and `cameraRig`). Use `Motion.rng` / `Motion.noise1` (never `Math.random`, `Date`, `performance`, `window`, `document`, `fetch`, `eval`, or `mix()`). Avoid `g.filter`, `getImageData`/`putImageData`, and `shadowBlur > 0` inside tight particle loops.
 """.strip()
 
@@ -410,8 +411,9 @@ class DeepSeekAnimationCompiler:
         storyboard_fields = (
             "index", "start_frame", "end_frame", "purpose", "visual_objective",
             "composition", "shot_scale", "camera_position", "depth_layers",
-            "focal_entity", "visual_change", "continuity_note", "characters",
-            "props", "environment", "mechanism_actions",
+            "focal_entity", "internal_details", "environment_motion", "camera_motion",
+            "subject_pose", "subject_micro_motion", "visual_change", "continuity_note",
+            "characters", "props", "environment", "mechanism_actions",
         )
         return {
             "visual_bible": visual_bible,
@@ -752,8 +754,12 @@ RULES:
                 "camera_angle": s.get("camera_angle", ""),
                 "depth_layers": s.get("depth_layers", []),
                 "focal_entity": s.get("focal_entity", ""),
+                "internal_details": s.get("internal_details", []),
+                "environment_motion": s.get("environment_motion", ""),
+                "camera_motion": s.get("camera_motion", s.get("camera", "")),
+                "subject_pose": s.get("subject_pose", ""),
+                "subject_micro_motion": s.get("subject_micro_motion", ""),
                 "visual_change": s.get("visual_change", ""),
-                "mid_shot_twist": s.get("mid_shot_twist", ""),
                 "visual_bridge": s.get("visual_bridge", ""),
                 "continuity_note": s.get("continuity_note", ""),
                 "camera": s.get("camera", ""),
@@ -859,7 +865,7 @@ VISUAL BIBLE:
 {json.dumps(visual_bible, ensure_ascii=False)}
 
 STORYBOARD OVERVIEW:
-{json.dumps([{"index": s["index"], "purpose": s.get("purpose"), "action": s.get("action"), "camera": s.get("camera"), "characters": s.get("characters", []), "props": s.get("props", []), "environment": s.get("environment", "")} for s in scenes], ensure_ascii=False)}
+{json.dumps([{"index": s["index"], "purpose": s.get("purpose"), "internal_details": s.get("internal_details", []), "environment_motion": s.get("environment_motion", ""), "camera_motion": s.get("camera_motion", s.get("camera", "")), "subject_pose": s.get("subject_pose", ""), "characters": s.get("characters", []), "props": s.get("props", []), "environment": s.get("environment", "")} for s in scenes], ensure_ascii=False)}
 """.strip()
 
         shared_js = await self._code_completion(

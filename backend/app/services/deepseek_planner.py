@@ -1,6 +1,7 @@
-"""DeepSeek story, narration, visual-bible and beat-synced shot planner."""
+"""DeepSeek 5-stage universal story, storyteller narration, art-direction, visual-bible and shot planner."""
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from typing import Any
@@ -17,7 +18,15 @@ logger = logging.getLogger(__name__)
 
 
 class DeepSeekStoryPlanner:
-    """Creates the factual story, topic-native visual bible and beat-synced 30 FPS shot plan."""
+    """Runs 5 focused, universal LLM stages to build a rich, cohesive 30 FPS film plan.
+
+    Stages:
+      1. Story Blueprint (arc, progression, visual beats — zero filler)
+      2. Storyteller Narration (pure single-narrator TTS, zero dialogue)  ┐ run in parallel
+      3. Art Direction (topic-native palette, lighting, craft blueprint)  ┘
+      4. Visual Bible (rich layered worlds, non-empty multi-part subjects, key-pose figures)
+      5. Shot List (3-layer motion staging: environment_motion, camera_motion, subject_pose + micro_motion)
+    """
 
     def __init__(self, settings: Settings):
         self.model = settings.DEEPSEEK_STORY_MODEL
@@ -34,145 +43,16 @@ class DeepSeekStoryPlanner:
             if settings.DEEPSEEK_API_KEY else None
         )
 
-    async def plan(
+    async def _json_completion(
         self,
-        project: dict[str, Any],
-        format_overrides: dict[str, dict[str, Any]] | None = None,
+        *,
+        stage: str,
+        system_prompt: str,
+        user_prompt: str,
+        max_tokens: int,
     ) -> dict[str, Any]:
         if self.client is None:
             raise RuntimeError("DEEPSEEK_API_KEY is not configured")
-
-        duration = int(project["duration_seconds"])
-        total_frames = duration * 30
-        target_shots = max(3, min(8, round(duration / 5)))
-        minimum_scenes = max(3, min(target_shots, duration // 4 if duration >= 12 else 3))
-        min_words = max(20, int(duration * 2.35))
-        max_words = max(26, int(duration * 2.65))
-        caption_style = extract_caption_style(project.get("visual_style", "AI Auto"))
-        format_profile = resolve_video_format(
-            clip_type=project.get("clip_type"),
-            brief=project.get("brief"),
-            visual_style=project.get("visual_style"),
-        )
-        format_profile = apply_format_prompt_override(
-            format_profile,
-            format_overrides,
-            project=project,
-            caption_style=caption_style,
-        )
-        explicit_style = resolve_visual_style(project.get("visual_style", "AI Auto"))
-        requested_style = explicit_style or format_profile["style_id"]
-        custom_story_block = (
-            f"\nADMIN CUSTOM FORMAT STORY DIRECTIVE:\n{format_profile['story_prompt_addon']}\n"
-            if format_profile.get("story_prompt_addon") else ""
-        )
-
-        system_prompt = """
-You are ShortClipr's Viral Short-Form Film Director and Self-Generating Visual System Architect for a pure 2D Canvas animation engine.
-Your mission: turn any topic into an unforgettable, high-retention animated short that viewers watch from second 0 to the final frame — NOT a generic slideshow.
-You invent 100% of the color palette, lighting, environment, objects, characters, and style-specific rendering craft directly from the topic and requested visual craft medium. Output valid JSON only.
-""".strip()
-
-        user_prompt = f"""
-PROJECT BRIEF & VISUAL CRAFT MEDIUM:
-{json.dumps({
-    "brief": project.get("brief", ""),
-    "visual_style_name": format_profile["name"],
-    "craft_medium_seed": format_profile["aesthetic_direction"],
-    "style_id": requested_style,
-    "language": project.get("language", "en"),
-    "duration_seconds": duration,
-    "aspect_ratio": project.get("aspect_ratio", "9:16"),
-    "target_shots": target_shots,
-    "total_frames_at_30fps": total_frames,
-    "total_word_budget": f"{min_words}-{max_words} words",
-}, ensure_ascii=False, indent=2)}
-{custom_story_block}
-VIRAL SHORT-FORM RETENTION & SELF-GENERATING VISUAL LAWS:
-1. Frame-0 Pattern Interrupt + The Mute Test (0.0s–2.0s):
-   - 60–70% of viewers swipe in the first 2 seconds. Open Shot 0 MID-ACTION with an unmistakable real-world silhouette + visual anomaly, dramatic contrast, or scale shock at frame 0 (NEVER a blank build-in, generic icon, or slow intro).
-   - Ban cliché AI openings ("Did you know...", "In today's world...", "Have you ever wondered...", "Let's dive in", "Imagine if..."). Open with a punchy Curiosity Gap or Contrarian Hook in the first 6 spoken words.
-2. 2–3 Second Visual Stimulus Reset ("Dopamine Stacking" — Zero Dead Frames):
-   - Every shot MUST specify a `mid_shot_twist` — a concrete visual escalation happening halfway through the shot (cutaway peel, 15% camera punch-in, scale jump, character expression flip, fracture, or transformation) so the screen never sits static.
-3. Topic-Driven World & Self-Generated Style Craft (NEVER Force Light or Dark):
-   - Let the **topic itself** dictate 100% of the world: sunlit daylight, crisp snow, warm golden hour, cream parchment, underwater teal, neon dusk, or midnight space. NEVER force dark or light tones that clash with the topic.
-   - Invent a bespoke 60-30-10 color `palette` (`bg`, `bg2`, `ink`, `primary`, `accent`, `secondary`, `highlight`, `shadow`) with strong **Squint-Test luminance separation** between the single dominant `focal_entity` (upper-middle `y = 22%..64%`, keeping `y > 74%` clean for captions) and its immediate backdrop.
-   - Invent `style_craft_blueprint` describing exactly how `{format_profile["name"]}` should render edges, fills/textures, lighting/shadows, color harmony, and motion cadence for THIS topic.
-4. Virtual Cinematography, Scale Shifts & Visual Bridges (No Slideshow Cuts):
-   - Vary shot scales (`wide`, `medium`, `close_up`, `cutaway`, `scale_pullback`) and camera moves (push-in, tracking pan, zoom-through) across shots while preserving spatial continuity (`continuity_note`).
-   - Connect adjacent shots via `visual_bridge` (match-cut silhouette, zoom-through cutaway, pan-follow, or shape morph) instead of abrupt disconnected cuts.
-   - Dress every `environment` with multi-plane depth (`background` softened by atmospheric perspective -> `midground` stage with 3–5 contextual story props -> `foreground` framing & living air/particles).
-5. Dual-Coding Spoken Cadence & Closing Payoff / Re-Watch Loop:
-   - Write in `{project.get("language", "en")}` totaling {min_words}–{max_words} words across all {target_shots} `narration_beat`s (~2.5 words/sec), short spoken sentences, 8th-grade clarity, zero filler.
-   - Every `narration_beat` must visibly happen on screen via concrete physical metaphors (show, don't lecture).
-   - Final shot must resolve Shot 0's open loop with a crisp visual payoff and motion that loops cleanly toward Frame 0.
-
-DIRECTOR SELF-CRITIQUE (Execute silently in thinking before outputting JSON):
-- Test 1 (Mute Scroll-Stop): Does Shot 0 grab attention in <0.5s on mute with a recognizable silhouette already in dramatic motion?
-- Test 2 (Zero Dead Frames): Does every shot have both a clear `visual_change` AND a distinct `mid_shot_twist`?
-- Test 3 (Topic-Native Palette & Craft): Are the palette, lighting, and `style_craft_blueprint` genuinely born from the topic + `{format_profile["name"]}` (not generic defaults)?
-
-OUTPUT JSON SCHEMA (Return raw JSON only):
-{{
-  "title": "short punchy film title",
-  "narration": "full spoken narration joining all shot narration_beats",
-  "visual_bible": {{
-    "style_id": "{requested_style}",
-    "style_notes": "concise art direction & emotional atmosphere invented for this topic",
-    "visual_direction": {{
-      "visual_genre": "short descriptor combining this topic + {format_profile["name"]}",
-      "palette": {{
-        "bg": "#hex_for_topic_primary_backdrop",
-        "bg2": "#hex_for_topic_secondary_backdrop",
-        "ink": "#hex_for_crisp_contours_and_contrast",
-        "primary": "#hex_for_main_subject_mass",
-        "accent": "#hex_for_10pct_high_contrast_focal_pop",
-        "secondary": "#hex_for_supporting_midground_elements",
-        "highlight": "#hex_for_rim_light_or_specular",
-        "shadow": "#hex_for_grounded_cast_shadows"
-      }},
-      "lighting_mood": "topic-authentic lighting mood (e.g. crisp morning sunlight, misty golden dusk, backlit amber glow)",
-      "camera_style": "motivated virtual camera grammar for this film",
-      "motion_feel": "expressive motion cadence matching {format_profile["name"]}",
-      "style_craft_blueprint": {{
-        "edge_and_line": "how contours, strokes, or crisp grid/cut edges are drawn in {format_profile["name"]}",
-        "surface_and_texture": "fast Canvas 2D shading/wash/hatching/overprint/pixel/paper technique for this style",
-        "lighting_strategy": "key light direction, rim highlights, cast shadows, and atmospheric depth for this topic",
-        "color_strategy": "60-30-10 color balance & figure-ground value separation for this topic",
-        "motion_cadence": "timing feel (snappy springs, smooth parallax, 12fps comic holds, pixel-snapped steps, etc.)"
-      }}
-    }},
-    "characters": [{{"id":"char_id","name":"Name","design":{{"silhouette":"...","face":"...","clothing":"...","palette":["#..."],"proportions":"..."}},"poses":["..."],"expressions":["..."]}}],
-    "props": [{{"id":"prop_id","name":"Name","design":"concrete multi-part 2D silhouette, 5-9 sub-components & material"}}],
-    "environments": [{{"id":"env_id","name":"Name","design":"full-bleed place","foreground":"...","midground":"...","background":"...","atmosphere":"..."}}],
-    "mechanisms": []
-  }},
-  "scenes": [{{
-    "index": 0,
-    "start_frame": 0,
-    "end_frame": 150,
-    "narration_beat": "exact punchy spoken words for this shot",
-    "purpose": "viral narrative role (hook / escalation / reveal / scale_shift / payoff_loop)",
-    "visual_description": "concrete scene, recognizable silhouettes, compound sub-parts, and topic lighting",
-    "visual_objective": "single unmistakable visual takeaway",
-    "composition": "spatial framing and focal placement in upper-middle sweet spot",
-    "shot_scale": "wide",
-    "camera_angle": "eye_level",
-    "depth_layers": ["background", "midground hero subject", "foreground"],
-    "focal_entity": "entity_id_or_subject",
-    "visual_change": "start state at t=0 -> physical transformation -> end state",
-    "mid_shot_twist": "2-3s mid-shot visual stimulus reset (camera punch-in, cutaway peel, scale jump, or reaction flip)",
-    "visual_bridge": "how this shot visually bridges into the next shot (match-cut, zoom-through, pan-follow, or loop back to Shot 0)",
-    "continuity_note": "how the subject silhouette, orientation, and spatial anchor connect to adjacent shots",
-    "characters": [],
-    "props": ["prop_id"],
-    "environment": "env_id",
-    "action": "primary visible motion/action already live at t=0",
-    "camera": "concrete camera framing & movement",
-    "transition_out": "cut"
-  }}]
-}}
-""".strip()
 
         kwargs: dict[str, Any] = {
             "model": self.model,
@@ -181,7 +61,7 @@ OUTPUT JSON SCHEMA (Return raw JSON only):
                 {"role": "user", "content": user_prompt},
             ],
             "response_format": {"type": "json_object"},
-            "max_tokens": self.max_output_tokens,
+            "max_tokens": min(self.max_output_tokens, max_tokens),
         }
         if self.enable_thinking:
             kwargs["reasoning_effort"] = self.reasoning_effort
@@ -201,8 +81,9 @@ OUTPUT JSON SCHEMA (Return raw JSON only):
             "reasoning_tokens": getattr(getattr(usage, "completion_tokens_details", None), "reasoning_tokens", None),
         }
         logger.info(
-            "deepseek.story.response",
+            "deepseek.story.stage_response",
             extra={
+                "stage": stage,
                 "model": self.model,
                 "thinking_enabled": self.enable_thinking,
                 "reasoning_effort": self.reasoning_effort if self.enable_thinking else "none",
@@ -213,80 +94,600 @@ OUTPUT JSON SCHEMA (Return raw JSON only):
         if not raw:
             finish_reason = getattr(choice, "finish_reason", None)
             raise RuntimeError(
-                f"DeepSeek returned empty story-plan JSON "
+                f"DeepSeek returned empty JSON for stage '{stage}' "
                 f"(finish_reason={finish_reason}, usage={usage_info}, response_id={getattr(response, 'id', None)})"
             )
         try:
-            plan = json.loads(raw)
+            parsed = json.loads(raw)
         except json.JSONDecodeError as exc:
             raise RuntimeError(
-                f"DeepSeek returned invalid story-plan JSON "
+                f"DeepSeek returned invalid JSON for stage '{stage}' "
                 f"(finish_reason={getattr(choice, 'finish_reason', None)}, content_chars={len(raw)}, usage={usage_info})"
             ) from exc
-        if not isinstance(plan, dict):
-            raise RuntimeError("DeepSeek story plan must be an object")
-        if not isinstance(plan.get("title"), str) or not plan["title"].strip():
-            raise RuntimeError("DeepSeek story plan is missing title")
+        if not isinstance(parsed, dict):
+            raise RuntimeError(f"DeepSeek stage '{stage}' must return a JSON object")
+        return parsed
 
-        scenes = plan.get("scenes")
-        if not isinstance(scenes, list) or len(scenes) < minimum_scenes:
-            raise RuntimeError(f"DeepSeek must return at least {minimum_scenes} shots")
-        if len(scenes) > 12:
-            scenes = scenes[:12]
-            plan["scenes"] = scenes
+    # ------------------------------------------------------------------
+    # Stage 1: Story Blueprint
+    # ------------------------------------------------------------------
+    async def _plan_story(
+        self,
+        *,
+        brief: str,
+        duration: int,
+        aspect_ratio: str,
+        language: str,
+        target_shots: int,
+        format_name: str,
+        custom_story_block: str,
+    ) -> dict[str, Any]:
+        system_prompt = (
+            "You are ShortClipr's Master Story Architect for a high-craft 2D Canvas animation studio. "
+            "Your job is ONLY to turn any user topic into a tight, visually compelling narrative blueprint "
+            "whose beats progress naturally through rich worlds, real internal processes, or clear visual metaphors — "
+            "with zero filler beats and zero awkward puppet-show acting. Return strict JSON only."
+        )
+        user_prompt = f"""
+TOPIC & FILM CONSTRAINTS:
+{json.dumps({
+    "brief": brief,
+    "visual_style": format_name,
+    "duration_seconds": duration,
+    "aspect_ratio": aspect_ratio,
+    "language": language,
+    "target_beats": target_shots,
+}, ensure_ascii=False, indent=2)}
+{custom_story_block}
+UNIVERSAL STORY-TO-VISUAL LAWS (APPLY TO EVERY TOPIC):
+1. World & Process Over Puppet Acting:
+   - Never design a beat around a character performing long continuous physical gestures (walking around, waving limbs, lecturing someone face-to-face).
+   - Instead, express the idea through **living environments, dramatic scale shifts, cross-section cutaways, real internal mechanisms/anatomy, and concrete physical metaphors**.
+   - If people/figures belong in the story, keep them as calm, iconic visual anchors inside a breathtaking world — advance their position or pose across beats, not through continuous limb animation.
+2. Real Depth & Zero Empty Filler:
+   - Every beat must visibly advance the story or explain the next concrete layer of how something works (e.g., wide context -> interior/cutaway or active transformation -> close-up of the real process -> clear visual payoff).
+   - Never waste a beat on an isolated floating object on a blank canvas or a disconnected random cutaway.
+3. Cohesive Visual Thread:
+   - Keep all {target_shots} beats anchored in ONE cohesive visual world or logical zoom progression (macro -> interior/detail -> payoff) so the film feels like one authored short film, not unrelated slides.
+4. Opening Hook & Closing Resolution:
+   - Beat 0 opens with an immediately recognizable, arresting visual world or curiosity gap (no generic title cards or slow intros).
+   - Final beat resolves the premise with a memorable visual payoff.
 
-        for scene in scenes:
-            if not isinstance(scene, dict):
-                raise RuntimeError("DeepSeek returned a malformed shot")
+OUTPUT JSON SCHEMA (raw JSON only):
+{{
+  "title": "short punchy film title (<= 60 chars)",
+  "core_premise": "one-sentence distillation of what the film reveals or tells",
+  "visual_thread": "how the world, scale, or cutaway evolves coherently from Beat 0 to the final beat",
+  "beats": [
+    {{
+      "index": 0,
+      "narrative_role": "hook | context | cutaway | process | escalation | transformation | payoff",
+      "story_point": "the exact factual or emotional idea this beat communicates",
+      "visual_focus": "concrete world, internal structure, or visual metaphor shown on screen (never vague, never an empty shell)"
+    }}
+  ]
+}}
+Return exactly {target_shots} beats indexed 0 to {target_shots - 1}.
+""".strip()
 
-        # Assemble narration from per-shot beats when available so TTS and visual cuts stay synced.
-        beats = [
-            str(scene.get("narration_beat") or "").strip()
-            for scene in scenes
+        data = await self._json_completion(
+            stage="story",
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            max_tokens=4096,
+        )
+        title = str(data.get("title") or "").strip()
+        beats = data.get("beats")
+        if not title:
+            raise RuntimeError("Story stage is missing a valid title")
+        if not isinstance(beats, list) or len(beats) < 3:
+            raise RuntimeError("Story stage must return at least 3 beats")
+        return {
+            "title": title[:76],
+            "core_premise": str(data.get("core_premise") or "").strip(),
+            "visual_thread": str(data.get("visual_thread") or "").strip(),
+            "beats": [b for b in beats[:12] if isinstance(b, dict)],
+        }
+
+    # ------------------------------------------------------------------
+    # Stage 2: Pure Storyteller Narration (TTS)
+    # ------------------------------------------------------------------
+    async def _plan_narration(
+        self,
+        *,
+        story: dict[str, Any],
+        duration: int,
+        language: str,
+        min_words: int,
+        max_words: int,
+        custom_story_block: str,
+    ) -> dict[str, Any]:
+        beat_count = len(story["beats"])
+        system_prompt = (
+            "You are a master documentary and fable voiceover storyteller writing spoken narration for TTS. "
+            "You write ONLY in a single, captivating storyteller narrator voice — never character dialogue. "
+            "Return strict JSON only."
+        )
+        user_prompt = f"""
+STORY BLUEPRINT:
+{json.dumps(story, ensure_ascii=False, indent=2)}
+
+TTS CONSTRAINTS:
+- Language: {language}
+- Duration: {duration} seconds
+- Total word budget across ALL {beat_count} beats combined: {min_words} to {max_words} words (~2.5 words/sec).
+{custom_story_block}
+PURE STORYTELLER TTS LAWS:
+1. Single Narrator Voice ONLY:
+   - Write in third-person or reflective documentary/storyteller voice.
+   - STRICTLY FORBIDDEN: character dialogue, quotation marks ("..."), script lines, or "he said / she replied / the father told his son" back-and-forth exchanges. Summarize meaning as a storyteller instead.
+2. Visual-Locked Spoken Cadence:
+   - Every beat's `narration_beat` must directly describe or illuminate what is visibly happening in that beat's `visual_focus`.
+   - Use short, crisp, natural spoken sentences with clean punctuation for natural TTS pauses.
+3. Ban Cliché AI Openers:
+   - Never open with "Did you know...", "In today's world...", "Have you ever wondered...", "Let's dive in", or "Imagine if...". Open immediately with an evocative image, contrast, or curiosity gap in the first 6 words.
+4. Exact Beat Alignment:
+   - Output exactly {beat_count} items in `narration_beats` matching indices 0..{beat_count - 1}.
+
+OUTPUT JSON SCHEMA (raw JSON only):
+{{
+  "narration_beats": [
+    {{
+      "index": 0,
+      "narration_beat": "exact spoken storyteller sentence(s) for this beat"
+    }}
+  ],
+  "full_narration": "all narration_beats joined cleanly in order"
+}}
+""".strip()
+
+        data = await self._json_completion(
+            stage="narration",
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            max_tokens=3072,
+        )
+        raw_beats = data.get("narration_beats")
+        beat_texts: list[str] = []
+        if isinstance(raw_beats, list):
+            for item in raw_beats[:beat_count]:
+                if isinstance(item, dict):
+                    beat_texts.append(str(item.get("narration_beat") or "").strip())
+                elif isinstance(item, str):
+                    beat_texts.append(item.strip())
+        while len(beat_texts) < beat_count:
+            idx = len(beat_texts)
+            beat_texts.append(str(story["beats"][idx].get("story_point") or "").strip())
+
+        joined = " ".join(t for t in beat_texts if t).strip()
+        full_narration = joined if len(joined) >= 12 else str(data.get("full_narration") or "").strip()
+        if len(full_narration) < 12:
+            raise RuntimeError("Narration stage did not produce usable narration")
+        return {
+            "narration_beats": beat_texts,
+            "narration": full_narration,
+        }
+
+    # ------------------------------------------------------------------
+    # Stage 3: Art Direction & Style Craft
+    # ------------------------------------------------------------------
+    async def _plan_art_direction(
+        self,
+        *,
+        brief: str,
+        story: dict[str, Any],
+        format_profile: dict[str, Any],
+        requested_style: str,
+    ) -> dict[str, Any]:
+        system_prompt = (
+            "You are ShortClipr's Lead Art Director for a pure 2D Canvas animation studio. "
+            "Your job is ONLY to invent a cohesive, topic-native color palette, lighting atmosphere, "
+            "and procedural Canvas 2D rendering blueprint tailored to this exact story and craft medium. "
+            "Return strict JSON only."
+        )
+        user_prompt = f"""
+STORY & CRAFT MEDIUM:
+{json.dumps({
+    "brief": brief,
+    "title": story["title"],
+    "core_premise": story["core_premise"],
+    "visual_thread": story["visual_thread"],
+    "visual_style_name": format_profile["name"],
+    "craft_medium_seed": format_profile["aesthetic_direction"],
+    "style_id": requested_style,
+}, ensure_ascii=False, indent=2)}
+
+UNIVERSAL ART DIRECTION LAWS:
+1. 100% Topic-Native World & Palette (NEVER Force Dark or Light):
+   - Derive colors and lighting directly from the topic's true world (e.g., sunlit golden fields, crisp mountain daylight, warm organic vascular warmth, deep ocean teal, parchment ink, or neon dusk).
+   - Design a disciplined 60-30-10 palette:
+     * `bg` / `bg2` (60%): harmonious atmospheric backdrop with depth gradient
+     * `secondary` / `primary` (30%): grounded midground stage, architecture, landscape, or primary subject mass
+     * `accent` (10%): high-contrast focal pop for the active element or key transformation
+     * `ink`, `highlight`, `shadow`: crisp contours, rim light / specular highlights, and grounded cast shadows
+2. Depth, Materiality & Zero Flatness:
+   - Specify how foreground, midground, and background separate via value, atmospheric haze, directional light shafts, and surface texture so no frame looks flat or empty.
+3. Canvas 2D Craft Blueprint:
+   - Describe concrete, fast Canvas 2D techniques for `{format_profile["name"]}`: how edges/contours, layered fills/textures, internal shading, lighting, and natural motion cadence should be rendered.
+
+OUTPUT JSON SCHEMA (raw JSON only):
+{{
+  "style_id": "{requested_style}",
+  "style_notes": "concise art direction & emotional atmosphere invented for this film",
+  "visual_direction": {{
+    "visual_genre": "short descriptor combining this topic + {format_profile["name"]}",
+    "palette": {{
+      "bg": "#hex",
+      "bg2": "#hex",
+      "ink": "#hex",
+      "primary": "#hex",
+      "accent": "#hex",
+      "secondary": "#hex",
+      "highlight": "#hex",
+      "shadow": "#hex"
+    }},
+    "lighting_mood": "topic-authentic lighting mood and key-light direction",
+    "camera_style": "calm, motivated cinema camera grammar for this film",
+    "motion_feel": "natural, weighted motion cadence matching {format_profile["name"]}",
+    "style_craft_blueprint": {{
+      "edge_and_line": "how contours, strokes, or cut edges are drawn",
+      "surface_and_texture": "Canvas 2D layered shading, interior fills, grain, wash, or hatching craft",
+      "lighting_strategy": "key light direction, rim highlights, cast shadows, and atmospheric depth",
+      "color_strategy": "60-30-10 color balance & figure-ground luminance separation",
+      "motion_cadence": "timing feel (smooth natural wind/fluid curves, weighted eases, calm parallax)"
+    }}
+  }}
+}}
+""".strip()
+
+        data = await self._json_completion(
+            stage="art_direction",
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            max_tokens=3072,
+        )
+        raw_style_id = data.get("style_id")
+        resolved_style_id = (
+            requested_style
+            if requested_style in STYLE_IDS
+            else (raw_style_id if raw_style_id in STYLE_IDS else "cinematic-editorial")
+        )
+        vd = validate_visual_direction(data.get("visual_direction"), resolved_style_id)
+        style_notes = str(data.get("style_notes") or "").strip()[:1000]
+        return {
+            "style_id": resolved_style_id,
+            "style_notes": style_notes,
+            "visual_direction": vd,
+        }
+
+    # ------------------------------------------------------------------
+    # Stage 4: Deep Visual Bible (Worlds, Detailed Subjects, Key-Pose Figures)
+    # ------------------------------------------------------------------
+    async def _plan_visual_bible(
+        self,
+        *,
+        story: dict[str, Any],
+        art_dir: dict[str, Any],
+    ) -> dict[str, Any]:
+        system_prompt = (
+            "You are ShortClipr's Visual Bible & Production Designer for a pure 2D Canvas animation studio. "
+            "Your job is ONLY to design rich, cohesive environments and deeply structured multi-part visual assets "
+            "so the animation coder NEVER draws empty outlines, bare shapes, or flat voids. Return strict JSON only."
+        )
+        user_prompt = f"""
+STORY BLUEPRINT:
+{json.dumps(story, ensure_ascii=False, indent=2)}
+
+ART DIRECTION & PALETTE:
+{json.dumps(art_dir, ensure_ascii=False, indent=2)}
+
+UNIVERSAL VISUAL BIBLE LAWS (APPLY TO EVERY TOPIC):
+1. World-First Multi-Plane Environments (ZERO Empty Voids):
+   - Every environment MUST specify rich, full-bleed `background` (sky/horizon/distant depth/ambient field), `midground` (grounded stage, terrain, architecture, or surrounding context), `foreground` (framing silhouettes, foliage, mist, or depth elements), and `atmosphere` (light shafts, drifting dust/particles, wind, weather, or fluid ambient life).
+   - Even microscopic, internal, or abstract beats MUST live inside a rich atmospheric environment (never a floating object on a plain blank screen).
+2. Zero Empty Shapes — Deep Internal & Structural Detail on Every Hero Prop/Subject:
+   - Never define an object as a simple outer shell (e.g., never just "a red bean", "a box", or "a circle").
+   - Every hero prop/subject MUST declare concrete `components` (5–9 specific structural, anatomical, mechanical, or layered interior parts), `material` (surface finish, translucency, sheen, texture), and `moving_parts` (what naturally flows, pulses, glows, sways, or transforms inside/around it).
+3. Restrained Living Figures (Key-Pose Ready, NOT Puppet Acting):
+   - Include `characters` ONLY if the story genuinely needs people or creatures. If the topic is about a system, nature, science, or concept without characters, leave `characters` as `[]`.
+   - When characters ARE included, design them as clean, iconic, cohesive silhouettes/figures meant to hold **clear key poses** (`poses`: 2–4 distinct static/held poses across different shots) — NEVER design them around complex continuous hand/finger/limb puppeteering.
+4. Stable, Clean IDs:
+   - Use concise snake_case IDs (`env_...`, `prop_...`, `char_...`) that the Shot List stage will reference verbatim.
+
+OUTPUT JSON SCHEMA (raw JSON only):
+{{
+  "environments": [
+    {{
+      "id": "env_example",
+      "name": "Environment Name",
+      "design": "full-bleed visual summary",
+      "background": "far sky/horizon/ambient depth layer with lighting",
+      "midground": "grounded main stage with contextual landmarks and natural details",
+      "foreground": "framing silhouettes, plants, mist, or subtle depth elements",
+      "atmosphere": "continuous living air/light/weather/fluid motion cues",
+      "spatial_layout": "horizon line, light direction, and focal anchor placement"
+    }}
+  ],
+  "props": [
+    {{
+      "id": "prop_example",
+      "name": "Subject or Prop Name",
+      "design": "rich multi-layered visual description including exterior form AND interior/cutaway structure",
+      "material": "surface texture, shading, rim light, and translucency cues",
+      "relative_scale": "size relative to environment",
+      "components": ["specific internal or structural part 1", "part 2", "part 3", "part 4", "part 5"],
+      "anchors": ["key attachment or flow connection point"],
+      "moving_parts": ["what flows, pulses, sways, glows, or transforms smoothly"]
+    }}
+  ],
+  "characters": [
+    {{
+      "id": "char_example",
+      "name": "Character Name",
+      "design": {{
+        "silhouette": "clean iconic readable silhouette",
+        "clothing": "simple cohesive garments with wind-reactive accent (hat, cloak, scarf)",
+        "palette": ["#hex1", "#hex2"],
+        "proportions": "clean stylized proportions suited to held key poses"
+      }},
+      "poses": ["held key pose A", "held key pose B"],
+      "scale_reference": "secondary scale within the environment"
+    }}
+  ],
+  "mechanisms": []
+}}
+""".strip()
+
+        data = await self._json_completion(
+            stage="visual_bible",
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            max_tokens=6144,
+        )
+        raw_bible = {
+            "style_id": art_dir["style_id"],
+            "style_notes": art_dir["style_notes"],
+            "visual_direction": art_dir["visual_direction"],
+            "environments": data.get("environments") if isinstance(data.get("environments"), list) else [],
+            "props": data.get("props") if isinstance(data.get("props"), list) else [],
+            "characters": data.get("characters") if isinstance(data.get("characters"), list) else [],
+            "mechanisms": data.get("mechanisms") if isinstance(data.get("mechanisms"), list) else [],
+        }
+        return validate_visual_bible(raw_bible)
+
+    # ------------------------------------------------------------------
+    # Stage 5: Cinematic Shot List & 3-Layer Motion Direction
+    # ------------------------------------------------------------------
+    async def _plan_shot_list(
+        self,
+        *,
+        story: dict[str, Any],
+        narration_beats: list[str],
+        visual_bible: dict[str, Any],
+        aspect_ratio: str,
+        duration: int,
+        total_frames: int,
+    ) -> list[dict[str, Any]]:
+        beat_count = len(story["beats"])
+        beats_with_narration = [
+            {
+                **beat,
+                "narration_beat": narration_beats[idx] if idx < len(narration_beats) else "",
+            }
+            for idx, beat in enumerate(story["beats"])
         ]
-        if sum(1 for b in beats if b) >= max(1, len(scenes) // 2):
-            joined_narration = " ".join(b for b in beats if b).strip()
-            if len(joined_narration) >= 12:
-                plan["narration"] = joined_narration
+        entity_catalog = {
+            "environments": [
+                {"id": e["id"], "name": e.get("name", e["id"]), "atmosphere": e.get("atmosphere", "")}
+                for e in visual_bible.get("environments", [])
+            ],
+            "props": [
+                {
+                    "id": p["id"],
+                    "name": p.get("name", p["id"]),
+                    "components": p.get("components", []),
+                    "moving_parts": p.get("moving_parts", []),
+                }
+                for p in visual_bible.get("props", [])
+            ],
+            "characters": [
+                {"id": c["id"], "name": c.get("name", c["id"]), "poses": c.get("poses", [])}
+                for c in visual_bible.get("characters", [])
+            ],
+        }
 
-        if not isinstance(plan.get("narration"), str) or len(plan["narration"].strip()) < 12:
-            raise RuntimeError("DeepSeek story plan is missing usable narration")
+        system_prompt = (
+            "You are ShortClipr's Director of Photography & Animation Staging Supervisor. "
+            "Your job is ONLY to stage each story beat into a richly layered, cinematically composed 2D Canvas shot "
+            "using the Living-World + Key-Pose Staging method. Return strict JSON only."
+        )
+        user_prompt = f"""
+STORY BEATS WITH LOCKED NARRATION:
+{json.dumps(beats_with_narration, ensure_ascii=False, indent=2)}
 
-        raw_bible = plan.get("visual_bible")
-        if isinstance(raw_bible, dict):
-            if requested_style is not None:
-                raw_bible["style_id"] = requested_style
-            elif raw_bible.get("style_id") not in STYLE_IDS:
-                raw_bible["style_id"] = "cinematic-editorial"
-            vd = raw_bible.get("visual_direction")
-            if not isinstance(vd, dict):
-                vd = {}
-                raw_bible["visual_direction"] = vd
-        bible = validate_visual_bible(raw_bible)
-        # Explicit UI selections are authoritative even if the model drifts.
-        bible = apply_visual_direction(bible, requested_style)
+VISUAL BIBLE ENTITY CATALOG (USE ONLY THESE EXACT IDs):
+{json.dumps(entity_catalog, ensure_ascii=False, indent=2)}
+
+FRAME & CANVAS SPECS:
+- Aspect Ratio: {aspect_ratio}
+- Duration: {duration}s ({total_frames} frames at 30 FPS)
+- Shot Count: {beat_count} (indexed 0 to {beat_count - 1})
+- Keep key focal elements in the upper-middle sweet spot (y = 22%..66%, keeping y > 74% clear for captions).
+
+UNIVERSAL 3-LAYER MOTION & STAGING LAWS (CRITICAL):
+1. `environment_motion` Carries the Continuous Life (PRIMARY MOTION):
+   - Every shot MUST specify rich, natural continuous motion in the world or internal process: e.g. wind swaying grass/crops/trees, drifting clouds, warm sunbeams shifting, water ripples, falling rain/dust motes, pulsing blood/fluid flow along vessels, particles passing through a filter, glowing energy currents.
+2. `camera_motion` Creates Cinema:
+   - Use calm, motivated 2D camera moves (`slow push-in`, `gentle horizontal parallax pan`, `vertical tilt reveal`, `cutaway zoom-in`, `wide pull-back`) instead of frantic shaking or gimmicky jumps.
+3. `subject_pose` + `subject_micro_motion` (KEY-POSE STAGING — NO UNNATURAL LOCOMOTION):
+   - If a shot includes a living character/figure, place them in **ONE clean held key pose** (e.g., "bent over soil", "standing calmly on the ridge looking at the horizon").
+   - Allow at most **one subtle `subject_micro_motion`** (e.g., gentle breathing rise/fall, cloak/hat/hair flutter in the wind, slight lean/tool dip).
+   - STRICTLY FORBIDDEN: chained multi-step body locomotion inside a single shot (no ploughing -> standing -> walking -> pointing). Change the subject's position/pose cleanly on the **cut to the next shot** instead.
+4. `internal_details` (ZERO EMPTY SHAPES / ZERO FILLER):
+   - For every shot, list 3–6 concrete internal/structural details from the Visual Bible that MUST be visibly rendered inside/on the hero subject and environment (e.g., cutaway layers, chambers, textures, branching paths, particles, foliage layers).
+   - Never stage a floating object on a bare background; every shot must have full `depth_layers` (background, midground, foreground).
+5. Seamless `visual_bridge` Between Shots:
+   - Connect consecutive shots via natural camera/visual continuity (match-cut, cutaway zoom-in, parallax pan, atmosphere shift) and pick an appropriate `transition_out` (`cut`, `fade`, `wipe`, `iris`, `paper`, `zoom`).
+
+OUTPUT JSON SCHEMA (raw JSON only):
+{{
+  "scenes": [
+    {{
+      "index": 0,
+      "narration_beat": "exact narration_beat copied verbatim from input beat 0",
+      "purpose": "hook | context | cutaway | process | escalation | transformation | payoff",
+      "visual_description": "rich, specific visual description of the complete layered frame",
+      "visual_objective": "single unmistakable idea the viewer sees",
+      "composition": "spatial framing, scale hierarchy, and placement in upper-middle sweet spot",
+      "shot_scale": "wide | medium | close_up | extreme_wide | detail | overhead | isometric",
+      "camera_angle": "eye_level | low_angle | high_angle | overhead | macro_closeup | isometric",
+      "depth_layers": ["background layer details", "midground stage & focal subject", "foreground framing & atmosphere"],
+      "focal_entity": "exact prop_id, env_id, or char_id",
+      "internal_details": ["concrete interior/structural/surface detail 1", "detail 2", "detail 3", "detail 4"],
+      "environment_motion": "primary continuous natural world or process motion throughout this shot",
+      "camera_motion": "smooth motivated 2D camera movement (push-in, parallax pan, pull-back, etc.)",
+      "subject_pose": "held key pose if a character is present, or 'none' for pure world/mechanism shots",
+      "subject_micro_motion": "one subtle accent motion only (breathing, cloak flutter, gentle glow) or 'none'",
+      "visual_change": "smooth visual progression from start of shot to end of shot",
+      "visual_bridge": "how this shot connects cleanly to the next shot",
+      "continuity_note": "how palette, lighting, and world geometry stay consistent with adjacent shots",
+      "characters": [],
+      "props": ["prop_id"],
+      "environment": "env_id",
+      "action": "concise summary combining environment_motion + visual_change",
+      "camera": "concise camera framing & movement",
+      "transition_out": "cut"
+    }}
+  ]
+}}
+Return exactly {beat_count} scenes indexed 0 to {beat_count - 1}.
+""".strip()
+
+        data = await self._json_completion(
+            stage="shot_list",
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            max_tokens=8192,
+        )
+        raw_scenes = data.get("scenes")
+        if not isinstance(raw_scenes, list) or len(raw_scenes) < 3:
+            raise RuntimeError("Shot list stage must return at least 3 shots")
+        scenes = [s for s in raw_scenes[:12] if isinstance(s, dict)]
+        if len(scenes) < 3:
+            raise RuntimeError("Shot list stage returned malformed shots")
+        # Guarantee each shot carries the locked storyteller narration_beat from Stage 2.
+        for idx, scene in enumerate(scenes):
+            if idx < len(narration_beats) and narration_beats[idx]:
+                scene["narration_beat"] = narration_beats[idx]
+        return scenes
+
+    # ------------------------------------------------------------------
+    # Orchestrator: runs all 5 stages and assembles the validated film plan
+    # ------------------------------------------------------------------
+    async def plan(
+        self,
+        project: dict[str, Any],
+        format_overrides: dict[str, dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        if self.client is None:
+            raise RuntimeError("DEEPSEEK_API_KEY is not configured")
+
+        duration = int(project["duration_seconds"])
+        total_frames = duration * 30
+        target_shots = max(3, min(8, round(duration / 5)))
+        minimum_scenes = max(3, min(target_shots, duration // 4 if duration >= 12 else 3))
+        min_words = max(20, int(duration * 2.35))
+        max_words = max(26, int(duration * 2.65))
+        brief = str(project.get("brief") or "").strip()
+        language = str(project.get("language") or "en").strip()
+        aspect_ratio = str(project.get("aspect_ratio") or "9:16").strip()
+
+        caption_style = extract_caption_style(project.get("visual_style", "AI Auto"))
+        format_profile = resolve_video_format(
+            clip_type=project.get("clip_type"),
+            brief=brief,
+            visual_style=project.get("visual_style"),
+        )
+        format_profile = apply_format_prompt_override(
+            format_profile,
+            format_overrides,
+            project=project,
+            caption_style=caption_style,
+        )
+        explicit_style = resolve_visual_style(project.get("visual_style", "AI Auto"))
+        requested_style = explicit_style or format_profile["style_id"]
+        custom_story_block = (
+            f"\nADMIN CUSTOM FORMAT STORY DIRECTIVE:\n{format_profile['story_prompt_addon']}\n"
+            if format_profile.get("story_prompt_addon") else ""
+        )
+
+        # Stage 1: Story Blueprint
+        story = await self._plan_story(
+            brief=brief,
+            duration=duration,
+            aspect_ratio=aspect_ratio,
+            language=language,
+            target_shots=target_shots,
+            format_name=format_profile["name"],
+            custom_story_block=custom_story_block,
+        )
+
+        # Stage 2 (Narration) & Stage 3 (Art Direction) run in parallel
+        narration_data, art_dir_raw = await asyncio.gather(
+            self._plan_narration(
+                story=story,
+                duration=duration,
+                language=language,
+                min_words=min_words,
+                max_words=max_words,
+                custom_story_block=custom_story_block,
+            ),
+            self._plan_art_direction(
+                brief=brief,
+                story=story,
+                format_profile=format_profile,
+                requested_style=requested_style,
+            ),
+        )
+
+        # Stage 4: Visual Bible
+        bible = await self._plan_visual_bible(
+            story=story,
+            art_dir=art_dir_raw,
+        )
+        # Explicit UI selections remain authoritative even if the model drifts.
+        bible = apply_visual_direction(bible, explicit_style)
         bible["visual_direction"] = validate_visual_direction(bible.get("visual_direction"), bible["style_id"])
         bible["video_format"] = format_profile["id"]
         bible["video_format_name"] = format_profile["name"]
-        bible["caption_style"] = extract_caption_style(project.get("visual_style", "AI Auto"))
+        bible["caption_style"] = caption_style
+
         art_direction = build_art_direction(
             bible["style_id"],
-            requested_style=requested_style,
+            requested_style=explicit_style,
             style_notes=bible.get("style_notes", ""),
             craft_blueprint=bible["visual_direction"].get("style_craft_blueprint"),
         )
 
-        use_beat_weights = all(bool(b) for b in beats)
-        weights: list[int] = []
-        for scene, beat in zip(scenes, beats, strict=True):
-            if use_beat_weights:
-                weights.append(max(3, len(beat.split())))
-            else:
-                try:
-                    weights.append(max(1, int(scene["end_frame"]) - int(scene["start_frame"])))
-                except (KeyError, TypeError, ValueError):
-                    weights.append(1)
+        # Stage 5: Cinematic Shot List
+        scenes = await self._plan_shot_list(
+            story=story,
+            narration_beats=narration_data["narration_beats"],
+            visual_bible=bible,
+            aspect_ratio=aspect_ratio,
+            duration=duration,
+            total_frames=total_frames,
+        )
+        if len(scenes) < minimum_scenes:
+            raise RuntimeError(f"DeepSeek must return at least {minimum_scenes} shots")
 
+        # Allocate contiguous 30 FPS frame ranges weighted by narration beat length.
+        beats = [str(scene.get("narration_beat") or "").strip() for scene in scenes]
+        use_beat_weights = all(bool(b) for b in beats)
+        weights: list[int] = [
+            max(3, len(beat.split())) if use_beat_weights else 1
+            for beat in beats
+        ]
         total_weight = sum(weights)
         min_shot_frames = min(24, max(1, total_frames // len(scenes)))
         cumulative = 0
@@ -306,8 +707,8 @@ OUTPUT JSON SCHEMA (Return raw JSON only):
             scene.setdefault("characters", [])
             scene.setdefault("props", [])
             scene.setdefault("environment", "")
-            scene.setdefault("action", scene["visual_description"])
-            scene.setdefault("camera", "purposeful 2D framing")
+            scene.setdefault("action", scene.get("environment_motion") or scene["visual_description"])
+            scene.setdefault("camera", scene.get("camera_motion") or "calm motivated 2D framing")
             scene.setdefault("transition_out", "cut")
             cursor = end
 
@@ -332,7 +733,13 @@ OUTPUT JSON SCHEMA (Return raw JSON only):
                 and action.get("pattern_id") in patterns_by_mechanism.get(action["mechanism_id"], set())
             ]
 
-        plan["visual_bible"] = bible
-        plan["art_direction"] = art_direction
-        plan["scenes"] = scenes
-        return plan
+        return {
+            "planner_version": "5-stage-living-world-v1",
+            "title": story["title"],
+            "core_premise": story["core_premise"],
+            "visual_thread": story["visual_thread"],
+            "narration": narration_data["narration"],
+            "visual_bible": bible,
+            "art_direction": art_direction,
+            "scenes": scenes,
+        }

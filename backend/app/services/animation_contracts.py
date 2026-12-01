@@ -442,10 +442,26 @@ def validate_scene_plan(scenes: Any, total_frames: int) -> list[dict[str, Any]]:
         scene.setdefault("focal_entity", "")
         scene.setdefault("visual_change", scene["action"])
         scene.setdefault("continuity_note", "")
+        scene.setdefault("environment_motion", "")
+        scene.setdefault("camera_motion", scene["camera"])
+        scene.setdefault("subject_pose", "")
+        scene.setdefault("subject_micro_motion", "")
+        scene.setdefault("internal_details", [])
         scene.setdefault("mechanism_actions", [])
-        for key in ("visual_objective", "composition", "camera_position", "focal_entity", "visual_change", "continuity_note"):
+        for key in (
+            "visual_objective", "composition", "camera_position", "focal_entity",
+            "visual_change", "continuity_note", "environment_motion",
+            "camera_motion", "subject_pose", "subject_micro_motion",
+        ):
             if not isinstance(scene[key], str):
                 scene[key] = str(scene[key] or "")
+        raw_internal = scene.get("internal_details")
+        if isinstance(raw_internal, list):
+            scene["internal_details"] = [str(x).strip() for x in raw_internal if isinstance(x, str) and x.strip()][:10]
+        elif isinstance(raw_internal, str) and raw_internal.strip():
+            scene["internal_details"] = [raw_internal.strip()]
+        else:
+            scene["internal_details"] = []
         if scene["shot_scale"] not in {"extreme_wide", "wide", "medium", "close_up", "extreme_close_up", "detail", "overhead", "isometric"}:
             scene["shot_scale"] = "medium"
         raw_layers = scene.get("depth_layers")
