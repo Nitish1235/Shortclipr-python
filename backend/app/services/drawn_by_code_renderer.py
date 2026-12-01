@@ -246,7 +246,7 @@ class DrawnByCodeRenderer:
             command = [
                 self.node, str(self.root / "engine" / "render.mjs"), str(scene_file),
                 "--size", str(self.widths[aspect]), "--out", str(output_path),
-                "--crf", "19", "--preset", "superfast",
+                "--crf", "22", "--preset", "veryfast",
             ]
             sample_fractions = (0.15, 0.5, 0.85) if build_contact_sheet else (0.5,)
             motion_samples = self._motion_qa_samples(plan.get("shot_manifest"), fractions=sample_fractions)

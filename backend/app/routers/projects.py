@@ -4,12 +4,12 @@ from uuid import UUID, uuid4
 
 import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from fastapi.responses import StreamingResponse
+from fastapi.responses import RedirectResponse, StreamingResponse
 
 from ..core.config import FREE_PLAN_MONTHLY_SECONDS
 from ..core.log import get_logger
 from ..db import get_pool
-from ..dependencies import CurrentUser, current_user
+from ..dependencies import CurrentUser, current_user, current_user_media
 from ..models.schemas import CreateProjectRequest, CreditBalanceResponse, ProjectDownloadResponse, ProjectResponse
 from ..services.credits import estimate_credits
 from ..services.storage import ObjectStorage
@@ -55,34 +55,91 @@ async def get_project(project_id: UUID, request: Request, user: CurrentUser = De
     return await project_payload(row, request.app.state.storage)
 
 
+def _safe_mp4_filename(title: str) -> str:
+    filename = "".join(char if char.isalnum() or char in " -_." else "_" for char in title).strip() or "shortclipr-film"
+    if not filename.lower().endswith(".mp4"):
+        filename += ".mp4"
+    return filename
+
+
 @router.get("/projects/{project_id}/download", response_model=ProjectDownloadResponse)
 async def download_project(project_id: UUID, request: Request, user: CurrentUser = Depends(current_user), pool: asyncpg.Pool = Depends(get_pool)):
-    """Return the authenticated media route used by the frontend download action."""
+    """Return a direct GCS signed download URL when available, or the authenticated media route."""
     row = await pool.fetchrow("SELECT title,output_object FROM projects WHERE id=$1 AND user_id=$2", project_id, user.id)
     if not row:
         raise HTTPException(status_code=404, detail="Project not found")
     if not row["output_object"]:
         raise HTTPException(status_code=409, detail="The final video is not ready yet")
+    filename = _safe_mp4_filename(row["title"])
+    signed = await request.app.state.storage.generate_signed_url(
+        row["output_object"], expiration_minutes=30, download_filename=filename,
+    )
+    if signed:
+        return {"download_url": signed}
     return {"download_url": f"/v1/projects/{project_id}/media?download=1"}
 
 
 @router.get("/projects/{project_id}/media")
-async def project_media(project_id: UUID, request: Request, download: int = 0, user: CurrentUser = Depends(current_user), pool: asyncpg.Pool = Depends(get_pool)):
+async def project_media(
+    project_id: UUID,
+    request: Request,
+    download: int = 0,
+    user: CurrentUser = Depends(current_user_media),
+    pool: asyncpg.Pool = Depends(get_pool),
+):
     row = await pool.fetchrow("SELECT output_object,title FROM projects WHERE id=$1 AND user_id=$2", project_id, user.id)
     if not row:
         raise HTTPException(status_code=404, detail="Project not found")
     if not row["output_object"]:
         raise HTTPException(status_code=409, detail="The final video is not ready yet")
-    content_type, size = await request.app.state.storage.private_object_info(row["output_object"])
-    headers = {}
-    if download:
-        filename = "".join(char if char.isalnum() or char in " -_." else "_" for char in row["title"]).strip() or "shortclipr-film"
-        if not filename.lower().endswith(".mp4"):
-            filename += ".mp4"
+    storage: ObjectStorage = request.app.state.storage
+    filename = _safe_mp4_filename(row["title"]) if download else None
+
+    # Prefer direct GCS V4 signed URL redirect (0 bytes through Cloud Run, bypasses 32 MB cap).
+    signed = await storage.generate_signed_url(
+        row["output_object"], expiration_minutes=30, download_filename=filename,
+    )
+    if signed:
+        return RedirectResponse(url=signed, status_code=status.HTTP_307_TEMPORARY_REDIRECT)
+
+    content_type, size = await storage.private_object_info(row["output_object"])
+    headers = {
+        "Accept-Ranges": "bytes",
+        "Cache-Control": "private, max-age=300",
+    }
+    if filename:
         headers["Content-Disposition"] = f'attachment; filename="{filename}"'
+
+    range_header = request.headers.get("range")
+    if range_header and size:
+        match = re.match(r"bytes=(\d*)-(\d*)", range_header.strip())
+        if match:
+            start_str, end_str = match.group(1), match.group(2)
+            start = int(start_str) if start_str else 0
+            # Cap each 206 chunk to 4 MB so streaming stays well under Cloud Run's 32 MB limit.
+            max_chunk = 4 * 1024 * 1024
+            if end_str:
+                end = min(int(end_str), size - 1, start + max_chunk - 1)
+            else:
+                end = min(size - 1, start + max_chunk - 1)
+            if start >= size or start > end:
+                raise HTTPException(
+                    status_code=status.HTTP_416_REQUESTED_RANGE_NOT_SATISFIABLE,
+                    headers={"Content-Range": f"bytes */{size}"},
+                )
+            chunk_len = end - start + 1
+            headers["Content-Range"] = f"bytes {start}-{end}/{size}"
+            headers["Content-Length"] = str(chunk_len)
+            return StreamingResponse(
+                storage.stream_private_range(row["output_object"], start, end),
+                status_code=status.HTTP_206_PARTIAL_CONTENT,
+                media_type=content_type,
+                headers=headers,
+            )
+
     if size is not None:
         headers["Content-Length"] = str(size)
-    return StreamingResponse(request.app.state.storage.stream_private(row["output_object"]), media_type=content_type, headers=headers)
+    return StreamingResponse(storage.stream_private(row["output_object"]), media_type=content_type, headers=headers)
 
 
 @router.post("/projects", response_model=ProjectResponse, status_code=status.HTTP_201_CREATED)

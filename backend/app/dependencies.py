@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 import asyncpg
-from fastapi import Depends, Header, HTTPException, Request, status
+from fastapi import Depends, Header, HTTPException, Query, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from .core.config import Settings, get_settings
@@ -25,15 +25,15 @@ class CurrentUser:
     is_admin: bool
 
 
-async def current_user(
-    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
-    settings: Settings = Depends(get_settings),
-    pool: asyncpg.Pool = Depends(get_pool),
+async def _resolve_user_from_token(
+    raw_token: str | None,
+    settings: Settings,
+    pool: asyncpg.Pool,
 ) -> CurrentUser:
-    if credentials is None:
+    if not raw_token:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
     try:
-        payload = decode_access_token(credentials.credentials, settings)
+        payload = decode_access_token(raw_token, settings)
         user_id = UUID(payload["sub"])
     except (ValueError, KeyError):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid access token") from None
@@ -44,6 +44,28 @@ async def current_user(
     # Admin access is intentionally code-owned rather than environment-owned.
     # This prevents a deployment configuration mistake from expanding the media desk.
     return CurrentUser(**dict(row), is_admin=email in ADMIN_EMAIL_ALLOWLIST)
+
+
+async def current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+    settings: Settings = Depends(get_settings),
+    pool: asyncpg.Pool = Depends(get_pool),
+) -> CurrentUser:
+    return await _resolve_user_from_token(
+        credentials.credentials if credentials is not None else None,
+        settings,
+        pool,
+    )
+
+
+async def current_user_media(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+    token: str | None = Query(default=None),
+    settings: Settings = Depends(get_settings),
+    pool: asyncpg.Pool = Depends(get_pool),
+) -> CurrentUser:
+    raw = credentials.credentials if credentials is not None else token
+    return await _resolve_user_from_token(raw, settings, pool)
 
 
 async def admin_user(user: CurrentUser = Depends(current_user)) -> CurrentUser:

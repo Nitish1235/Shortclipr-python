@@ -219,17 +219,10 @@ function ProjectsPage({projects}:{projects:Project[]}){
 
 function ProjectPage({project}:{project?:Project;onUpdated:()=>Promise<void>}){
   const [downloadBusy,setDownloadBusy]=useState(false)
-  const [mediaUrl,setMediaUrl]=useState<string>()
-  useEffect(()=>{
-    let active=true;let objectUrl=''
-    setMediaUrl(undefined)
-    if(!project?.outputUrl)return()=>{}
-    void api.projectMedia(project.id).then(url=>{objectUrl=url;if(active)setMediaUrl(url)}).catch(()=>{})
-    return()=>{active=false;if(objectUrl)URL.revokeObjectURL(objectUrl)}
-  },[project?.id,project?.outputUrl])
+  const mediaUrl=project?.outputUrl?api.projectMediaUrl(project.id):undefined
   if(!project)return <section className="studio-page"><div className="error-banner">This production could not be found.</div><Link to="/studio/projects">← Back to projects</Link></section>
   const isCancelled=project.status==='cancelled'||project.status==='failed'
-  const download=async()=>{setDownloadBusy(true);try{const url=await api.projectMedia(project.id,true);if(!url)throw new Error('A download link could not be prepared');const anchor=document.createElement('a');anchor.href=url;anchor.download=`${project.title}.mp4`;document.body.appendChild(anchor);anchor.click();anchor.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(reason){alert(reason instanceof Error?reason.message:'Could not prepare the final download')}finally{setDownloadBusy(false)}}
+  const download=async()=>{setDownloadBusy(true);try{let url='';try{const resolved=await api.projectDownload(project.id);if(resolved&&/^https?:\/\//i.test(resolved))url=resolved}catch{/* Fall back to authenticated media route */}if(!url)url=api.projectMediaUrl(project.id,true);if(!url)throw new Error('A download link could not be prepared');const anchor=document.createElement('a');anchor.href=url;anchor.download=`${project.title}.mp4`;anchor.rel='noopener';document.body.appendChild(anchor);anchor.click();anchor.remove()}catch(reason){alert(reason instanceof Error?reason.message:'Could not prepare the final download')}finally{setDownloadBusy(false)}}
   return <section className="studio-page"><div className="page-intro project-detail-intro"><div><p className="kicker">PRODUCTION / {project.id.slice(0,8).toUpperCase()}</p><h1 className="project-detail-title">{project.title.toUpperCase()}<em>.</em></h1></div><Link className="topbar-back" to="/studio/projects">← Production archive</Link></div><div className="project-detail-grid"><div className={`project-stage project-stage-${isCancelled?'cancelled':project.status}`} data-aspect-ratio={project.aspectRatio}>{project.outputUrl?(mediaUrl?<div className="project-video-shell"><video controls playsInline preload="metadata" src={mediaUrl}/></div>:<span>LOADING<br/><small>FINAL VIDEO</small></span>):<><div className="project-stage-orb" aria-hidden="true"><i/><i/><i/></div><span>{isCancelled?'0':project.progress}%<br/><small>{statusName(project.status)}</small></span></>}</div><aside className="project-aside"><p className="kicker">PRODUCTION TICKET</p><h2>{statusName(project.status).toUpperCase()}.</h2><div className="big-meter"><i style={{width:`${isCancelled?0:project.progress}%`}}/></div><dl><div><dt>TYPE</dt><dd>{project.clipType}</dd></div><div><dt>FRAME</dt><dd>{project.aspectRatio}</dd></div><div><dt>DURATION</dt><dd>{project.durationSeconds}s</dd></div><div><dt>VOICE</dt><dd>{project.voiceId}</dd></div><div><dt>STYLE</dt><dd>{project.visualStyle}</dd></div><div><dt>RESERVED TIME</dt><dd>{isCancelled?'Released':formatRenderTime(project.creditsReserved)}</dd></div></dl><p>{project.status==='complete'?'Your finished video is ready to watch and download.':isCancelled?'This production could not be completed and was automatically cancelled. Your reserved render time has been returned.':'The final video appears here after planning, animation, narration and quality checks complete. Productions run to completion once started.'}</p>{project.outputUrl&&<button type="button" className="ink-button project-download" disabled={downloadBusy} onClick={download}>{downloadBusy?'Preparing download…':'Download final MP4'} <span>↓</span></button>}</aside></div></section>
 }
 
@@ -1134,7 +1127,7 @@ export function App(){
   useEffect(()=>{if(path==='/'&&user)go('/studio')},[path,user])
   useEffect(()=>{if(path==='/login'&&user)go('/studio')},[path,user])
   useEffect(()=>{if(user)refresh()},[user,refresh])
-  useEffect(()=>{if(!user||!projects.some(project=>['queued','planning','rendering'].includes(project.status)))return;const timer=window.setInterval(()=>{void refresh()},8000);return()=>window.clearInterval(timer)},[user,projects,refresh])
+  useEffect(()=>{if(!user||!projects.some(project=>['queued','planning','rendering'].includes(project.status)))return;const timer=window.setInterval(()=>{void Promise.all([api.projects(),api.credits()]).then(([nextProjects,nextCredits])=>{setProjects(nextProjects);setCredits(nextCredits)}).catch(()=>{})},3000);return()=>window.clearInterval(timer)},[user,projects])
   useEffect(()=>trackPage(path),[path])
   useEffect(()=>{const handler=()=>setUser(undefined);addEventListener('shortclipr:unauthorized',handler);return()=>removeEventListener('shortclipr:unauthorized',handler)},[])
   useEffect(()=>{const handler=(event:KeyboardEvent)=>{if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='k'){event.preventDefault();go('/studio/projects')}};addEventListener('keydown',handler);return()=>removeEventListener('keydown',handler)},[])

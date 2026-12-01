@@ -40,6 +40,14 @@ class ApiClient {
     const result=await this.request<{downloadUrl:string}>(`/v1/projects/${id}/download`)
     return result.downloadUrl
   }
+  projectMediaUrl(id:string,download=false): string {
+    if(demoMode)return demoStore.project(id)?.outputUrl ?? ''
+    const params=new URLSearchParams()
+    if(download)params.set('download','1')
+    if(this.token)params.set('token',this.token)
+    const qs=params.toString()
+    return `${configuredBase}/v1/projects/${id}/media${qs?`?${qs}`:''}`
+  }
   async projectMedia(id:string,download=false): Promise<string> {
     if(demoMode)return demoStore.project(id)?.outputUrl ?? ''
     const response=await fetch(`${configuredBase}/v1/projects/${id}/media${download?'?download=1':''}`,{headers:this.token?{Authorization:`Bearer ${this.token}`}:{}})
