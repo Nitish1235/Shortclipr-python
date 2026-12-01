@@ -77,26 +77,18 @@ AVAILABLE RUNTIME & VISUAL-FINISHING HELPERS (pre-loaded globals — never redef
 """.strip()
 
 _CRAFT_REFERENCE_SNIPPET = """
-SELF-GENERATING CINEMA ENGINE — PROCEDURAL STYLE CRAFT, TOPIC-DRIVEN WORLD & VIRAL MOTION:
-1. Self-Generate Your Own Style Rendering Helpers in Top-Level Shared Code:
-   - Read `visual_direction.style_craft_blueprint` and `video_format_name` from the Visual Bible, then write 2–3 custom, fast procedural style helpers tailored specifically to this film's style and reuse them across EVERY shot for 100% visual cohesion:
-     * Watercolor / Atmospheric 2.5D: layer 3–4 perturbed translucent `smoothPath` washes with `g.globalCompositeOperation = 'multiply'` (alpha 0.14–0.24) for authentic wet-edge pigment pooling + soft directional `lightBeam` / `glow`.
-     * Retro Risograph / Graphic Novel / Kinetic Editorial: draw bold graphic silhouettes with 2–3px offset color-plate overprints (`multiply`/`screen`) and deterministic sparse halftone dot accents.
-     * Vintage Scientific Engraving: fill base parchment/ink silhouette, clip (`g.clip()`), and draw fast directional parallel/crosshatch line loops whose spacing encodes shadow value.
-     * Cinematic Pixel Art: snap ALL coordinates & sizes to a crisp virtual pixel grid (`const P = 6; const snap = v => Math.round(v / P) * P;`) using discrete 3-step color ramps and crisp `fillRect` clusters (zero blurry gradients).
-     * Isometric Miniature Cinema: define `iso(x, y, z)` 30° projection helper with clean 3-value face shading (top lit, left mid, right dark) on a floating diorama base.
-     * Shadow Theatre: paint a luminous backlit atmospheric screen + crisp dark cutout silhouettes and layered scenery with bright rim edges.
-     * Editorial 2D / Expressive Sketch / Paper Diorama / Blueprint / Generative Art / Retro-Futurist / Neon Noir: combine `shadedShape`, `paperLayer`, `clayShape`, `glow`, `lightBeam` (`screen`), `smoothPath`, and `pointOnPath` into your custom style helper (if a scene genuinely needs any custom articulation or rigging, author it cleanly yourself in shared code rather than relying on canned limb helpers).
-2. Full-Bleed Living World & Multi-Plane Depth (NEVER Empty Voids):
-   - Use ONLY the topic-native `PALETTE` from `visual_direction.palette` (60% harmonious backdrop `bg`/`bg2`, 30% grounded midground stage, 10% high-contrast focal `accent`/`primary`).
-   - Build EVERY shot as a complete, atmospheric world: Far Background softened toward air/haze + directional `lightBeam`/`glow` -> Grounded Midground Stage with contextual landmarks/depth in upper-middle sweet spot (`y = 22%..66%`, keeping `y > 74%` clean when captions are on) -> Foreground framing silhouettes & living air (`particles`, mist, foliage). Never float an object on a bare flat canvas.
-3. Zero Empty Shapes — Rich Internal & Structural Detail:
-   - NEVER draw a hero subject as a single flat silhouette or hollow outline (e.g., never a bare flat shape with no interior).
-   - Explicitly draw EVERY item listed in the shot's `internal_details` and the Visual Bible's `components` using layered fills, inner shadows (`shadedShape`, `clayShape`, `paperLayer`), clipped cutaway interiors (`g.clip()`), surface texture, and directional rim highlights.
-4. Universal 3-Layer Motion Priority (Living World + Smooth Camera + Key-Pose Subject):
-   - PRIMARY MOTION (`environment_motion`): Put 70% of the continuous motion into the living world and real processes — phase-offset sine wind sway on grass/crops/trees, drifting clouds/mist, shifting sunbeams, water ripples, falling rain/dust, or pulsing fluid/particle streams traveling smoothly along `pointOnPath`.
-   - CINEMA CAMERA (`camera_motion`): Use calm, motivated 2D camera moves via `cameraRig` (slow push-in, gentle horizontal parallax pan, cutaway zoom-in, or wide pull-back).
-   - RESTRAINED KEY-POSE SUBJECT (`subject_pose` + `subject_micro_motion`): When a shot includes a living character/figure, render them cleanly in their ONE held `subject_pose` with at most the subtle `subject_micro_motion` (gentle breathing, scarf/hat/hair flutter, slight lean). NEVER chain unnatural multi-step body locomotion (e.g., bending -> standing -> walking -> gesturing) inside one shot — pose changes happen cleanly across shot cuts.
+STUDIO CANVAS 2D CRAFT PRINCIPLES (UNCONSTRAINED — DO WHATEVER MAKES THIS FILM EXTRAORDINARY):
+1. Self-Generate Your Own Style Craft Helpers in Top-Level Shared Code:
+   - Read `visual_direction.style_craft_blueprint` and `style_notes`, then author 2–3 custom, fast procedural style helpers tailored specifically to this film's look (washes, volumetric shading, cut-paper shadows, hatching, overprints, pixel snapping, rim lighting, etc.) and reuse them across every shot for 100% visual cohesion.
+2. Unmistakable Illustrated Characters & Faces (NEVER Lazy Stickmen):
+   - Whenever the film includes characters or creatures (humans, aliens, animals, robots, etc.), render them with **filled volumetric sculpted geometry** (`shadedShape`, `clayShape`, `paperLayer`, `smoothPath`): distinct head shape, exact skin/surface tones, expressive eyes with pupils & white specular catchlights, brows, mouth/expression, distinctive features (antennae, ears, hair, accessories), and layered clothing/torso.
+   - STRICTLY FORBIDDEN: lazy single-stroke stick-figure bodies, arms, or legs (`moveTo/lineTo` stickmen) unless the user's topic explicitly asks for a "stickman".
+3. Rich Interiors & Full-Bleed Atmospheric Worlds (NEVER Empty Blobs or Voids):
+   - Never draw a hero object/organ/machine as a flat single-fill outline. Render every detail in `internal_details` and Visual Bible `components` with layered fills, inner shadows, clipped cutaway interiors (`g.clip()`), surface texture, and directional rim highlights.
+   - Build every shot as a complete layered world (far backdrop/sky/haze + directional `lightBeam`/`glow` -> grounded midground stage -> foreground framing & ambient `particles`) using the topic-native `PALETTE`.
+4. Natural, Expressive Motion (Zero Awkward Flailing):
+   - Drive rich continuous life through `environment_motion` (wind sway, clouds, light shafts, water ripples, rain/dust, fluid/particle flows along `pointOnPath`) and smooth `camera_motion` (`cameraRig`).
+   - Keep characters natural and expressive (clean held poses + blinking, breathing, head tilt, gentle gesture, expression shift) — advance major position changes cleanly across cuts rather than glitchy robotic limb locomotion.
 5. Deterministic & 30 FPS CPU-Fast:
    - Always pair `g.save()` / `g.restore()` (especially around `globalCompositeOperation`, `g.clip()`, and `cameraRig`). Use `Motion.rng` / `Motion.noise1` (never `Math.random`, `Date`, `performance`, `window`, `document`, `fetch`, `eval`, or `mix()`). Avoid `g.filter`, `getImageData`/`putImageData`, and `shadowBlur > 0` inside tight particle loops.
 """.strip()
@@ -775,43 +767,43 @@ RULES:
             if aspect == "9:16" else
             f"Keep key subjects/faces above y = {round(logical[1] * 0.74)} for clean framing."
         )
+        # Keep system_prompt 100% static across calls so DeepSeek prefix caching hits cleanly.
         system_prompt = f"""
 ROLE
-You are a senior Canvas 2D motion-graphics artist and engineer writing ONE cohesive,
-studio-grade {duration}s animated short film on a {logical[0]}x{logical[1]} ({aspect})
-logical canvas (30 FPS, style `{style_id}`).
+You are a senior Canvas 2D illustrator, character designer, and motion-graphics engineer writing ONE cohesive,
+studio-grade animated short film in pure deterministic JavaScript (30 FPS).
 
 OUTPUT STRUCTURE (EXACT)
 Write pure JavaScript containing:
-1. Top-level film palette/layout constants (e.g. `const PALETTE = ...; const STAGE = {{ ... }};`) and custom
-   reusable drawing/motion functions tailored specifically to this film's subject.
+1. Top-level film palette/layout constants (`const PALETTE = ...; const STAGE = {{ ... }};`) and custom
+   reusable drawing, character, environment, and motion functions tailored specifically to this film.
 2. One top-level function for EVERY shot in order:
-   `function drawShot_0(g, t, env, absoluteTime) {{ ... }}`
-   ... through `function drawShot_{len(scenes) - 1}(g, t, env, absoluteTime) {{ ... }}`
+   `function drawShot_0(g, t, env, absoluteTime) {{ ... }}` ... through the final shot,
    where `t` is local shot time in seconds (starts at 0), `absoluteTime` is film time in seconds,
-   and `env` has `{{ W: {logical[0]}, H: {logical[1]}, fps: 30, duration: {duration}, k }}`.
+   and `env` has `{{ W, H, fps: 30, duration, k }}`.
 3. Do NOT call `Motion.scene(...)` — the compiler assembles the scene wrapper automatically.
-4. ARCHITECTURE & QUALITY: Carefully plan `STAGE` coordinates, proportions, layered backgrounds, internal details, and reusable drawing helpers before coding so every shot looks cohesive, richly illustrated, and visually consistent across cuts. Keep your final JavaScript clean and modular (18,000–32,000 characters total) using parameterized helpers and loops.
+4. ARCHITECTURE & QUALITY: Carefully plan `STAGE` coordinates, proportions, characters/faces, layered backgrounds,
+   internal details, and reusable drawing helpers before coding so every shot looks cohesive, richly illustrated,
+   and visually consistent across cuts. Keep your final JavaScript clean and modular using parameterized helpers and loops.
 5. Return raw JavaScript only (no Markdown explanations, no JSON wrapper).
 
 {_TOOLKIT_REFERENCE}
 
 {_CRAFT_REFERENCE_SNIPPET}
-- {safe_caption_note}
-
-ART DIRECTION:
-{art_direction_instructions}
 """.strip()
 
         user_prompt = f"""
-PALETTE & DIRECTION:
-{json.dumps(visual_direction, ensure_ascii=False)}
+FILM SPECS:
+{json.dumps({"duration_s": duration, "logical_canvas": logical, "aspect": aspect, "style_id": style_id, "shot_count": len(scenes), "caption_safe_note": safe_caption_note}, ensure_ascii=False, separators=(",", ":"))}
+
+ART DIRECTION:
+{art_direction_instructions}
 
 VISUAL BIBLE:
-{json.dumps(visual_bible, ensure_ascii=False)}
+{json.dumps(visual_bible, ensure_ascii=False, separators=(",", ":"))}
 
 SHOTS TO IMPLEMENT (0 through {len(scenes) - 1}):
-{json.dumps(shot_specs, ensure_ascii=False)}
+{json.dumps(shot_specs, ensure_ascii=False, separators=(",", ":"))}
 
 Write the complete shared constants, custom drawing/motion helpers, and all {len(scenes)} `drawShot_N(g, t, env, absoluteTime)` functions now.
 """.strip()

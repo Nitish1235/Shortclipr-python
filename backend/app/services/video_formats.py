@@ -404,7 +404,7 @@ def resolve_video_format(
     brief: str | None = None,
     visual_style: str | None = None,
 ) -> dict[str, Any]:
-    """Resolve any UI style card, `AI Auto`, or legacy clip_type into a concrete style profile."""
+    """Resolve explicit UI style cards or legacy clip types; keep AI Auto completely free."""
     raw_type = (clip_type or "").strip()
     lowered_type = raw_type.lower()
 
@@ -416,25 +416,12 @@ def resolve_video_format(
     if clean_style.lower() in _FORMAT_BY_UI_NAME and _FORMAT_BY_UI_NAME[clean_style.lower()] != "ai_auto":
         return dict(VIDEO_FORMAT_PROFILES[_FORMAT_BY_UI_NAME[clean_style.lower()]])
 
-    text = f"{brief or ''} {raw_type} {clean_style}".lower()
-    best_key: str | None = None
-    best_score = 0
-    for format_key, keywords in _AUTO_KEYWORD_RULES:
-        score = 0
-        for kw in keywords:
-            if re.search(rf"\b{re.escape(kw.strip())}", text):
-                score += 2 if len(kw) >= 6 else 1
-        if score > best_score:
-            best_score = score
-            best_key = format_key
-
-    if best_key and best_score > 0:
-        return dict(VIDEO_FORMAT_PROFILES[best_key])
-
     if lowered_type in _LEGACY_CLIP_TYPE_TO_FORMAT:
         return dict(VIDEO_FORMAT_PROFILES[_LEGACY_CLIP_TYPE_TO_FORMAT[lowered_type]])
 
-    return dict(VIDEO_FORMAT_PROFILES["editorial_2d_cinema"])
+    # AI Auto: do NOT force a fixed format via keyword matching — let the AI freely invent
+    # the best visual style, medium, palette, and staging for the user's exact topic.
+    return dict(VIDEO_FORMAT_PROFILES["ai_auto"])
 
 
 PROMPT_PLACEHOLDERS: tuple[dict[str, str], ...] = (

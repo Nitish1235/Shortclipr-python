@@ -151,12 +151,24 @@ def build_art_direction(
         or "Derive lighting temperature, direction, and atmosphere 100% from the topic's setting and emotional beat."
     )
     if isinstance(craft_blueprint, dict):
-        if craft_blueprint.get("edge_and_line"):
-            rules["shape_language"] = f"{craft_blueprint['edge_and_line']} ({rules['shape_language']})"
-        if craft_blueprint.get("surface_and_texture"):
-            rules["materials"] = f"{craft_blueprint['surface_and_texture']} ({rules['materials']})"
-        if craft_blueprint.get("motion_cadence"):
-            rules["camera"] = f"{craft_blueprint['motion_cadence']} ({rules['camera']})"
+        if requested_style is None:
+            # In AI Auto mode, let the AI's topic-invented craft blueprint lead directly
+            # without forcing rigid preset style rules over it.
+            if craft_blueprint.get("edge_and_line"):
+                rules["shape_language"] = craft_blueprint["edge_and_line"]
+            if craft_blueprint.get("surface_and_texture"):
+                rules["materials"] = craft_blueprint["surface_and_texture"]
+            if craft_blueprint.get("motion_cadence"):
+                rules["camera"] = craft_blueprint["motion_cadence"]
+            if style_notes.strip():
+                rules["visual_identity"] = style_notes.strip()[:400]
+        else:
+            if craft_blueprint.get("edge_and_line"):
+                rules["shape_language"] = f"{craft_blueprint['edge_and_line']} ({rules['shape_language']})"
+            if craft_blueprint.get("surface_and_texture"):
+                rules["materials"] = f"{craft_blueprint['surface_and_texture']} ({rules['materials']})"
+            if craft_blueprint.get("motion_cadence"):
+                rules["camera"] = f"{craft_blueprint['motion_cadence']} ({rules['camera']})"
     return {
         "schema_version": ART_DIRECTION_SCHEMA_VERSION,
         "stage": "art_direction",
