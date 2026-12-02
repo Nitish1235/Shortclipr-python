@@ -582,7 +582,7 @@ async def run_planning(
                     return existing_assets, cached_bytes
                 if image_generator is None or not image_generator.enabled:
                     return {}, {}
-                async with timed(logger, "planning.runware_images_and_vision") as stage:
+                async with timed(logger, "planning.runware_images") as stage:
                     generated = await image_generator.generate_shot_images(plan, project["aspect_ratio"])
                     await assert_worker_lease(pool, project_id, attempt_id, lease_token, "api")
                     if not generated:
@@ -590,26 +590,14 @@ async def run_planning(
                         return {}, {}
 
                     asset_prefix = f"projects/{project['user_id']}/{project_id}/shot-assets"
-
-                    async def _upload_all() -> dict[int, str]:
-                        items = list(generated.items())
-                        uploaded = await gather_cancel_on_error(*(
-                            storage.upload_bytes_private(
-                                img.image_bytes, img.mime_type, asset_prefix, img.extension,
-                            )
-                            for _, img in items
-                        ))
-                        return {idx: obj for (idx, _), obj in zip(items, uploaded, strict=True)}
-
-                    async def _analyze_all() -> dict[int, dict[str, Any]]:
-                        if image_analyzer is None:
-                            return {}
-                        return await image_analyzer.analyze_shots(generated, plan.get("scenes", []))
-
-                    uploaded_objects, analyses = await gather_cancel_on_error(
-                        _upload_all(),
-                        _analyze_all(),
-                    )
+                    items = list(generated.items())
+                    uploaded = await gather_cancel_on_error(*(
+                        storage.upload_bytes_private(
+                            img.image_bytes, img.mime_type, asset_prefix, img.extension,
+                        )
+                        for _, img in items
+                    ))
+                    uploaded_objects = {idx: obj for (idx, _), obj in zip(items, uploaded, strict=True)}
                     shot_assets: dict[str, dict[str, Any]] = {}
                     shot_image_bytes: dict[int, tuple[bytes, str]] = {}
                     for idx, img in generated.items():
@@ -622,7 +610,7 @@ async def run_planning(
                             "model": img.model,
                             "seed": img.seed,
                             "prompt": img.prompt,
-                            "visual_analysis": analyses.get(idx, {}),
+                            "visual_analysis": {},
                         }
                         shot_image_bytes[idx] = (img.image_bytes, img.mime_type)
                     plan["shot_assets"] = shot_assets
@@ -638,10 +626,6 @@ async def run_planning(
                         )
                         raise
                     stage["image_count"] = len(shot_assets)
-                    stage["analyzed_count"] = sum(
-                        1 for v in shot_assets.values()
-                        if (v.get("visual_analysis") or {}).get("status") == "analyzed"
-                    )
                     return shot_assets, shot_image_bytes
 
             async def compile_animation(
@@ -679,6 +663,7 @@ async def run_planning(
                         format_overrides=format_overrides,
                         shot_assets=shot_assets,
                         shot_image_bytes=shot_image_bytes,
+                        image_analyzer=image_analyzer,
                     )
                     await assert_worker_lease(pool, project_id, attempt_id, lease_token, "api")
                     stage["shot_count"] = result.get("shot_count")

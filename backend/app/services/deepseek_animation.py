@@ -187,6 +187,7 @@ class DeepSeekAnimationCompiler:
         enable_thinking: bool = True,
         reasoning_effort: str | None = None,
         images: list[tuple[bytes, str]] | None = None,
+        image_detail: str = "high",
     ) -> str:
         """Generate raw JavaScript (optionally multimodal Vision-to-Code); strips markdown fences cleanly."""
         if self.client is None:
@@ -201,7 +202,7 @@ class DeepSeekAnimationCompiler:
                     "type": "image_url",
                     "image_url": {
                         "url": f"data:{mime_type};base64,{encoded}",
-                        "detail": "high",
+                        "detail": image_detail,
                     },
                 })
             user_content = parts
@@ -885,6 +886,17 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
         )
         return self._split_single_pass_film(raw_js, scenes, visual_bible)
 
+    @staticmethod
+    def _compact_scene_for_prompt(scene: dict[str, Any]) -> dict[str, Any]:
+        """Strip empty/redundant fields from scene dicts to minimize prompt tokens."""
+        drop = {"image_prompt", "start_frame", "end_frame", "visual_mode", "index"}
+        out: dict[str, Any] = {}
+        for k, v in scene.items():
+            if k in drop or v is None or v == "" or v == [] or v == {}:
+                continue
+            out[k] = v
+        return out
+
     async def _compile_two_stage(
         self,
         *,
@@ -898,48 +910,33 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
         visual_direction: dict[str, Any],
         shot_assets: dict[str, dict[str, Any]] | None = None,
         shot_image_bytes: dict[int, tuple[bytes, str]] | None = None,
+        image_analyzer: Any = None,
     ) -> tuple[str, list[dict[str, Any]]]:
-        """Image-to-Code & parallel-shot 2-stage compilation: shared kit, then parallel multimodal shots."""
+        """3-Pass screenshot-to-code -> Joint Image+Code Analysis -> Surgical Animation pipeline."""
         assets_map = shot_assets or {}
         image_bytes_map = shot_image_bytes or {}
-        shared_prompt = f"""
-ROLE
-You are a Lead 2D Animation Engineer writing a clean, modular shared JavaScript foundation
-for a {logical[0]}x{logical[1]} ({aspect}) Image-to-Code animated film (`{style_id}` style).
+        vd_json = json.dumps(visual_direction, ensure_ascii=False, separators=(",", ":"))
+        bible_summary = json.dumps({
+            "style_id": visual_bible.get("style_id"),
+            "style_notes": str(visual_bible.get("style_notes", ""))[:260],
+            "characters": [{"id": c.get("id"), "name": c.get("name"), "design": c.get("design", {})} for c in visual_bible.get("characters", [])],
+        }, ensure_ascii=False, separators=(",", ":"))
 
-TASK (REUSABLE STUDIO KIT FOR PARALLEL IMAGE-TO-CODE SHOTS)
-Define:
-1. `const PALETTE = ...;` (from `visual_direction.palette`) and `const STAGE = {{ ... }};` declaring shared horizon,
-   ground, safe-caption boundary, and focal anchor coordinates for `W={logical[0]}, H={logical[1]}`.
-2. Reusable style, lighting, shading, and atmosphere helpers tailored to this film's art direction
-   (e.g., volumetric cel/gouache shape brush, grounded shadow helper, motivated light & particle helper).
-   Put a 1-line `//` comment above each function explaining its arguments.
-3. Keep functions cleanly parameterized so each parallel Image-to-Code shot can compose its own unique keyframe world,
-   characters, props, and per-object animations on top of this shared visual language.
-4. Do NOT call `Motion.scene(...)` in this library. Return raw JavaScript only.
-
-{_TOOLKIT_REFERENCE}
-
-VISUAL DIRECTION:
-{json.dumps(visual_direction, ensure_ascii=False)}
-
-ART DIRECTION:
-{art_direction_instructions}
-
-VISUAL BIBLE SUMMARY:
-{json.dumps({
-    "style_id": visual_bible.get("style_id"),
-    "style_notes": visual_bible.get("style_notes", ""),
-    "environments": [{"id": e.get("id"), "name": e.get("name"), "spatial_layout": e.get("spatial_layout", "")} for e in visual_bible.get("environments", [])],
-    "props": [{"id": p.get("id"), "name": p.get("name"), "material": p.get("material", "")} for p in visual_bible.get("props", [])],
-    "characters": [{"id": c.get("id"), "name": c.get("name"), "design": c.get("design", {})} for c in visual_bible.get("characters", [])],
-}, ensure_ascii=False)}
-""".strip()
+        shared_prompt = (
+            f"Write a concise shared Canvas 2D JS foundation for a {logical[0]}x{logical[1]} ({aspect}) `{style_id}` film.\n"
+            "Define:\n"
+            f"1. `const PALETTE = ...;` and `const STAGE = {{ W:{logical[0]}, H:{logical[1]}, horizonY:..., safeCaptionY:{round(logical[1] * (0.72 if aspect == '9:16' else 0.74))} }};`\n"
+            "2. 2-4 lightweight reusable shading/shadow/atmosphere helpers with a 1-line `//` comment above each.\n"
+            "3. Do NOT call `Motion.scene(...)`. Return raw executable JavaScript only.\n\n"
+            f"{_TOOLKIT_REFERENCE}\n\n"
+            f"VISUAL DIRECTION: {vd_json}\n"
+            f"VISUAL BIBLE: {bible_summary}"
+        )
 
         shared_js = await self._code_completion(
-            "You are a senior Canvas 2D motion-graphics engineer. Return only clean, modular executable JavaScript.",
+            "You are a senior Canvas 2D engineer. Return concise, clean, executable JavaScript only.",
             shared_prompt,
-            min(self.max_output_tokens, 49152),
+            min(self.max_output_tokens, 4096),
             label="Shared visual kit",
             enable_thinking=self.enable_thinking,
         )
@@ -949,44 +946,48 @@ VISUAL BIBLE SUMMARY:
 
         shared_signatures = extract_shared_function_signatures(shared_js)
         shared_api_doc = "\n".join(
-            f"- {item['signature']}" + (f"  // {item['doc']}" if item["doc"] else "")
+            f"- {item['signature']}" + (f" // {item['doc']}" if item["doc"] else "")
             for item in shared_signatures
-        ) or "(No shared functions declared â€” draw directly with Canvas 2D.)"
+        ) or "(Draw directly with Canvas 2D + ShortcliprStyles.)"
         shared_constants = self._extract_shared_constants(shared_js)
-        constants_block = f"\nSHARED STAGE & PALETTE CONSTANTS:\n{shared_constants}\n" if shared_constants else ""
+        constants_block = f"\nSHARED CONSTANTS:\n{shared_constants}\n" if shared_constants else ""
 
-        safe_caption_note = (
-            f"Keep primary subjects/faces above y = {round(logical[1] * 0.72)} so lower-third captions stay clear."
-            if aspect == "9:16" else
-            f"Keep key subjects/faces above y = {round(logical[1] * 0.74)} for clean framing."
+        safe_caption_y = round(logical[1] * (0.72 if aspect == "9:16" else 0.74))
+
+        # Pass 1 (screenshot-to-code): 100% static prompt across all shots for OpenAI prompt caching!
+        replicate_system_prompt = (
+            f"ROLE: Expert screenshot-to-code Canvas 2D engineer replicating a reference keyframe onto a {logical[0]}x{logical[1]} canvas.\n"
+            "GOAL (PASS 1 — STATIC VISUAL REPLICATION ONLY, NO ANIMATION YET):\n"
+            "1. Faithfully replicate the attached image's exact composition, silhouettes, proportions, colors, gradients, lighting, and shadows in clean Canvas 2D JS.\n"
+            "2. Structure the body into named semantic local helper functions called in back-to-front order (e.g., `drawBgSky()`, `drawMidground()`, `drawHero()`, `drawProps()`, `drawLighting()`).\n"
+            "3. SOLID UNIFIED CHARACTERS: Draw every character/creature as ONE connected figure inside a single `g.save(); g.translate(ax, ay); ... g.restore()` — overlapping neck/shoulders/limbs and fixed facial features inside the head. NEVER detached floating pieces.\n"
+            "4. Keep code concise, deterministic (use `Motion.rng`), and CPU-fast. NEVER call `drawShotImage`, `Math.random`, `g.filter`, or `Motion.scene`.\n"
+            "5. Return ONLY raw JavaScript statements for the body of `drawShot_N(g, t, env, absoluteTime)` (no wrapper, no markdown).\n\n"
+            f"SHARED HELPERS:\n{shared_api_doc}{constants_block}\n{_TOOLKIT_REFERENCE}"
         )
 
-        shot_system_prompt = f"""
-ROLE
-You are a senior Canvas 2D motion-graphics director writing ONE shot for a `{style_id}` film
-on a {logical[0]}x{logical[1]} logical canvas (30 FPS, total {duration}s).
+        # Pass 3 (Surgical Animation): Text-only (0 image tokens!) & 100% static prompt for OpenAI prompt caching!
+        animate_system_prompt = (
+            f"ROLE: Senior 2D Motion Director animating faithful static Canvas 2D shot code on a {logical[0]}x{logical[1]} canvas (30 FPS).\n"
+            "GOAL (PASS 3 — SURGICAL ANIMATION ON TOP OF PASS 1 CODE):\n"
+            "1. PRESERVE 100% of Pass 1's visual artwork, colors, silhouettes, and named layer functions — only apply `visual_fixes` if listed.\n"
+            "2. 2.5D PARALLAX: Offset/scale background vs midground vs foreground layer functions using `depth_estimates.layers` (`parallax_speed`) and `background_regions` (`parallax_factor`) driven by `t`.\n"
+            "3. STRICT OCCLUSION: Keep draw call order faithful to `occlusion_relationships` (`back_id` ALWAYS before `front_id`).\n"
+            "4. UNIFIED CHARACTERS: Keep each character in `characters[]` as ONE solid connected figure anchored at `character.anchor` (whole-body breathing, gentle lean/glide, optional in-place blink — NEVER detach body/face pieces!).\n"
+            "5. INDEPENDENT OBJECTS & ANCHORS: Animate every movable entry in `objects[]` around its exact `pivot` with `motion_type`/`motion_vector`, and originate light beams/particles from `animation_anchors[]` & `light_source` (or `ShortcliprStyles.drawImageAtmosphere`).\n"
+            f"6. Keep primary subjects/faces above y={safe_caption_y}. Pair every `g.save()`/`g.restore()`. NEVER call `drawShotImage`, `Math.random`, `g.filter`, or `mix()`.\n"
+            "7. Return ONLY raw JavaScript statements for the body of `drawShot_N(g, t, env, absoluteTime)` (no wrapper, no markdown).\n\n"
+            f"SHARED HELPERS:\n{shared_api_doc}{constants_block}\n{_TOOLKIT_REFERENCE}"
+        )
 
-VISUAL DIRECTION:
-{json.dumps(visual_direction, ensure_ascii=False)}
-
-OUTPUT CONTRACT
-Return ONLY executable JavaScript statements for the body of `drawShot_N(g, t, env, absoluteTime)`.
-- `t` is local shot time in seconds (starts at 0); `absoluteTime` is film time in seconds.
-- `env` has `{{ W: {logical[0]}, H: {logical[1]}, fps: 30, duration: {duration}, k }}`.
-- FULL CREATIVE FREEDOM (NO ARTIFICIAL CODE LIMITS): Write clean, modular, richly layered Canvas 2D JavaScript that faithfully translates the attached reference keyframe into multiplane depth layers and independently animated scene objects, props, vehicles, and lighting — while keeping every character/creature drawn as ONE solid, connected figure (never floating or detached body/face pieces!). NEVER call `drawShotImage`.
-- Return raw JavaScript statements only (no outer function wrapper, no JSON, no explanation).
-
-AVAILABLE SHARED LIBRARY FUNCTIONS:
-{shared_api_doc}
-{constants_block}
-{_TOOLKIT_REFERENCE}
-
-{_CRAFT_REFERENCE_SNIPPET}
-- {safe_caption_note}
-
-ART DIRECTION:
-{art_direction_instructions}
-""".strip()
+        # Pure coded shots (no reference image)
+        coded_system_prompt = (
+            f"ROLE: Senior Canvas 2D Motion Director writing ONE pure-vector shot ({logical[0]}x{logical[1]}, 30 FPS, `{style_id}`).\n"
+            f"VISUAL DIRECTION: {vd_json}\n"
+            f"Keep subjects/faces above y={safe_caption_y}. Draw any character as ONE solid connected figure (never floating pieces). "
+            "Return ONLY raw executable JS statements for the body of `drawShot_N(g, t, env, absoluteTime)` (no wrapper, no markdown).\n\n"
+            f"SHARED HELPERS:\n{shared_api_doc}{constants_block}\n{_TOOLKIT_REFERENCE}\n\n{_CRAFT_REFERENCE_SNIPPET}"
+        )
 
         semaphore = asyncio.Semaphore(self.max_parallel_shots)
 
@@ -995,64 +996,89 @@ ART DIRECTION:
             end_s = scene["end_frame"] / 30
             shot_dur = end_s - start_s
             shot_visual_context = self._shot_visual_context(visual_bible, scene)
+            compact_scene = self._compact_scene_for_prompt(scene)
 
             mechanism_rules = ""
             if scene.get("mechanism_actions"):
                 mechanism_rules = (
-                    "\nMECHANISM KINEMATICS:\n"
-                    f"- `mechanismActions` and `mechanisms` are injected locals; compute "
-                    f"`const rawP = Ease.clamp(Ease.seg(t, 0, {shot_dur:.3f}));`.\n"
+                    f"\nMECHANISMS: `mechanismActions`/`mechanisms` injected; use `const rawP = Ease.clamp(Ease.seg(t, 0, {shot_dur:.3f}));`.\n"
                 )
 
             shot_idx = int(scene["index"])
-            asset_info = assets_map.get(str(shot_idx)) or assets_map.get(shot_idx)
             ref_image = image_bytes_map.get(shot_idx)
-            image_guidance = ""
-            if ref_image is not None:
-                va = (asset_info or {}).get("visual_analysis") or {}
-                va_line = (
-                    f"\nVISION SPATIAL CUES:\n{json.dumps(va, ensure_ascii=False, separators=(',', ':'))}\n"
-                    if va else ""
-                )
-                image_guidance = (
-                    "\nATTACHED FLUX.2 REFERENCE KEYFRAME + FULL 2.5D SPATIAL TELEMETRY (IMAGE → CODE → LIVE ANIMATION):\n"
-                    "1. Visual Fidelity & Ground-Truth Spatial Alignment: Faithfully translate the attached image's exact composition, "
-                    "camera angle, silhouettes, props, motivated lighting, cast shadows, and color harmony into rich volumetric "
-                    "Canvas 2D code (`shadedShape`, `clayShape`, `paperLayer`, `smoothPath`, multi-stop gradients, rim highlights). "
-                    "Match the exact normalized positions & bounding boxes in `subject_boxes`, `characters`, and `objects`.\n"
-                    "2. Unified Characters & Continuity: Place each character at its exact `characters[].position` and `characters[].scale` "
-                    "anchored at `characters[].anchor`, drawn as ONE solid connected figure inside a single transform "
-                    "(overlapping neck/shoulders/limbs and fixed facial features inside the head — NEVER detached floating pieces!).\n"
-                    "3. True 2.5D Parallax, Strict Occlusion & Anchored Object Motion: Layer the scene strictly by `depth_estimates.layers` "
-                    "(`parallax_speed`) and `background_regions` (`parallax_factor`), strictly obey `occlusion_relationships` "
-                    "(always paint `back_id` BEFORE `front_id`), animate every movable prop/vehicle/machine in `objects[]` around its "
-                    "exact `pivot` with `motion_type`/`motion_vector`, and originate breathing, lights, and particles at `animation_anchors[]`. "
-                    "Never settle for static zoom/pan, and NEVER call `drawShotImage`!\n"
-                    + va_line
-                )
-
-            shot_user_prompt = f"""
-Write the JavaScript body for `drawShot_{scene['index']}` ({start_s:.2f}s to {end_s:.2f}s, local duration {shot_dur:.2f}s).
-{image_guidance}{mechanism_rules}
-SHOT VISUAL REFERENCES:
-{json.dumps(shot_visual_context, ensure_ascii=False, separators=(",", ":"))}
-
-STORYBOARD:
-{json.dumps(scene, ensure_ascii=False, separators=(",", ":"))}
-""".strip()
 
             async with semaphore:
-                body = await self._code_completion(
-                    shot_system_prompt,
-                    shot_user_prompt,
-                    min(self.max_output_tokens, 32768),
-                    label=f"Shot {scene['index'] + 1} ({'image-to-code' if ref_image else 'coded'})",
-                    enable_thinking=self.enable_thinking,
-                    images=[ref_image] if ref_image is not None else None,
-                )
-                body = self._unwrap_shot_body(body, scene["index"])
+                if ref_image is not None:
+                    # PASS 1: Pure screenshot-to-code static layered Canvas 2D replication (detail="high")
+                    pass1_user = (
+                        f"Replicate this reference image faithfully as static layered Canvas 2D code for `drawShot_{shot_idx}` "
+                        f"({logical[0]}x{logical[1]}, keep hero above y={safe_caption_y}).\n"
+                        f"Purpose: {scene.get('purpose', '')} | Characters: {json.dumps(scene.get('characters', []), ensure_ascii=False)}"
+                    )
+                    static_body = await self._code_completion(
+                        replicate_system_prompt,
+                        pass1_user,
+                        min(self.max_output_tokens, 4096),
+                        label=f"Shot {shot_idx + 1} pass1 screenshot-to-code",
+                        enable_thinking=self.enable_thinking,
+                        images=[ref_image],
+                        image_detail="high",
+                    )
+                    static_body = self._unwrap_shot_body(static_body, shot_idx)
+
+                    # PASS 2: Joint Image (detail="low", 85 tokens) + Pass 1 Code Analysis
+                    va: dict[str, Any] = {}
+                    if image_analyzer is not None and hasattr(image_analyzer, "analyze_image_and_code"):
+                        va = await image_analyzer.analyze_image_and_code(
+                            shot_index=shot_idx,
+                            image_bytes=ref_image[0],
+                            mime_type=ref_image[1],
+                            static_code=static_body,
+                            scene=scene,
+                        )
+                        if str(shot_idx) in assets_map and isinstance(assets_map[str(shot_idx)], dict):
+                            assets_map[str(shot_idx)]["visual_analysis"] = va
+                    elif isinstance(assets_map.get(str(shot_idx)), dict):
+                        va = assets_map[str(shot_idx)].get("visual_analysis") or {}
+
+                    # PASS 3: Surgical Animation (TEXT-ONLY, 0 image tokens!)
+                    va_json = json.dumps(va, ensure_ascii=False, separators=(",", ":")) if va else "{}"
+                    pass3_user = (
+                        f"Animate `drawShot_{shot_idx}` ({start_s:.2f}s–{end_s:.2f}s, local duration {shot_dur:.2f}s).\n"
+                        f"Beat: {scene.get('narration_beat', '')} | Camera: {scene.get('camera_motion', scene.get('camera', ''))} | "
+                        f"Visual change: {scene.get('visual_change', '')}\n"
+                        f"{mechanism_rules}"
+                        f"IMAGE+CODE ANALYSIS BLUEPRINT:\n{va_json}\n\n"
+                        f"PASS 1 STATIC CANVAS 2D CODE TO ANIMATE:\n```js\n{static_body}\n```"
+                    )
+                    body = await self._code_completion(
+                        animate_system_prompt,
+                        pass3_user,
+                        min(self.max_output_tokens, 5000),
+                        label=f"Shot {shot_idx + 1} pass3 animate",
+                        enable_thinking=self.enable_thinking,
+                        images=None,
+                    )
+                    body = self._unwrap_shot_body(body, shot_idx)
+                else:
+                    # Pure coded Canvas 2D shot (no reference image)
+                    shot_user_prompt = (
+                        f"Write `drawShot_{shot_idx}` ({start_s:.2f}s–{end_s:.2f}s, dur {shot_dur:.2f}s).\n"
+                        f"{mechanism_rules}"
+                        f"REFS: {json.dumps(shot_visual_context, ensure_ascii=False, separators=(',', ':'))}\n"
+                        f"SHOT: {json.dumps(compact_scene, ensure_ascii=False, separators=(',', ':'))}"
+                    )
+                    body = await self._code_completion(
+                        coded_system_prompt,
+                        shot_user_prompt,
+                        min(self.max_output_tokens, 4096),
+                        label=f"Shot {shot_idx + 1} (coded)",
+                        enable_thinking=self.enable_thinking,
+                    )
+                    body = self._unwrap_shot_body(body, shot_idx)
+
                 if not isinstance(body, str) or len(body) > MAX_SHOT_SOURCE:
-                    raise ValueError(f"Shot {scene['index'] + 1} source length is outside allowed bounds")
+                    raise ValueError(f"Shot {shot_idx + 1} source length is outside allowed bounds")
 
             return {
                 "index": scene["index"],
@@ -1075,6 +1101,7 @@ STORYBOARD:
         format_overrides: dict[str, dict[str, Any]] | None = None,
         shot_assets: dict[str, dict[str, Any]] | None = None,
         shot_image_bytes: dict[int, tuple[bytes, str]] | None = None,
+        image_analyzer: Any = None,
     ) -> dict[str, Any]:
         if self.client is None:
             raise RuntimeError("OPENAI_API_KEY is not configured")
@@ -1172,6 +1199,7 @@ STORYBOARD:
                 visual_direction=visual_direction,
                 shot_assets=resolved_shot_assets,
                 shot_image_bytes=shot_image_bytes,
+                image_analyzer=image_analyzer,
             )
 
         # Stage 3: Assemble + Syntax / AST Linker / VM-Preflight Auto-Repair Loop

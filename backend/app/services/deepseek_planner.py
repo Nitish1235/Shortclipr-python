@@ -256,7 +256,7 @@ Return exactly {target_shots} beats indexed 0..{target_shots - 1}.
             stage="script",
             system_prompt=system_prompt,
             user_prompt=user_prompt,
-            max_tokens=16384,
+            max_tokens=2048,
         )
         title = str(data.get("title") or "").strip()
         raw_beats = data.get("beats")
@@ -333,7 +333,7 @@ RETURN STRICT JSON:
             stage="art_direction",
             system_prompt=system_prompt,
             user_prompt=user_prompt,
-            max_tokens=16384,
+            max_tokens=2048,
         )
         raw_style_id = data.get("style_id")
         if explicit_style is not None and explicit_style in STYLE_IDS:
@@ -394,7 +394,7 @@ RETURN STRICT JSON:
             stage="visual_bible",
             system_prompt=system_prompt,
             user_prompt=user_prompt,
-            max_tokens=24576,
+            max_tokens=4096,
         )
         raw_bible = {
             "style_id": art_dir["style_id"],
@@ -497,7 +497,7 @@ Return exactly {beat_count} scenes indexed 0..{beat_count - 1}.
             stage="shot_list",
             system_prompt=system_prompt,
             user_prompt=user_prompt,
-            max_tokens=32768,
+            max_tokens=6144,
         )
         raw_scenes = data.get("scenes")
         if not isinstance(raw_scenes, list) or len(raw_scenes) < 3:

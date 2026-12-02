@@ -384,6 +384,81 @@ class HybridCompilerAndEngineTests(unittest.IsolatedAsyncioTestCase):
             ]
             self.assertEqual(await compiler._find_syntax_broken_shot(shots), 0)
 
+    async def test_three_pass_screenshot_to_code_then_analyze_then_animate_saves_tokens(self):
+        settings = Settings(OPENAI_API_KEY="sk-test-key", DEEPSEEK_ENABLE_IMAGE_ANALYSIS=True)
+        compiler = DeepSeekAnimationCompiler(settings)
+        analyzer = ShotImageAnalyzer(settings)
+
+        compiler_calls: list[dict] = []
+        analyzer_calls: list[dict] = []
+
+        async def fake_compiler_create(**kwargs):
+            compiler_calls.append(kwargs)
+            idx = len(compiler_calls)
+            if idx == 1:
+                content = "const PALETTE = { bg: '#0d1526', accent: '#38bdf8' }; const STAGE = { W: 900, H: 1600 };"
+            elif idx == 2:
+                content = "function drawBg() { g.fillStyle = PALETTE.bg; g.fillRect(0,0,env.W,env.H); } function drawHero() {} drawBg(); drawHero();"
+            else:
+                content = "function drawBg() { g.fillStyle = PALETTE.bg; g.fillRect(0,0,env.W,env.H); } function drawHero() { g.translate(0, Math.sin(t)*4); } drawBg(); drawHero();"
+            return SimpleNamespace(
+                choices=[SimpleNamespace(message=SimpleNamespace(content=content), finish_reason="stop")],
+                usage=None,
+            )
+
+        async def fake_analyzer_create(**kwargs):
+            analyzer_calls.append(kwargs)
+            return SimpleNamespace(
+                choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps({
+                    "visual_summary": "Hero standing on stage",
+                    "visual_fixes": ["Adjust rim light warmth"],
+                    "focal_point": {"x": 0.5, "y": 0.4},
+                    "recommended_camera": "push_in",
+                    "recommended_fx": ["dust_motes"],
+                    "characters": [{"id": "hero", "name": "Hero", "code_ref": "drawHero", "position": {"x": 0.5, "y": 0.5}, "scale": 0.5, "anchor": {"x": 0.5, "y": 0.8}}],
+                })))]
+            )
+
+        compiler.client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=AsyncMock(side_effect=fake_compiler_create))))
+        analyzer.client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=AsyncMock(side_effect=fake_analyzer_create))))
+
+        shot_assets = {"0": {"object_name": "shot_0.jpg", "visual_analysis": {}}}
+        shared_js, compiled = await compiler._compile_two_stage(
+            scenes=[{"index": 0, "start_frame": 0, "end_frame": 120, "purpose": "hook", "narration_beat": "Look up."}],
+            visual_bible={"style_id": "cinematic-editorial", "style_notes": "bold", "characters": []},
+            art_direction_instructions="Bold editorial.",
+            duration=4,
+            logical=[900, 1600],
+            aspect="9:16",
+            style_id="cinematic-editorial",
+            visual_direction={"palette": {"bg": "#0d1526"}},
+            shot_assets=shot_assets,
+            shot_image_bytes={0: (b"\xff\xd8\xff\xe0" + b"\x00" * 120, "image/jpeg")},
+            image_analyzer=analyzer,
+        )
+
+        self.assertIn("PALETTE", shared_js)
+        self.assertEqual(len(compiled), 1)
+        self.assertEqual(len(compiler_calls), 3)  # shared kit + Pass 1 replicate + Pass 3 animate
+        self.assertEqual(len(analyzer_calls), 1)  # Pass 2 joint Image+Code
+
+        # Pass 1 sends image at detail='high'
+        p1_user = compiler_calls[1]["messages"][1]["content"]
+        self.assertIsInstance(p1_user, list)
+        self.assertEqual(p1_user[1]["image_url"]["detail"], "high")
+
+        # Pass 2 sends image at detail='low' AND includes Pass 1 code
+        p2_user = analyzer_calls[0]["messages"][1]["content"]
+        self.assertEqual(p2_user[1]["image_url"]["detail"], "low")
+        self.assertIn("function drawHero()", p2_user[0]["text"])
+
+        # Pass 3 is TEXT-ONLY (0 image tokens!) and includes both Pass 1 code & Pass 2 blueprint
+        p3_user = compiler_calls[2]["messages"][1]["content"]
+        self.assertIsInstance(p3_user, str)
+        self.assertIn("Adjust rim light warmth", p3_user)
+        self.assertIn("function drawHero()", p3_user)
+        self.assertEqual(shot_assets["0"]["visual_analysis"]["status"], "analyzed")
+
 
 if __name__ == "__main__":
     unittest.main()

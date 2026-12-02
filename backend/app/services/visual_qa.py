@@ -504,14 +504,14 @@ Review the supplied frames now. Be candid, concise and evidence-specific.""".str
                             "type": "image_url",
                             "image_url": {
                                 "url": f"data:image/png;base64,{encoded}",
-                                "detail": "original",
+                                "detail": "auto",
                             },
                         },
                     ],
                 },
             ],
             "response_format": {"type": "json_object"},
-            "max_completion_tokens": 5000,
+            "max_completion_tokens": 1800,
             "reasoning_effort": "none",
         }
         try:
