@@ -78,17 +78,17 @@ const loadScript = (src) => new Promise((ok, ko) => {
     c.height = Math.round(H * k);
     const ctx = c.getContext('2d');
     const total = Math.round(def.duration * fps);
-    const env = { W, H, k, fps, duration: def.duration, total, px: [c.width, c.height], sceneDir: scenePath.replace(/[^/]*$/, ''), state: { shotImages: {} } };
+    const env = { W, H, k, fps, duration: def.duration, total, px: [c.width, c.height], sceneDir: scenePath.replace(/[^/]*$/, ''), state: { shotImages: {}, shotForegrounds: {} } };
     await loadScript(root + env.sceneDir + 'captions.js?optional').catch(() => {});
     await loadScript(root + env.sceneDir + 'assets.js?optional').catch(() => {});
+    const loadImg = (relPath) => new Promise((ok, ko) => {
+        const img = new Image();
+        img.onload = () => ok(img);
+        img.onerror = () => ko(new Error('Could not load shot asset ' + relPath));
+        img.src = root + env.sceneDir + relPath;
+    });
     const shotAssetMap = window.__SHORTCLIPR_SHOT_ASSETS__;
     if (shotAssetMap && typeof shotAssetMap === 'object') {
-        const loadImg = (relPath) => new Promise((ok, ko) => {
-            const img = new Image();
-            img.onload = () => ok(img);
-            img.onerror = () => ko(new Error('Could not load shot asset ' + relPath));
-            img.src = root + env.sceneDir + relPath;
-        });
         const entries = Object.entries(shotAssetMap);
         const loaded = await Promise.all(
             entries.map(async ([idx, relPath]) => [String(idx), await loadImg(String(relPath))])
@@ -97,6 +97,19 @@ const loadScript = (src) => new Promise((ok, ko) => {
             env.state.shotImages[idx] = img;
             const n = Number(idx);
             if (Number.isInteger(n)) env.state.shotImages[n] = img;
+        }
+    }
+    const shotFgMap = window.__SHORTCLIPR_SHOT_FOREGROUNDS__;
+    if (shotFgMap && typeof shotFgMap === 'object') {
+        const fgEntries = Object.entries(shotFgMap);
+        const loadedFg = await Promise.all(
+            fgEntries.map(async ([idx, relPath]) => [String(idx), await loadImg(String(relPath)).catch(() => null)])
+        );
+        for (const [idx, img] of loadedFg) {
+            if (!img) continue;
+            env.state.shotForegrounds[idx] = img;
+            const n = Number(idx);
+            if (Number.isInteger(n)) env.state.shotForegrounds[n] = img;
         }
     }
     if (def.setup) env.state = (await def.setup(env)) ?? env.state;

@@ -56,6 +56,8 @@ class Settings(BaseSettings):
     RUNWARE_IMAGE_STEPS: int = 4
     RUNWARE_CFG_SCALE: float = 1.0
     RUNWARE_MAX_PARALLEL_IMAGES: int = 4
+    RUNWARE_ENABLE_BG_REMOVAL: bool = True
+    RUNWARE_BG_REMOVAL_MODEL: str = "runware:110@1"
 
     UNREALSPEECH_API_KEY: str = ""
     UNREALSPEECH_API_BASE: str = "https://api.v8.unrealspeech.com"

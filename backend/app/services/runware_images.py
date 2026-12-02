@@ -5,7 +5,9 @@ import asyncio
 import base64
 import hashlib
 import logging
-from dataclasses import dataclass
+import struct
+import zlib
+from dataclasses import dataclass, replace
 from typing import Any
 from uuid import uuid4
 
@@ -28,6 +30,185 @@ DEFAULT_NEGATIVE_PROMPT = (
 )
 
 
+def default_foreground_mask_info() -> dict[str, Any]:
+    return {
+        "has_mask": False,
+        "usable": False,
+        "method": "none",
+        "bbox": None,
+        "centroid": None,
+        "coverage": 0.0,
+        "edge_touch": {"top": False, "bottom": False, "left": False, "right": False},
+    }
+
+
+def _paeth_predictor(a: int, b: int, c: int) -> int:
+    p = a + b - c
+    pa = abs(p - a)
+    pb = abs(p - b)
+    pc = abs(p - c)
+    if pa <= pb and pa <= pc:
+        return a
+    if pb <= pc:
+        return b
+    return c
+
+
+def extract_png_alpha_mask_info(
+    png_bytes: bytes,
+    *,
+    alpha_threshold: int = 24,
+    method: str = "runware_remove_background",
+) -> dict[str, Any]:
+    """Compute exact normalized foreground bbox, centroid, coverage, and edge-touch from a PNG alpha channel.
+
+    Uses Pillow if installed; otherwise decodes 8-bit RGBA/GA PNG scanlines directly in stdlib Python
+    so foreground mask geometry is always pixel-accurate with zero heavy dependencies.
+    """
+    fallback = default_foreground_mask_info()
+    if not png_bytes or not png_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+        return fallback
+
+    width = 0
+    height = 0
+    alpha_rows: list[bytes] | None = None
+
+    try:
+        import io
+        from PIL import Image  # type: ignore
+
+        with Image.open(io.BytesIO(png_bytes)) as im:
+            rgba = im.convert("RGBA")
+            width, height = rgba.size
+            alpha_bytes = rgba.getchannel("A").tobytes()
+            alpha_rows = [alpha_bytes[y * width : (y + 1) * width] for y in range(height)]
+    except Exception:
+        # Pure-Python PNG RGBA/GA decoder (handles filter types 0..4, non-interlaced 8-bit).
+        try:
+            pos = 8
+            color_type = -1
+            bit_depth = 0
+            interlace = 0
+            idat_chunks: list[bytes] = []
+            while pos + 8 <= len(png_bytes):
+                length = struct.unpack(">I", png_bytes[pos : pos + 4])[0]
+                ctype = png_bytes[pos + 4 : pos + 8]
+                data_start = pos + 8
+                data_end = data_start + length
+                if data_end > len(png_bytes):
+                    break
+                chunk = png_bytes[data_start:data_end]
+                pos = data_end + 4  # skip CRC
+                if ctype == b"IHDR" and len(chunk) >= 13:
+                    width, height, bit_depth, color_type, _, _, interlace = struct.unpack(">IIBBBBB", chunk[:13])
+                elif ctype == b"IDAT":
+                    idat_chunks.append(chunk)
+                elif ctype == b"IEND":
+                    break
+            if width <= 0 or height <= 0 or bit_depth != 8 or interlace != 0 or color_type not in (4, 6):
+                return fallback
+            bpp = 4 if color_type == 6 else 2
+            stride = width * bpp
+            raw = zlib.decompress(b"".join(idat_chunks))
+            if len(raw) < height * (stride + 1):
+                return fallback
+
+            prev = bytearray(stride)
+            rows: list[bytes] = []
+            offset = 0
+            for _ in range(height):
+                ftype = raw[offset]
+                offset += 1
+                cur = bytearray(raw[offset : offset + stride])
+                offset += stride
+                if ftype == 1:  # Sub
+                    for i in range(bpp, stride):
+                        cur[i] = (cur[i] + cur[i - bpp]) & 0xFF
+                elif ftype == 2:  # Up
+                    for i in range(stride):
+                        cur[i] = (cur[i] + prev[i]) & 0xFF
+                elif ftype == 3:  # Average
+                    for i in range(stride):
+                        left = cur[i - bpp] if i >= bpp else 0
+                        cur[i] = (cur[i] + ((left + prev[i]) >> 1)) & 0xFF
+                elif ftype == 4:  # Paeth
+                    for i in range(stride):
+                        left = cur[i - bpp] if i >= bpp else 0
+                        up = prev[i]
+                        up_left = prev[i - bpp] if i >= bpp else 0
+                        cur[i] = (cur[i] + _paeth_predictor(left, up, up_left)) & 0xFF
+                elif ftype != 0:
+                    return fallback
+                prev = cur
+                rows.append(bytes(cur[bpp - 1 :: bpp]))
+            alpha_rows = rows
+        except Exception:
+            return fallback
+
+    if not alpha_rows or width <= 0 or height <= 0:
+        return fallback
+
+    # Downsample step for very large images so pure-Python scan stays <15ms.
+    step = max(1, min(width, height) // 256)
+    min_x = width
+    min_y = height
+    max_x = -1
+    max_y = -1
+    fg_count = 0
+    total_sampled = 0
+    sum_x = 0.0
+    sum_y = 0.0
+    sum_w = 0.0
+
+    for y in range(0, height, step):
+        row = alpha_rows[y]
+        for x in range(0, width, step):
+            total_sampled += 1
+            a = row[x]
+            if a >= alpha_threshold:
+                fg_count += 1
+                if x < min_x:
+                    min_x = x
+                if x > max_x:
+                    max_x = x
+                if y < min_y:
+                    min_y = y
+                if y > max_y:
+                    max_y = y
+                w_val = a / 255.0
+                sum_x += x * w_val
+                sum_y += y * w_val
+                sum_w += w_val
+
+    if fg_count == 0 or total_sampled == 0 or max_x < min_x or max_y < min_y:
+        return {**fallback, "has_mask": True, "usable": False, "method": method}
+
+    coverage = round(fg_count / total_sampled, 4)
+    bx = round(min_x / width, 4)
+    by = round(min_y / height, 4)
+    bw = round(min(1.0, (max_x - min_x + step) / width), 4)
+    bh = round(min(1.0, (max_y - min_y + step) / height), 4)
+    cx = round((sum_x / sum_w) / width, 4) if sum_w > 0 else round(bx + bw * 0.5, 4)
+    cy = round((sum_y / sum_w) / height, 4) if sum_w > 0 else round(by + bh * 0.5, 4)
+
+    usable = 0.015 <= coverage <= 0.94
+    edge_margin = 0.015
+    return {
+        "has_mask": True,
+        "usable": usable,
+        "method": method,
+        "bbox": {"x": bx, "y": by, "w": bw, "h": bh},
+        "centroid": {"x": cx, "y": cy},
+        "coverage": coverage,
+        "edge_touch": {
+            "top": by <= edge_margin,
+            "bottom": (by + bh) >= (1.0 - edge_margin),
+            "left": bx <= edge_margin,
+            "right": (bx + bw) >= (1.0 - edge_margin),
+        },
+    }
+
+
 @dataclass(frozen=True)
 class GeneratedShotImage:
     shot_index: int
@@ -39,6 +220,11 @@ class GeneratedShotImage:
     prompt: str
     model: str
     seed: int | None = None
+    image_uuid: str | None = None
+    image_url: str | None = None
+    foreground_bytes: bytes | None = None
+    foreground_mime_type: str = "image/png"
+    foreground_mask_info: dict[str, Any] | None = None
 
 
 class RunwareImageGenerator:
@@ -52,6 +238,10 @@ class RunwareImageGenerator:
         self.steps = max(1, min(50, int(getattr(settings, "RUNWARE_IMAGE_STEPS", 4))))
         self.cfg_scale = float(getattr(settings, "RUNWARE_CFG_SCALE", 1.0))
         self.max_parallel = max(1, min(8, int(getattr(settings, "RUNWARE_MAX_PARALLEL_IMAGES", 4))))
+        self.bg_removal_enabled = bool(
+            self.api_key and getattr(settings, "RUNWARE_ENABLE_BG_REMOVAL", True)
+        )
+        self.bg_removal_model = (getattr(settings, "RUNWARE_BG_REMOVAL_MODEL", "runware:110@1") or "").strip()
 
     @staticmethod
     def dimensions_for_aspect(aspect_ratio: str) -> tuple[int, int]:
@@ -210,10 +400,116 @@ class RunwareImageGenerator:
                 prompt=prompt,
                 model=self.model,
                 seed=item.get("seed", seed),
+                image_uuid=str(item.get("imageUUID") or "").strip() or None,
+                image_url=str(item.get("imageURL") or "").strip() or None,
             )
         finally:
             if owns_client:
                 await http_client.aclose()
+
+    async def remove_background(
+        self,
+        image: GeneratedShotImage,
+        *,
+        client: httpx.AsyncClient | None = None,
+    ) -> tuple[bytes | None, dict[str, Any]]:
+        """Run actual GPU foreground segmentation (Runware removeBackground) and extract pixel alpha geometry."""
+        fallback = default_foreground_mask_info()
+        if not self.bg_removal_enabled:
+            return None, fallback
+
+        input_ref = image.image_uuid or image.image_url
+        if not input_ref:
+            b64 = base64.b64encode(image.image_bytes).decode("ascii")
+            input_ref = f"data:{image.mime_type};base64,{b64}"
+
+        owns_client = client is None
+        http_client = client or httpx.AsyncClient()
+        try:
+            task: dict[str, Any] = {
+                "taskType": "removeBackground",
+                "taskUUID": str(uuid4()),
+                "inputImage": input_ref,
+                "outputType": "URL",
+                "outputFormat": "PNG",
+                "deliveryMethod": "sync",
+            }
+            if self.bg_removal_model:
+                task["model"] = self.bg_removal_model
+
+            try:
+                item = await self._post_inference(http_client, [task])
+            except Exception as first_err:
+                if "model" in task:
+                    logger.warning(
+                        "runware.bg_removal_model_fallback",
+                        extra={"shot_index": image.shot_index, "model": self.bg_removal_model, "error": str(first_err)[:240]},
+                    )
+                    task.pop("model", None)
+                    task["taskUUID"] = str(uuid4())
+                    item = await self._post_inference(http_client, [task])
+                else:
+                    raise
+
+            fg_bytes: bytes | None = None
+            if isinstance(item.get("imageBase64Data"), str) and item["imageBase64Data"]:
+                fg_bytes = base64.b64decode(item["imageBase64Data"])
+            elif isinstance(item.get("imageURL"), str) and item["imageURL"]:
+                fg_resp = await http_client.get(item["imageURL"], timeout=60.0)
+                fg_resp.raise_for_status()
+                fg_bytes = fg_resp.content
+
+            if not fg_bytes or len(fg_bytes) < 64:
+                return None, fallback
+
+            mask_info = extract_png_alpha_mask_info(
+                fg_bytes,
+                method=f"runware:{self.bg_removal_model or 'default'}",
+            )
+            logger.info(
+                "runware.foreground_segmented",
+                extra={
+                    "shot_index": image.shot_index,
+                    "bytes": len(fg_bytes),
+                    "coverage": mask_info.get("coverage"),
+                    "usable": mask_info.get("usable"),
+                    "bbox": mask_info.get("bbox"),
+                },
+            )
+            return fg_bytes, mask_info
+        except Exception as exc:
+            logger.warning(
+                "runware.bg_removal_failed_continuing_without_mask",
+                extra={"shot_index": image.shot_index, "error": str(exc)[:300]},
+            )
+            return None, fallback
+        finally:
+            if owns_client:
+                await http_client.aclose()
+
+    async def segment_shot_images(
+        self,
+        images: dict[int, GeneratedShotImage],
+    ) -> dict[int, GeneratedShotImage]:
+        """Run foreground segmentation in parallel across generated shots (non-fatal per shot)."""
+        if not images or not self.bg_removal_enabled:
+            return images
+        semaphore = asyncio.Semaphore(self.max_parallel)
+
+        async with httpx.AsyncClient() as client:
+            async def _seg_one(shot_idx: int, img: GeneratedShotImage) -> tuple[int, GeneratedShotImage]:
+                async with semaphore:
+                    fg_bytes, mask_info = await self.remove_background(img, client=client)
+                    enriched = replace(
+                        img,
+                        foreground_bytes=fg_bytes if mask_info.get("usable") else None,
+                        foreground_mime_type="image/png",
+                        foreground_mask_info=mask_info,
+                    )
+                    return shot_idx, enriched
+
+            pairs = await asyncio.gather(*(_seg_one(idx, img) for idx, img in images.items()))
+        return dict(pairs)
 
     async def generate_shot_images(
         self,

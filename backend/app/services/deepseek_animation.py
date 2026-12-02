@@ -75,26 +75,26 @@ AVAILABLE RUNTIME & VISUAL-FINISHING HELPERS (pre-loaded globals — never redef
    - ShortcliprStyles.cameraRig(g, env, { cx, cy, zoom, rotation, shake, t }) -> smooth 2D zoom/pan camera (always wrap in g.save()/g.restore())
    - ShortcliprStyles.smoothPath(g, points, { closed=false, tension=0.5 }) -> traces a smooth Catmull-Rom cubic bezier spline through [[x0,y0],[x1,y1],...] onto `g`
    - ShortcliprStyles.pointOnPath(points, u) -> returns { x, y, angle, nx, ny } at normalized distance `u` (0..1) along [[x0,y0],...]
+   - ShortcliprStyles.drawParallaxShot(g, shotIndex, env, t, { duration, visualAnalysis, camera, betweenLayers }) -> 2.5D multi-plane parallax using preloaded shot plate + real GPU-segmented foreground cutout (optional `betweenLayers(g, camInfo)` renders animated elements behind the foreground cutout with true pixel occlusion!)
+   - ShortcliprStyles.drawImageAtmosphere(g, env, t, visualAnalysis, { seed }) -> motivated sunbeams, lens glow, dust motes, rain/snow, heat shimmer & vignette anchored to `light_source` and `horizon_y`
 """.strip()
 
 _CRAFT_REFERENCE_SNIPPET = """
-STUDIO IMAGE-TO-CODE-TO-ANIMATION CRAFT (UNCONSTRAINED — SOLID COHESIVE ART + LIVING MOTION):
-1. FAITHFUL VISUAL-GRAPHY TRANSLATION FROM REFERENCE KEYFRAME TO CODE:
-   - Study the attached FLUX.2 reference keyframe image like a Lead 2D Animator & Compositor: capture its exact composition, camera angle, focal silhouettes, proportions, props, motivated light direction, cast shadows, and color palette.
-   - Build rich, volumetric Canvas 2D artwork (`shadedShape`, `clayShape`, `paperLayer`, `smoothPath`, multi-stop linear/radial gradients, rim highlights, atmospheric haze) — NEVER draw a static raster image (`drawShotImage` is FORBIDDEN) and NEVER reduce characters to stickmen or flat unfilled blobs.
-2. SOLID, UNIFIED CHARACTERS & FACES (CRITICAL — NEVER BREAK CHARACTERS INTO FLOATING PIECES):
-   - Whenever a shot includes a character or creature, ALWAYS draw the entire figure as **ONE connected, cohesive silhouette inside a SINGLE `g.save(); g.translate(cx, cy); ... g.restore()` coordinate space**!
-   - NEVER detach or separately translate/rotate body parts (head, eyes, mouth, arms, hair) out of alignment — every limb and neck MUST overlap solidly into the torso, and every facial feature (eyes, brows, nose, mouth, ears, hair) MUST stay locked at fixed local offsets inside the head!
-   - Animate characters cleanly as a unified whole: gentle whole-body breathing/bob, subtle grounded lean/tilt around the base, smooth glide/entrance, and optional in-place eye blink (scaling eye height vertically right at its fixed socket). Never break a character apart into disconnected pieces!
-3. TRUE MULTIPLANE DEPTH & PER-OBJECT SCENE MOTION (NOT STATIC ZOOM/PAN SLIDESHOWS):
-   - Render independent scene layers back-to-front with real motion:
-     (1) Far Sky / Backdrop & Drifting Clouds (0.25x parallax)
-     (2) Midground Architecture / Terrain / World (0.6x parallax)
-     (3) Grounded Contact Shadows tracking moving subjects/vehicles
-     (4) Unified Hero Subject / Character (moving smoothly as one solid connected figure)
-     (5) Independent Moving Props / Vehicles / Mechanisms (spinning wheels/gears, launching/gliding/bouncing paths, opening/pulsing parts, flowing streams along `pointOnPath`)
-     (6) Foreground Framing Silhouettes (1.2x parallax) + Motivated Light Shafts (`lightBeam`, `glow`) & Living Particles (`particles`, embers, dust, rain, ripples)
-   - Use subtle camera drift/push-in only as a secondary accent — 90% of the motion MUST come from the living objects, environment, and cohesive subjects inside the scene!
+STUDIO 2.5D SPATIAL ANIMATION CRAFT (DEPTH + OCCLUSION + ANCHORED MOTION + SOLID COHESIVE ART):
+1. FAITHFUL VISUAL-GRAPHY TRANSLATION FROM REFERENCE KEYFRAME + VISION SPATIAL TELEMETRY:
+   - Study both the attached FLUX.2 reference keyframe AND its `visual_analysis` JSON (`subject_boxes`, `foreground_mask`, `background_regions`, `characters`, `objects`, `depth_estimates`, `occlusion_relationships`, `animation_anchors`, `light_source`, `horizon_y`).
+   - Build rich, volumetric Canvas 2D artwork (`shadedShape`, `clayShape`, `paperLayer`, `smoothPath`, multi-stop linear/radial gradients, rim highlights, atmospheric haze) — never reduce characters to stickmen or flat unfilled blobs.
+2. SOLID, UNIFIED CHARACTERS & CROSS-SHOT CONTINUITY (CRITICAL — NEVER BREAK CHARACTERS INTO FLOATING PIECES):
+   - Place every character at the exact normalized `position` and `scale` from `visual_analysis.characters` (converted to logical `W, H`) so character size and proportions stay rock-solid across shots!
+   - ALWAYS draw each character/creature as **ONE connected, cohesive silhouette inside a SINGLE `g.save(); g.translate(ax, ay); ... g.restore()` coordinate space anchored at `character.anchor` / `ground_contact`**!
+   - NEVER detach or separately translate/rotate body parts (head, eyes, mouth, arms, hair) out of alignment — every limb and neck MUST overlap solidly into the torso, and every facial feature MUST stay locked at fixed local offsets inside the head!
+   - Animate characters cleanly as a unified whole around their anchor: gentle whole-body breathing/bob, subtle grounded lean/tilt around the base, smooth glide/entrance, and optional in-place eye blink.
+3. TRUE 2.5D DEPTH, PARALLAX, OCCLUSION ORDER & INDEPENDENT OBJECT MOTION:
+   - Strictly obey `visual_analysis.depth_estimates.layers` (`depth_z`, `parallax_speed`) and `visual_analysis.background_regions` (`y_min`, `y_max`, `parallax_factor`) so far layers move slowly (0.2x–0.4x), midground moves medium (0.6x–0.85x), and foreground moves faster (1.15x–1.4x) for genuine 2.5D camera depth!
+   - Strictly obey `visual_analysis.occlusion_relationships`: EVERY `back_id` MUST be drawn BEFORE its `front_id` so objects, vehicles, and props NEVER clip or appear through one another!
+   - Animate EVERY movable entry in `visual_analysis.objects` (vehicles, machinery, props, foliage, water, light fixtures) independently using its exact normalized `position`, `pivot`, `motion_type`, and `motion_vector`!
+   - Originate ALL pivots, breathing motion, ground shadows, light beams, and particle emitters from the exact coordinates in `visual_analysis.animation_anchors` and `visual_analysis.light_source`!
+   - Use subtle camera drift/push-in only as a secondary accent — 90% of the motion MUST come from the multi-plane 2.5D parallax, living objects, environment, and anchored subjects inside the scene!
 4. Deterministic & 30 FPS CPU-Fast:
    - Always pair `g.save()` / `g.restore()` around transforms, `globalCompositeOperation`, `g.clip()`, and `cameraRig`. Use `Motion.rng` / `Motion.noise1` (never `Math.random`, `Date`, `performance`, `window`, `document`, `fetch`, `eval`, or `mix()`). Avoid `g.filter`, `getImageData`/`putImageData`, and `shadowBlur > 0` inside tight particle loops.
 """.strip()
@@ -836,11 +836,14 @@ You are a senior Motion-Graphics Director and Canvas 2D Engineer writing ONE coh
 HYBRID animated short film in pure deterministic JavaScript (30 FPS).
 
 HOW THIS HYBRID FILM WORKS
-- Shots with `has_image_asset: true` ALREADY have a preloaded high-craft Runware AI illustration AND Vision-analyzed
-  `visual_analysis` (`focal_point`, `secondary_focus`, `light_source`, `safe_overlay_zone`, `recommended_camera`, `recommended_fx`).
-  Animate those shots with `ShortcliprStyles.drawShotImage(g, shotIndex, env, ...)` + `ShortcliprStyles.drawImageAtmosphere(g, env, t, ...)`
-  plus tasteful, minimal kinetic Canvas 2D accents (glow pulse, subtle callout ring, sleek glass stat badge in `safe_overlay_zone`) —
-  NEVER waste code redrawing or covering up the preloaded illustration!
+- Shots with `has_image_asset: true` ALREADY have a preloaded high-craft Runware AI illustration, a real GPU-segmented
+  foreground cutout (`foreground_mask`), AND full 2.5D Vision-analyzed `visual_analysis` (`focal_point`, `secondary_focus`,
+  `horizon_y`, `light_source`, `subject_boxes`, `foreground_mask`, `background_regions`, `characters`, `objects`,
+  `depth_estimates`, `occlusion_relationships`, `animation_anchors`, `safe_overlay_zone`, `recommended_camera`, `recommended_fx`).
+  Animate those shots with `ShortcliprStyles.drawParallaxShot(g, shotIndex, env, t, {{ duration, visualAnalysis, betweenLayers }})` +
+  `ShortcliprStyles.drawImageAtmosphere(g, env, t, visualAnalysis)` plus tasteful, minimal kinetic Canvas 2D accents
+  (animated props/particles in `betweenLayers` behind the real foreground cutout for true occlusion, glow pulses at `animation_anchors`,
+  sleek glass stat badge in `safe_overlay_zone`) — NEVER cover up the preloaded illustration!
 - Shots with `has_image_asset: false` (`visual_mode: "coded"`) are pure vector Canvas 2D shots (charts, diagrams,
   comparisons, timelines, UI cards, or custom vector visuals) rendered with crisp studio geometry.
 
@@ -1016,14 +1019,18 @@ ART DIRECTION:
                     if va else ""
                 )
                 image_guidance = (
-                    "\nATTACHED FLUX.2 REFERENCE KEYFRAME (IMAGE → CODE → LIVE ANIMATION):\n"
-                    "1. Visual Fidelity: Faithfully translate the attached image's exact composition, camera angle, silhouettes, "
-                    "props, motivated lighting, cast shadows, and color harmony into rich volumetric "
-                    "Canvas 2D code (`shadedShape`, `clayShape`, `paperLayer`, `smoothPath`, multi-stop gradients, rim highlights).\n"
-                    "2. Unified Characters & Multiplane Layers: Keep any character or creature as ONE solid, connected figure inside a single transform "
-                    "(overlapping neck/shoulders/limbs and fixed facial features inside the head — NEVER detached floating pieces!). "
-                    "Separate the scene's depth planes & independent objects (Far Sky/Clouds -> Midground World -> Grounded Shadows -> Unified Hero Subject -> Moving Props/Vehicles/Mechanisms -> Foreground Silhouettes & Motivated Light/Particles).\n"
-                    "3. Living Scene Motion: Animate objects, props, vehicles, clouds, foliage, water, light beams, particles, and smooth whole-body subject breathing/gliding with `t`. "
+                    "\nATTACHED FLUX.2 REFERENCE KEYFRAME + FULL 2.5D SPATIAL TELEMETRY (IMAGE → CODE → LIVE ANIMATION):\n"
+                    "1. Visual Fidelity & Ground-Truth Spatial Alignment: Faithfully translate the attached image's exact composition, "
+                    "camera angle, silhouettes, props, motivated lighting, cast shadows, and color harmony into rich volumetric "
+                    "Canvas 2D code (`shadedShape`, `clayShape`, `paperLayer`, `smoothPath`, multi-stop gradients, rim highlights). "
+                    "Match the exact normalized positions & bounding boxes in `subject_boxes`, `foreground_mask`, `characters`, and `objects`.\n"
+                    "2. Unified Characters & Continuity: Place each character at its exact `characters[].position` and `characters[].scale` "
+                    "anchored at `characters[].anchor`, drawn as ONE solid connected figure inside a single transform "
+                    "(overlapping neck/shoulders/limbs and fixed facial features inside the head — NEVER detached floating pieces!).\n"
+                    "3. True 2.5D Parallax, Strict Occlusion & Anchored Object Motion: Layer the scene strictly by `depth_estimates.layers` "
+                    "(`parallax_speed`) and `background_regions` (`parallax_factor`), strictly obey `occlusion_relationships` "
+                    "(always paint `back_id` BEFORE `front_id`), animate every movable prop/vehicle/machine in `objects[]` around its "
+                    "exact `pivot` with `motion_type`/`motion_vector`, and originate breathing, lights, and particles at `animation_anchors[]`. "
                     "Never settle for static zoom/pan, and NEVER call `drawShotImage`!\n"
                     + va_line
                 )

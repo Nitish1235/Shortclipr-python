@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import shutil
+import struct
 import unittest
+import zlib
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -18,7 +21,32 @@ from app.services.image_analyzer import (
     default_visual_analysis,
     validate_visual_analysis,
 )
-from app.services.runware_images import GeneratedShotImage, RunwareImageGenerator
+from app.services.runware_images import (
+    GeneratedShotImage,
+    RunwareImageGenerator,
+    extract_png_alpha_mask_info,
+)
+
+
+def _make_test_rgba_png(width: int, height: int, opaque_box: tuple[int, int, int, int]) -> bytes:
+    """Create a valid 8-bit RGBA PNG with opaque pixels inside opaque_box=(x0, y0, x1, y1)."""
+    x0, y0, x1, y1 = opaque_box
+    rows = bytearray()
+    for y in range(height):
+        rows.append(0)  # filter type 0 (None)
+        for x in range(width):
+            if x0 <= x < x1 and y0 <= y < y1:
+                rows.extend((255, 180, 90, 255))
+            else:
+                rows.extend((0, 0, 0, 0))
+
+    def _chunk(ctype: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(ctype + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + ctype + data + struct.pack(">I", crc)
+
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    idat = zlib.compress(bytes(rows))
+    return b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", idat) + _chunk(b"IEND", b"")
 
 
 class RunwareImageGeneratorTests(unittest.IsolatedAsyncioTestCase):
@@ -81,6 +109,41 @@ class RunwareImageGeneratorTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(1, results)
         self.assertNotIn(2, results)
 
+    async def test_extract_png_alpha_mask_and_segment_shot_images(self):
+        # 20x20 RGBA PNG with foreground subject in x=[4, 16), y=[4, 20) (touches bottom edge)
+        fg_png = _make_test_rgba_png(20, 20, (4, 4, 16, 20))
+        mask_info = extract_png_alpha_mask_info(fg_png, method="runware:test")
+        self.assertTrue(mask_info["has_mask"])
+        self.assertTrue(mask_info["usable"])
+        self.assertAlmostEqual(mask_info["bbox"]["x"], 0.2, places=2)
+        self.assertAlmostEqual(mask_info["bbox"]["y"], 0.2, places=2)
+        self.assertAlmostEqual(mask_info["bbox"]["w"], 0.6, places=2)
+        self.assertAlmostEqual(mask_info["bbox"]["h"], 0.8, places=2)
+        self.assertTrue(mask_info["edge_touch"]["bottom"])
+        self.assertFalse(mask_info["edge_touch"]["top"])
+        self.assertAlmostEqual(mask_info["coverage"], 0.48, places=2)
+
+        settings = Settings(RUNWARE_API_KEY="rw-test-key", RUNWARE_ENABLE_BG_REMOVAL=True)
+        gen = RunwareImageGenerator(settings)
+        gen._post_inference = AsyncMock(return_value={
+            "imageBase64Data": base64.b64encode(fg_png).decode("ascii"),
+        })
+        shot = GeneratedShotImage(
+            shot_index=0,
+            image_bytes=b"\xff\xd8\xff\xe0" + b"\x00" * 600,
+            mime_type="image/jpeg",
+            extension=".jpg",
+            width=768,
+            height=1344,
+            prompt="Hero",
+            model="runware:400@6",
+            image_uuid="uuid-shot-0",
+        )
+        segmented = await gen.segment_shot_images({0: shot})
+        self.assertIsNotNone(segmented[0].foreground_bytes)
+        self.assertTrue(segmented[0].foreground_mask_info["usable"])
+        self.assertEqual(segmented[0].foreground_mask_info["bbox"]["x"], mask_info["bbox"]["x"])
+
 
 class ShotImageAnalyzerTests(unittest.IsolatedAsyncioTestCase):
     def test_validate_visual_analysis_clamps_and_sanitizes(self):
@@ -118,6 +181,62 @@ class ShotImageAnalyzerTests(unittest.IsolatedAsyncioTestCase):
             "safe_overlay_zone": "top",
             "recommended_camera": "drift_focus",
             "recommended_fx": ["sparkles", "lens_glow"],
+            "subject_boxes": [
+                {
+                    "id": "astronaut",
+                    "label": "Hero astronaut",
+                    "category": "character",
+                    "bbox": {"x": 0.25, "y": 0.18, "w": 0.46, "h": 0.56},
+                    "depth_layer": "foreground",
+                    "z_order": 0.9,
+                    "movable": True,
+                    "motion_hint": "gentle zero-g float",
+                },
+            ],
+            "background_regions": [
+                {"name": "deep_space", "region_type": "sky", "y_min": 0.0, "y_max": 0.68, "depth_layer": "background", "parallax_factor": 0.2},
+                {"name": "earth_limb", "region_type": "horizon", "y_min": 0.68, "y_max": 1.0, "depth_layer": "midground", "parallax_factor": 0.55},
+            ],
+            "characters": [
+                {
+                    "id": "astronaut",
+                    "name": "Astronaut",
+                    "position": {"x": 0.48, "y": 0.46},
+                    "bbox": {"x": 0.25, "y": 0.18, "w": 0.46, "h": 0.56},
+                    "scale": 0.56,
+                    "facing": "three_quarter_right",
+                    "pose": "floating",
+                    "anchor": {"x": 0.48, "y": 0.46},
+                },
+            ],
+            "objects": [
+                {
+                    "id": "satellite",
+                    "label": "Orbital satellite",
+                    "kind": "machinery",
+                    "position": {"x": 0.78, "y": 0.30},
+                    "bbox": {"x": 0.70, "y": 0.24, "w": 0.16, "h": 0.12},
+                    "depth_layer": "midground",
+                    "motion_type": "orbit",
+                    "motion_vector": {"dx": -0.05, "dy": 0.02},
+                    "pivot": {"x": 0.78, "y": 0.30},
+                },
+            ],
+            "depth_estimates": {
+                "layers": [
+                    {"name": "stars", "depth_z": 0.1, "parallax_speed": 0.25, "blur_px": 0.0},
+                    {"name": "earth", "depth_z": 0.5, "parallax_speed": 0.65, "blur_px": 1.0},
+                    {"name": "astronaut", "depth_z": 0.92, "parallax_speed": 1.35, "blur_px": 0.0},
+                ],
+                "focal_depth": 0.9,
+                "camera_dof": "shallow",
+            },
+            "occlusion_relationships": [
+                {"front_id": "astronaut", "back_id": "earth_limb", "relation": "in_front_of"},
+            ],
+            "animation_anchors": [
+                {"id": "a_float", "target_id": "astronaut", "anchor_type": "breathing_center", "x": 0.48, "y": 0.46, "motion_axis": "vertical"},
+            ],
         }
         analyzer.client = SimpleNamespace(
             chat=SimpleNamespace(
@@ -128,6 +247,7 @@ class ShotImageAnalyzerTests(unittest.IsolatedAsyncioTestCase):
                 )
             )
         )
+        real_fg_mask = extract_png_alpha_mask_info(_make_test_rgba_png(20, 20, (5, 4, 15, 16)))
         img = GeneratedShotImage(
             shot_index=0,
             image_bytes=b"\xff\xd8\xff\xe0" + b"\x00" * 600,
@@ -137,11 +257,20 @@ class ShotImageAnalyzerTests(unittest.IsolatedAsyncioTestCase):
             height=1344,
             prompt="Astronaut above Earth",
             model="runware:400@6",
+            foreground_mask_info=real_fg_mask,
         )
         result = await analyzer.analyze_image(img, {"index": 0, "purpose": "hook"})
         self.assertEqual(result["status"], "analyzed")
         self.assertEqual(result["focal_point"], {"x": 0.48, "y": 0.38})
         self.assertEqual(result["recommended_camera"], "drift_focus")
+        self.assertEqual(len(result["subject_boxes"]), 1)
+        self.assertTrue(result["foreground_mask"]["usable"])
+        self.assertEqual(len(result["background_regions"]), 2)
+        self.assertEqual(result["characters"][0]["scale"], 0.56)
+        self.assertEqual(result["objects"][0]["motion_type"], "orbit")
+        self.assertEqual(result["depth_estimates"]["camera_dof"], "shallow")
+        self.assertEqual(result["occlusion_relationships"][0]["front_id"], "astronaut")
+        self.assertEqual(result["animation_anchors"][0]["anchor_type"], "breathing_center")
 
     async def test_analyzer_returns_fallback_when_disabled(self):
         settings = Settings(OPENAI_API_KEY="", DEEPSEEK_ENABLE_IMAGE_ANALYSIS=False)
@@ -180,8 +309,8 @@ class HybridCompilerAndEngineTests(unittest.IsolatedAsyncioTestCase):
                 "end_frame": 150,
                 "name": "Image Hook",
                 "draw_body": (
-                    "ShortcliprStyles.drawShotImage(g, 0, env, { t, duration: 5, fx: 0.48, fy: 0.38, zoomFrom: 1.04, zoomTo: 1.16 });\n"
-                    "ShortcliprStyles.drawImageAtmosphere(g, env, t, { lightX: 0.2, lightY: 0.15, lightColor: '#ffe8a3', lightIntensity: 'medium', fx: ['sunbeams', 'dust_motes'] });"
+                    "ShortcliprStyles.drawParallaxShot(g, 0, env, t, { duration: 5, visualAnalysis: { focal_point: { x: 0.48, y: 0.38 }, recommended_camera: 'push_in', depth_estimates: { camera_dof: 'shallow', layers: [{ depth_z: 0.2, parallax_speed: 0.35 }, { depth_z: 0.9, parallax_speed: 1.3 }] }, foreground_mask: { edge_touch: { bottom: true } }, animation_anchors: [{ anchor_type: 'ground_contact', x: 0.5, y: 0.95 }] }, betweenLayers: (ctx) => { ShortcliprStyles.glow(ctx, 450, 500, 180, '#ffe8a3', 0.25); } });\n"
+                    "ShortcliprStyles.drawImageAtmosphere(g, env, t, { light_source: { x: 0.2, y: 0.15, color: '#ffe8a3', intensity: 'medium' }, horizon_y: 0.62, recommended_fx: ['sunbeams', 'dust_motes', 'vignette'] });"
                 ),
                 "transition_out": "fade",
             },
@@ -241,7 +370,7 @@ class HybridCompilerAndEngineTests(unittest.IsolatedAsyncioTestCase):
                 "vm.runInContext(src, ctx);\n"
                 "const def = vm.runInContext('Motion.def', ctx);\n"
                 "const img = { naturalWidth: 768, naturalHeight: 1344, width: 768, height: 1344 };\n"
-                "const env = { W: 900, H: 1600, k: 1, fps: 30, duration: 15, total: 450, px: [900, 1600], state: { shotImages: { 0: img, '0': img, 2: img, '2': img } } };\n"
+                "const env = { W: 900, H: 1600, k: 1, fps: 30, duration: 15, total: 450, px: [900, 1600], state: { shotImages: { 0: img, '0': img, 2: img, '2': img }, shotForegrounds: { 0: img, '0': img } } };\n"
                 "for (const t of [0.1, 2.5, 4.9, 6.0, 9.5, 11.0, 14.5]) { def.draw(mockCtx, t, env); }\n",
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,

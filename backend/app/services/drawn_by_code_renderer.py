@@ -241,23 +241,38 @@ class DrawnByCodeRenderer:
                     encoding="utf-8",
                 )
             shot_asset_files = plan.get("shot_asset_files")
-            if isinstance(shot_asset_files, dict) and shot_asset_files:
+            shot_foreground_files = plan.get("shot_foreground_files")
+            if (isinstance(shot_asset_files, dict) and shot_asset_files) or (
+                isinstance(shot_foreground_files, dict) and shot_foreground_files
+            ):
                 assets_dir = scene_dir / "assets"
                 assets_dir.mkdir(exist_ok=True)
                 manifest_map: dict[str, str] = {}
-                for raw_idx, raw_path in shot_asset_files.items():
-                    src = Path(raw_path)
-                    if not src.is_file():
-                        continue
-                    ext = src.suffix.lower() if src.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"} else ".jpg"
-                    rel_name = f"assets/shot_{raw_idx}{ext}"
-                    shutil.copy2(src, scene_dir / rel_name)
-                    manifest_map[str(raw_idx)] = rel_name
-                if manifest_map:
-                    (scene_dir / "assets.js").write_text(
-                        "window.__SHORTCLIPR_SHOT_ASSETS__ = " + json.dumps(manifest_map, ensure_ascii=False) + ";\n",
-                        encoding="utf-8",
-                    )
+                fg_manifest_map: dict[str, str] = {}
+                if isinstance(shot_asset_files, dict):
+                    for raw_idx, raw_path in shot_asset_files.items():
+                        src = Path(raw_path)
+                        if not src.is_file():
+                            continue
+                        ext = src.suffix.lower() if src.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"} else ".jpg"
+                        rel_name = f"assets/shot_{raw_idx}{ext}"
+                        shutil.copy2(src, scene_dir / rel_name)
+                        manifest_map[str(raw_idx)] = rel_name
+                if isinstance(shot_foreground_files, dict):
+                    for raw_idx, raw_path in shot_foreground_files.items():
+                        src = Path(raw_path)
+                        if not src.is_file():
+                            continue
+                        rel_name = f"assets/shot_{raw_idx}_fg.png"
+                        shutil.copy2(src, scene_dir / rel_name)
+                        fg_manifest_map[str(raw_idx)] = rel_name
+                if manifest_map or fg_manifest_map:
+                    assets_js = ""
+                    if manifest_map:
+                        assets_js += "window.__SHORTCLIPR_SHOT_ASSETS__ = " + json.dumps(manifest_map, ensure_ascii=False) + ";\n"
+                    if fg_manifest_map:
+                        assets_js += "window.__SHORTCLIPR_SHOT_FOREGROUNDS__ = " + json.dumps(fg_manifest_map, ensure_ascii=False) + ";\n"
+                    (scene_dir / "assets.js").write_text(assets_js, encoding="utf-8")
             output_path.parent.mkdir(parents=True, exist_ok=True)
             env = os.environ.copy()
             env.update({"CHROME_PATH": self.chrome, "FFMPEG_PATH": self.ffmpeg, "NODE_ENV": "production"})

@@ -2440,6 +2440,226 @@ function limbPath(g, x0, y0, jx, jy, ex, ey, w0 = 28, w1 = 22, w2 = 15) {
     g.closePath();
 }
 
+function _coverRect(imgW, imgH, W, H, overscan = 1.0) {
+    const scale = Math.max(W / Math.max(1, imgW), H / Math.max(1, imgH)) * Math.max(1, overscan);
+    const dw = imgW * scale;
+    const dh = imgH * scale;
+    return { x: (W - dw) * 0.5, y: (H - dh) * 0.5, w: dw, h: dh, scale };
+}
+
+function drawShotImage(g, shotIndex, env, opts = {}) {
+    if (!isCtx(g)) return false;
+    const images = env?.state?.shotImages;
+    const img = images ? (images[shotIndex] ?? images[String(shotIndex)]) : null;
+    if (!img || !img.width || !img.height) return false;
+    const W = Number(env?.W) || 900;
+    const H = Number(env?.H) || 1600;
+    const zoom = Math.max(1.0, Number(opts.zoom) || 1.04);
+    const fx = Ease.clamp(Number.isFinite(opts.focalX) ? opts.focalX : 0.5, 0.05, 0.95);
+    const fy = Ease.clamp(Number.isFinite(opts.focalY) ? opts.focalY : 0.45, 0.05, 0.95);
+    const panX = Number.isFinite(opts.panX) ? opts.panX : 0;
+    const panY = Number.isFinite(opts.panY) ? opts.panY : 0;
+    const rot = Number.isFinite(opts.rot) ? opts.rot : 0;
+    const rect = _coverRect(img.width, img.height, W, H, 1.02);
+
+    g.save();
+    g.translate(W * fx + panX, H * fy + panY);
+    if (rot) g.rotate(rot);
+    g.scale(zoom, zoom);
+    g.translate(-W * fx, -H * fy);
+    g.drawImage(img, rect.x, rect.y, rect.w, rect.h);
+    g.restore();
+    return true;
+}
+
+function drawParallaxShot(g, shotIndex, env, t = 0, opts = {}) {
+    if (!isCtx(g)) return false;
+    const images = env?.state?.shotImages;
+    const fgMap = env?.state?.shotForegrounds;
+    const bgImg = images ? (images[shotIndex] ?? images[String(shotIndex)]) : null;
+    const fgImg = fgMap ? (fgMap[shotIndex] ?? fgMap[String(shotIndex)]) : null;
+    if (!bgImg || !bgImg.width || !bgImg.height) return false;
+
+    const W = Number(env?.W) || 900;
+    const H = Number(env?.H) || 1600;
+    const va = opts.visualAnalysis && typeof opts.visualAnalysis === 'object' ? opts.visualAnalysis : {};
+    const dur = Math.max(0.5, Number(opts.duration) || 4.0);
+    const u = Ease.inOut(Ease.clamp(t / dur, 0, 1));
+    const camMode = String(opts.camera || va.recommended_camera || 'push_in').toLowerCase();
+
+    const fp = va.focal_point && typeof va.focal_point === 'object' ? va.focal_point : {};
+    const fx = Ease.clamp(Number.isFinite(opts.focalX) ? opts.focalX : (Number(fp.x) || 0.5), 0.1, 0.9);
+    const fy = Ease.clamp(Number.isFinite(opts.focalY) ? opts.focalY : (Number(fp.y) || 0.44), 0.1, 0.9);
+
+    // Depth-weighted parallax speeds from Vision depth_estimates
+    const depthLayers = Array.isArray(va.depth_estimates?.layers) ? va.depth_estimates.layers : [];
+    const bgSpeed = Number.isFinite(opts.bgSpeed)
+        ? opts.bgSpeed
+        : (depthLayers.length ? Ease.clamp(Number(depthLayers[0]?.parallax_speed) || 0.4, 0.15, 0.8) : 0.42);
+    const fgSpeed = Number.isFinite(opts.fgSpeed)
+        ? opts.fgSpeed
+        : (depthLayers.length ? Ease.clamp(Number(depthLayers[depthLayers.length - 1]?.parallax_speed) || 1.25, 0.9, 1.65) : 1.25);
+
+    const hasFg = Boolean(fgImg && fgImg.width && fgImg.height);
+    const dof = String(va.depth_estimates?.camera_dof || 'medium').toLowerCase();
+    const bgBlurPx = hasFg && dof === 'shallow' ? 1.8 : 0;
+
+    // Camera trajectory with guaranteed overscan (zero exposed corners)
+    let bgZoom = 1.07;
+    let fgZoom = 1.09;
+    let panX = 0;
+    let panY = 0;
+    const maxPanX = W * 0.032;
+    const maxPanY = H * 0.024;
+
+    if (camMode === 'push_in') {
+        bgZoom = Ease.lerp(1.06, 1.13, u);
+        fgZoom = Ease.lerp(1.07, 1.18, u);
+        panX = Math.sin(u * Math.PI) * W * 0.008;
+    } else if (camMode === 'pull_out') {
+        bgZoom = Ease.lerp(1.14, 1.06, u);
+        fgZoom = Ease.lerp(1.19, 1.07, u);
+        panX = -Math.sin(u * Math.PI) * W * 0.008;
+    } else if (camMode === 'pan_left') {
+        bgZoom = Ease.lerp(1.10, 1.13, u);
+        fgZoom = Ease.lerp(1.12, 1.16, u);
+        panX = Ease.lerp(maxPanX, -maxPanX, u);
+    } else if (camMode === 'pan_right') {
+        bgZoom = Ease.lerp(1.10, 1.13, u);
+        fgZoom = Ease.lerp(1.12, 1.16, u);
+        panX = Ease.lerp(-maxPanX, maxPanX, u);
+    } else if (camMode === 'tilt_up') {
+        bgZoom = Ease.lerp(1.09, 1.13, u);
+        fgZoom = Ease.lerp(1.11, 1.16, u);
+        panY = Ease.lerp(maxPanY, -maxPanY, u);
+    } else {
+        // drift_focus
+        bgZoom = Ease.lerp(1.07, 1.12, u);
+        fgZoom = Ease.lerp(1.08, 1.16, u);
+        panX = Math.sin(u * Math.PI * 1.2) * W * 0.018;
+        panY = Math.cos(u * Math.PI) * H * 0.010;
+    }
+
+    const bgRect = _coverRect(bgImg.width, bgImg.height, W, H, 1.02);
+
+    // 1. Background plate (slower parallax)
+    g.save();
+    if (bgBlurPx > 0) g.filter = `blur(${bgBlurPx}px)`;
+    g.translate(W * fx + panX * bgSpeed, H * fy + panY * bgSpeed);
+    g.scale(bgZoom, bgZoom);
+    g.translate(-W * fx, -H * fy);
+    g.drawImage(bgImg, bgRect.x, bgRect.y, bgRect.w, bgRect.h);
+    g.restore();
+
+    // 2. Optional midground callback (renders BEHIND the real foreground cutout for true occlusion!)
+    if (typeof opts.betweenLayers === 'function') {
+        g.save();
+        opts.betweenLayers(g, { u, panX, panY, bgZoom, fgZoom, fx, fy, W, H });
+        g.restore();
+    }
+
+    // 3. Real segmented foreground cutout (faster parallax + subtle breathing anchored to contact/pivot)
+    if (hasFg) {
+        const fgMask = va.foreground_mask && typeof va.foreground_mask === 'object' ? va.foreground_mask : {};
+        const edgeTouch = fgMask.edge_touch && typeof fgMask.edge_touch === 'object' ? fgMask.edge_touch : {};
+        const anchors = Array.isArray(va.animation_anchors) ? va.animation_anchors : [];
+        const contactAnchor = anchors.find((a) => a && (a.anchor_type === 'ground_contact' || a.anchor_type === 'breathing_center'));
+        const ax = Ease.clamp(Number.isFinite(contactAnchor?.x) ? contactAnchor.x : fx, 0.1, 0.9);
+        const ay = Ease.clamp(Number.isFinite(contactAnchor?.y) ? contactAnchor.y : (edgeTouch.bottom ? 0.96 : fy), 0.1, 0.98);
+
+        const breath = 1 + Math.sin(t * 2.1) * 0.006;
+        const swayX = (edgeTouch.left || edgeTouch.right) ? 0 : Math.sin(t * 1.15) * W * 0.003;
+        const swayY = edgeTouch.bottom ? 0 : Math.cos(t * 1.45) * H * 0.0025;
+        const fgPanX = (edgeTouch.left || edgeTouch.right) ? panX * 0.85 : panX * fgSpeed;
+        const fgPanY = edgeTouch.bottom ? Math.max(0, panY * 0.6) : panY * fgSpeed;
+
+        const fgRect = _coverRect(fgImg.width, fgImg.height, W, H, 1.02);
+        g.save();
+        g.translate(W * ax + fgPanX + swayX, H * ay + fgPanY + swayY);
+        g.scale(fgZoom * breath, fgZoom * breath);
+        g.translate(-W * ax, -H * ay);
+        g.drawImage(fgImg, fgRect.x, fgRect.y, fgRect.w, fgRect.h);
+        g.restore();
+    }
+
+    return true;
+}
+
+function drawImageAtmosphere(g, env, t = 0, va = {}, opts = {}) {
+    if (!isCtx(g)) return;
+    const W = Number(env?.W) || 900;
+    const H = Number(env?.H) || 1600;
+    const fxList = Array.isArray(opts.fx) ? opts.fx : (Array.isArray(va?.recommended_fx) ? va.recommended_fx : ['dust_motes', 'vignette']);
+    const ls = va?.light_source && typeof va.light_source === 'object' ? va.light_source : {};
+    const lx = Ease.clamp(Number(ls.x) || 0.25, 0.02, 0.98) * W;
+    const ly = Ease.clamp(Number(ls.y) || 0.18, 0.02, 0.98) * H;
+    const lightColor = typeof ls.color === 'string' && ls.color.startsWith('#') ? ls.color : '#ffe8a3';
+    const intensity = String(ls.intensity || 'soft').toLowerCase();
+    const alphaMul = intensity === 'strong' ? 1.25 : intensity === 'medium' ? 1.0 : 0.72;
+    const horizonY = Ease.clamp(Number(va?.horizon_y) || 0.62, 0.15, 0.9) * H;
+    const seed = String(opts.seed || 'atmo_' + (va?.recommended_camera || '0'));
+
+    if (fxList.includes('sunbeams')) {
+        const pulse = 0.88 + 0.12 * Math.sin(t * 1.4);
+        lightBeam(g, lx, ly, W * 0.68, H * 0.85, 22, W * 0.34, lightColor, 0.16 * alphaMul * pulse);
+        lightBeam(g, lx, ly, W * 0.32, H * 0.92, 16, W * 0.24, lightColor, 0.11 * alphaMul * pulse);
+    }
+    if (fxList.includes('lens_glow')) {
+        const pulse = 0.9 + 0.1 * Math.sin(t * 1.9);
+        glow(g, lx, ly, Math.min(W, H) * 0.36, lightColor, 0.28 * alphaMul * pulse);
+    }
+    if (fxList.includes('dust_motes')) {
+        particles(g, seed + '_dust', 26, t, { x: 0, y: 0, w: W, h: H * 0.82 }, {
+            color: lightColor, minR: 1.5, maxR: 4.0, vy: -14, vx: 8, alpha: 0.35 * alphaMul,
+        });
+    }
+    if (fxList.includes('sparkles')) {
+        particles(g, seed + '_spark', 18, t, { x: W * 0.08, y: H * 0.08, w: W * 0.84, h: H * 0.68 }, {
+            color: '#fff6d6', minR: 1.5, maxR: 3.5, vy: -22, vx: 4, alpha: 0.55,
+        });
+    }
+    if (fxList.includes('rain')) {
+        const rand = Motion.rng(seed + '_rain');
+        g.save();
+        g.strokeStyle = 'rgba(210,232,255,0.28)';
+        g.lineWidth = 1.6;
+        for (let i = 0; i < 42; i++) {
+            const bx = rand() * (W + 160) - 80;
+            const speed = 680 + rand() * 340;
+            const by = ((rand() * H + t * speed) % (H + 120)) - 60;
+            g.beginPath();
+            g.moveTo(bx, by);
+            g.lineTo(bx - 14, by + 44);
+            g.stroke();
+        }
+        g.restore();
+    }
+    if (fxList.includes('snow')) {
+        particles(g, seed + '_snow', 36, t, { x: 0, y: 0, w: W, h: H }, {
+            color: '#ffffff', minR: 2.0, maxR: 5.5, vy: 58, vx: 14, alpha: 0.55,
+        });
+    }
+    if (fxList.includes('heat_shimmer')) {
+        g.save();
+        const grad = g.createLinearGradient(0, horizonY - H * 0.08, 0, horizonY + H * 0.10);
+        grad.addColorStop(0, 'rgba(255,240,210,0)');
+        grad.addColorStop(0.5, `rgba(255,240,210,${(0.10 + 0.04 * Math.sin(t * 3.2)).toFixed(3)})`);
+        grad.addColorStop(1, 'rgba(255,240,210,0)');
+        g.fillStyle = grad;
+        g.fillRect(0, horizonY - H * 0.08, W, H * 0.18);
+        g.restore();
+    }
+    if (fxList.includes('vignette')) {
+        g.save();
+        const vg = g.createRadialGradient(W * 0.5, H * 0.48, Math.min(W, H) * 0.34, W * 0.5, H * 0.5, Math.max(W, H) * 0.72);
+        vg.addColorStop(0, 'rgba(0,0,0,0)');
+        vg.addColorStop(1, 'rgba(0,0,0,0.34)');
+        g.fillStyle = vg;
+        g.fillRect(0, 0, W, H);
+        g.restore();
+    }
+}
+
 window.ShortcliprStyles = Object.freeze({
     mechanismPose,
     palette,
@@ -2452,6 +2672,9 @@ window.ShortcliprStyles = Object.freeze({
     camera,
     cameraRig,
     parallaxLayers,
+    drawShotImage,
+    drawParallaxShot,
+    drawImageAtmosphere,
     spring,
     stagger,
     anticipation,
