@@ -101,7 +101,7 @@ class DeepSeekAnimationCompiler:
         self.max_output_tokens = settings.DEEPSEEK_MAX_OUTPUT_TOKENS
         self.max_parallel_shots = max(1, min(8, settings.DEEPSEEK_MAX_PARALLEL_SHOTS))
         self.enable_thinking = getattr(settings, "DEEPSEEK_ENABLE_THINKING", True)
-        self.shared_reasoning_effort = getattr(settings, "DEEPSEEK_CODING_REASONING_EFFORT", "low") or "low"
+        self.shared_reasoning_effort = getattr(settings, "DEEPSEEK_CODING_REASONING_EFFORT", "medium") or "medium"
         self.client = (
             AsyncOpenAI(
                 api_key=settings.DEEPSEEK_API_KEY,

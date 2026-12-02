@@ -37,7 +37,7 @@ class Settings(BaseSettings):
     DEEPSEEK_ENABLE_THINKING: bool = True
     DEEPSEEK_REASONING_EFFORT: str = "low"  # legacy fallback; stage policies below take precedence
     DEEPSEEK_PLANNING_REASONING_EFFORT: str = "low"
-    DEEPSEEK_CODING_REASONING_EFFORT: str = "low"
+    DEEPSEEK_CODING_REASONING_EFFORT: str = "medium"
     DEEPSEEK_PLAN_MAX_OUTPUT_TOKENS: int = 32768
     DEEPSEEK_MAX_OUTPUT_TOKENS: int = 65536
     DEEPSEEK_MAX_PARALLEL_SHOTS: int = 6
