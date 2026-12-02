@@ -10,6 +10,7 @@ from ..core.security import create_access_token
 from ..db import get_pool
 from ..dependencies import ADMIN_EMAIL_ALLOWLIST, CurrentUser, current_user
 from ..models.schemas import AuthResponse, GoogleAuthRequest, UserResponse
+from ..services.entitlements import effective_subscription_status
 
 
 router = APIRouter(prefix="/v1/auth", tags=["auth"])
@@ -44,7 +45,7 @@ async def google_login(payload: GoogleAuthRequest, settings: Settings = Depends(
                     full_name=COALESCE(NULLIF(EXCLUDED.full_name,''),users.full_name),
                     avatar_url=COALESCE(EXCLUDED.avatar_url,users.avatar_url),
                     google_sub=COALESCE(users.google_sub,EXCLUDED.google_sub)
-                RETURNING id,email,full_name,avatar_url,plan,subscription_status
+                RETURNING id,email,full_name,avatar_url,plan,subscription_status,plan_expires_at
                 """,
                 email,
                 str(claims.get("name", "")),
@@ -66,7 +67,17 @@ async def google_login(payload: GoogleAuthRequest, settings: Settings = Depends(
                 FREE_PLAN_MONTHLY_SECONDS,
                 row["plan"],
             )
-    user = CurrentUser(**dict(row), is_admin=email in ADMIN_EMAIL_ALLOWLIST)
+    effective_status = effective_subscription_status(row["plan"], row["subscription_status"], row["plan_expires_at"])
+    user = CurrentUser(
+        id=row["id"],
+        email=row["email"],
+        full_name=row["full_name"],
+        avatar_url=row["avatar_url"],
+        plan=row["plan"],
+        subscription_status=effective_status,
+        plan_expires_at=row["plan_expires_at"],
+        is_admin=email in ADMIN_EMAIL_ALLOWLIST,
+    )
     return AuthResponse(access_token=create_access_token(str(user.id), user.email, settings), user=user_response(user))
 
 

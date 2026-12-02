@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime
 from uuid import UUID
 
 import asyncpg
@@ -8,6 +9,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from .core.config import Settings, get_settings
 from .core.security import decode_access_token, valid_internal_secret
 from .db import get_pool
+from .services.entitlements import effective_subscription_status
 
 
 bearer = HTTPBearer(auto_error=False)
@@ -23,6 +25,7 @@ class CurrentUser:
     plan: str
     subscription_status: str
     is_admin: bool
+    plan_expires_at: datetime | None = None
 
 
 async def _resolve_user_from_token(
@@ -37,13 +40,26 @@ async def _resolve_user_from_token(
         user_id = UUID(payload["sub"])
     except (ValueError, KeyError):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid access token") from None
-    row = await pool.fetchrow("SELECT id,email,full_name,avatar_url,plan,subscription_status FROM users WHERE id=$1", user_id)
+    row = await pool.fetchrow(
+        "SELECT id,email,full_name,avatar_url,plan,subscription_status,plan_expires_at FROM users WHERE id=$1",
+        user_id,
+    )
     if not row:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account no longer exists")
     email = row["email"].lower()
+    effective_status = effective_subscription_status(row["plan"], row["subscription_status"], row["plan_expires_at"])
     # Admin access is intentionally code-owned rather than environment-owned.
     # This prevents a deployment configuration mistake from expanding the media desk.
-    return CurrentUser(**dict(row), is_admin=email in ADMIN_EMAIL_ALLOWLIST)
+    return CurrentUser(
+        id=row["id"],
+        email=row["email"],
+        full_name=row["full_name"],
+        avatar_url=row["avatar_url"],
+        plan=row["plan"],
+        subscription_status=effective_status,
+        plan_expires_at=row["plan_expires_at"],
+        is_admin=email in ADMIN_EMAIL_ALLOWLIST,
+    )
 
 
 async def current_user(

@@ -10,12 +10,12 @@ from ..core.config import Settings, get_settings
 from ..db import get_pool
 from ..dependencies import CurrentUser, current_user
 from ..models.schemas import BillingCheckoutStatusResponse, BillingPortalResponse, CheckoutRequest, CheckoutResponse
+from ..services.entitlements import PAID_PLANS, can_start_new_checkout
 
 
 router = APIRouter(prefix="/v1/webhooks", tags=["webhooks"])
 checkout_router = APIRouter(prefix="/v1/billing", tags=["billing"])
 
-PAID_PLANS = frozenset({"starter", "creator", "studio"})
 ENTITLEMENT_EVENTS = frozenset({"subscription.active", "subscription.renewed"})
 PLAN_SYNC_EVENTS = ENTITLEMENT_EVENTS | {"subscription.updated", "subscription.plan_changed", "subscription.unpaused"}
 SUSPENDED_EVENTS = frozenset({"subscription.cancelled", "subscription.expired", "subscription.failed", "subscription.on_hold", "subscription.past_due", "subscription.paused"})
@@ -89,12 +89,26 @@ def event_plan(settings: Settings, data: dict, metadata: dict) -> str:
 
 def event_cycle_end(data: dict) -> object:
     subscription = subscription_snapshot(data)
-    return subscription.get("next_billing_date") or data.get("next_billing_date")
+    for key in ("next_billing_date", "expires_at", "current_period_end"):
+        val = subscription.get(key) or data.get(key)
+        if val:
+            return val
+    return None
 
 
 def event_cycle_start(data: dict) -> object:
     subscription = subscription_snapshot(data)
-    return subscription.get("previous_billing_date") or data.get("previous_billing_date")
+    for key in ("previous_billing_date", "current_period_start"):
+        val = subscription.get(key) or data.get(key)
+        if val:
+            return val
+    return None
+
+
+def event_payment_id(data: dict) -> str | None:
+    payment = data.get("payment") or {}
+    val = data.get("payment_id") or (payment.get("payment_id") if isinstance(payment, dict) else None) or (payment.get("id") if isinstance(payment, dict) else None)
+    return str(val) if val else None
 
 
 def event_subscription_status(event_type: str, data: dict) -> str:
@@ -115,7 +129,7 @@ def dodo_environment(settings: Settings) -> str:
 
 @checkout_router.post("/checkout", response_model=CheckoutResponse)
 async def create_checkout(payload: CheckoutRequest, user: CurrentUser = Depends(current_user), settings: Settings = Depends(get_settings), pool: asyncpg.Pool = Depends(get_pool)):
-    if user.plan in PAID_PLANS and user.subscription_status == "active":
+    if not can_start_new_checkout(user.plan, user.subscription_status, user.plan_expires_at):
         raise HTTPException(status_code=409, detail="Manage an active subscription in the billing portal instead of starting another checkout")
     product_id = plan_product_id(settings, payload.plan)
     if not settings.DODO_PAYMENTS_API_KEY or not product_id:
@@ -218,12 +232,22 @@ async def dodo_webhook(request: Request, settings: Settings = Depends(get_settin
             # payment and a user.  Prefer it over mutable provider metadata.
             if session_row:
                 user_id=str(session_row["user_id"])
+            # Renewals, cancellations, expirations, and portal plan changes may
+            # omit metadata/session_id; fall back to the stored Dodo subscription_id.
+            sub_id_lookup = event_subscription_id(data)
+            if not user_id and sub_id_lookup:
+                found_user = await connection.fetchval(
+                    "SELECT id FROM users WHERE dodo_subscription_id=$1",
+                    sub_id_lookup,
+                )
+                if found_user:
+                    user_id = str(found_user)
             if user_id and event_type in PLAN_SYNC_EVENTS:
                 plan = event_plan(settings, data, metadata) or (session_row["plan"] if session_row else "")
                 access_status = event_subscription_status(event_type, data)
                 user_updated = None
                 if plan:
-                    subscription_id=event_subscription_id(data)
+                    subscription_id=sub_id_lookup
                     user_updated = await connection.fetchval(
                         """UPDATE users SET plan=$2,subscription_status=$6,dodo_subscription_id=COALESCE($3,dodo_subscription_id),
                            plan_expires_at=COALESCE($4::timestamptz,plan_expires_at),dodo_event_at=$5
@@ -238,8 +262,11 @@ async def dodo_webhook(request: Request, settings: Settings = Depends(get_settin
                 if plan and user_updated and event_type in ENTITLEMENT_EVENTS:
                     credits = plan_render_seconds(settings, plan)
                     cycle_start = event_cycle_start(data)
-                    subscription_id = event_subscription_id(data) or f"user-{user_id}"
-                    grant_key = f"dodo:{subscription_id}:{cycle_start or occurred_at.isoformat()}:grant"
+                    cycle_end = event_cycle_end(data)
+                    payment_id = event_payment_id(data)
+                    subscription_id = sub_id_lookup or f"user-{user_id}"
+                    grant_token = cycle_start or payment_id or cycle_end or occurred_at.isoformat()
+                    grant_key = f"dodo:{subscription_id}:{grant_token}:grant"
                     grant_created = await connection.fetchval(
                         """INSERT INTO credit_ledger(user_id,entry_type,amount,idempotency_key,metadata)
                            VALUES($1,'grant',$2,$3,jsonb_build_object('plan',$4,'event_type',$5))
@@ -255,15 +282,17 @@ async def dodo_webhook(request: Request, settings: Settings = Depends(get_settin
                                 spent_credits=0,
                                 cycle_started_at=EXCLUDED.cycle_started_at,
                                 cycle_ends_at=EXCLUDED.cycle_ends_at
-                        """,user_id,credits,cycle_start,event_cycle_end(data))
+                        """,user_id,credits,cycle_start,cycle_end)
                 elif plan and user_updated and event_type == "subscription.plan_changed":
                     credits = plan_render_seconds(settings, plan)
+                    cycle_end = event_cycle_end(data)
                     await connection.execute(
-                        """UPDATE credit_accounts
-                           SET total_credits=GREATEST($2,spent_credits+reserved_credits),
-                               cycle_ends_at=COALESCE($3::timestamptz,cycle_ends_at)
-                           WHERE user_id=$1""",
-                        user_id,credits,event_cycle_end(data),
+                        """INSERT INTO credit_accounts(user_id,total_credits,spent_credits,reserved_credits,cycle_started_at,cycle_ends_at)
+                           VALUES($1,$2,0,0,now(),COALESCE($3::timestamptz,now()+interval '1 month'))
+                           ON CONFLICT(user_id) DO UPDATE SET
+                               total_credits=GREATEST($2,credit_accounts.spent_credits+credit_accounts.reserved_credits),
+                               cycle_ends_at=COALESCE($3::timestamptz,credit_accounts.cycle_ends_at)""",
+                        user_id,credits,cycle_end,
                     )
                 if session_row and access_status == "active":
                     await connection.execute("UPDATE billing_checkout_sessions SET status='completed',completed_at=now() WHERE session_id=$1",session_id)
@@ -282,12 +311,23 @@ async def dodo_webhook(request: Request, settings: Settings = Depends(get_settin
                     )
             elif user_id and event_type in SUSPENDED_EVENTS:
                 status_value=event_subscription_status(event_type,data)
-                await connection.execute(
+                user_updated = await connection.fetchval(
                     """UPDATE users SET subscription_status=$2,
                        plan_expires_at=COALESCE($3::timestamptz,plan_expires_at),dodo_event_at=$4
-                       WHERE id=$1 AND (dodo_event_at IS NULL OR dodo_event_at<=$4)""",
+                       WHERE id=$1 AND (dodo_event_at IS NULL OR dodo_event_at<=$4)
+                       RETURNING id""",
                     user_id,status_value,event_cycle_end(data),occurred_at,
                 )
+                # For hard expiry or failed activation, clamp credit_accounts.cycle_ends_at
+                # immediately. For 'cancelled', keep existing cycle_ends_at/plan_expires_at
+                # so the user can finish using credits they already paid for until period end.
+                if user_updated and status_value in {"expired", "failed"}:
+                    await connection.execute(
+                        """UPDATE credit_accounts
+                           SET cycle_ends_at=LEAST(cycle_ends_at, now())
+                           WHERE user_id=$1""",
+                        user_id,
+                    )
             elif event_type in {"checkout_session.expired","payment.failed"}:
                 if session_row:
                     await connection.execute("UPDATE billing_checkout_sessions SET status='failed' WHERE session_id=$1 AND status='created'",session_id)

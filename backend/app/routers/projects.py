@@ -144,7 +144,9 @@ async def project_media(
 
 @router.post("/projects", response_model=ProjectResponse, status_code=status.HTTP_201_CREATED)
 async def create_project(payload: CreateProjectRequest, user: CurrentUser = Depends(current_user), pool: asyncpg.Pool = Depends(get_pool)):
-    if user.plan not in {"starter", "creator", "studio"} or user.subscription_status != "active":
+    from ..services.entitlements import has_paid_entitlement
+
+    if not has_paid_entitlement(user.plan, user.subscription_status, user.plan_expires_at):
         raise HTTPException(status_code=402, detail="Choose an active Starter, Creator, or Studio plan to continue")
     enforce_plan_duration(user.plan, payload.duration_seconds)
     credits = estimate_credits(payload.clip_type, payload.duration_seconds, payload.visual_style)
@@ -154,7 +156,7 @@ async def create_project(payload: CreateProjectRequest, user: CurrentUser = Depe
             account = await connection.fetchrow("SELECT * FROM credit_accounts WHERE user_id=$1 FOR UPDATE", user.id)
             if not account:
                 raise HTTPException(status_code=409, detail="Credit account is not initialized")
-            if user.plan != "free" and user.subscription_status == "active" and account["cycle_ends_at"] <= datetime.now(timezone.utc):
+            if not has_paid_entitlement(user.plan, user.subscription_status, user.plan_expires_at, account["cycle_ends_at"]):
                 raise HTTPException(status_code=402, detail="Your plan cycle has ended; renewal confirmation is pending")
             available = account["total_credits"] - account["spent_credits"] - account["reserved_credits"]
             if credits > available:
@@ -198,12 +200,14 @@ async def cancel_project(project_id: UUID, user: CurrentUser = Depends(current_u
 
 @router.get("/account/credits", response_model=CreditBalanceResponse)
 async def credit_balance(user: CurrentUser = Depends(current_user), pool: asyncpg.Pool = Depends(get_pool)):
-    if user.plan not in {"starter", "creator", "studio"} or user.subscription_status != "active":
-        return {"total": 0, "used": 0, "remaining": 0, "cycle_ends_at": None}
+    from ..services.entitlements import has_paid_entitlement
+
+    if not has_paid_entitlement(user.plan, user.subscription_status, user.plan_expires_at):
+        return {"total": 0, "used": 0, "remaining": 0, "cycle_ends_at": user.plan_expires_at}
     row = await pool.fetchrow("SELECT * FROM credit_accounts WHERE user_id=$1", user.id)
     if not row:
-        raise HTTPException(status_code=404, detail="Credit account not found")
-    if row["cycle_ends_at"] <= datetime.now(timezone.utc):
+        return {"total": 0, "used": 0, "remaining": 0, "cycle_ends_at": user.plan_expires_at}
+    if not has_paid_entitlement(user.plan, user.subscription_status, user.plan_expires_at, row["cycle_ends_at"]):
         return {"total": 0, "used": 0, "remaining": 0, "cycle_ends_at": row["cycle_ends_at"]}
     used = row["spent_credits"] + row["reserved_credits"]
     return {"total":row["total_credits"],"used":used,"remaining":max(0,row["total_credits"]-used),"cycle_ends_at":row["cycle_ends_at"]}
