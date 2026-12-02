@@ -70,7 +70,7 @@ AVAILABLE RUNTIME & VISUAL-FINISHING HELPERS (pre-loaded globals — never redef
    - ShortcliprStyles.paperLayer(g, (ctx) => { /* trace path */ }, { fill, edge, lineWidth, blur=12, offsetY=7 }) -> physical cut-paper plane with cardstock drop shadow
    - ShortcliprStyles.glow(g, x, y, r, color='#ffdd99', alpha=0.35) -> additive ('screen') radial light halo behind/around focal objects
    - ShortcliprStyles.lightBeam(g, x0, y0, x1, y1, r0=16, r1=150, color='#ffe8a3', alpha=0.24) -> volumetric additive light cone / sunbeam / spotlight shaft
-   - ShortcliprStyles.particles(g, env, t, count=22, color='rgba(255,255,255,0.28)', { size=3, speed=18, mode='float' }) -> ambient floating bokeh, dust motes, or energy sparks
+   - ShortcliprStyles.particles(g, seed, count, t, { x: 0, y: 0, w: env.W, h: env.H }, { color: 'rgba(255,255,255,0.35)', minR: 2, maxR: 5, speed: 28, mode: 'drift'|'rise'|'fall'|'sparkle'|'stream', alpha: 0.7 }) -> deterministic ambient bokeh, dust motes, snow, sparks, or energy streams
    - ShortcliprStyles.spring(t, start=0, stiffness=180, damping=14) -> damped spring 0 -> 1
    - ShortcliprStyles.cameraRig(g, env, { cx, cy, zoom, rotation, shake, t }) -> smooth 2D zoom/pan camera (always wrap in g.save()/g.restore())
    - ShortcliprStyles.smoothPath(g, points, { closed=false, tension=0.5 }) -> traces a smooth Catmull-Rom cubic bezier spline through [[x0,y0],[x1,y1],...] onto `g`

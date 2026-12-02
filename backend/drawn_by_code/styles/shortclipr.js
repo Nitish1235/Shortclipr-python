@@ -1222,6 +1222,9 @@ function particles(g, seed, count, t, bounds, opts = {}) {
         if (mode === 'rise') {
             py = y0 + (((by - t * spd) % h) + h) % h;
             px = x0 + bx + Math.sin(t * 1.4 + phase) * 14;
+        } else if (mode === 'fall') {
+            py = y0 + (((by + t * spd) % h) + h) % h;
+            px = x0 + bx + Math.sin(t * 1.6 + phase) * 18;
         } else if (mode === 'stream') {
             px = x0 + (((bx + t * spd * 2.2) % w) + w) % w;
             py = y0 + by + Math.sin(t * 2 + phase) * 6;
@@ -2497,12 +2500,12 @@ function drawImageAtmosphere(g, env, t = 0, va = {}, opts = {}) {
     }
     if (fxList.includes('dust_motes')) {
         particles(g, seed + '_dust', 26, t, { x: 0, y: 0, w: W, h: H * 0.82 }, {
-            color: lightColor, minR: 1.5, maxR: 4.0, vy: -14, vx: 8, alpha: 0.35 * alphaMul,
+            color: lightColor, minR: 1.5, maxR: 4.0, speed: 18, mode: 'rise', alpha: 0.35 * alphaMul,
         });
     }
     if (fxList.includes('sparkles')) {
         particles(g, seed + '_spark', 18, t, { x: W * 0.08, y: H * 0.08, w: W * 0.84, h: H * 0.68 }, {
-            color: '#fff6d6', minR: 1.5, maxR: 3.5, vy: -22, vx: 4, alpha: 0.55,
+            color: '#fff6d6', minR: 1.5, maxR: 3.5, speed: 22, mode: 'sparkle', alpha: 0.55,
         });
     }
     if (fxList.includes('rain')) {
@@ -2523,7 +2526,7 @@ function drawImageAtmosphere(g, env, t = 0, va = {}, opts = {}) {
     }
     if (fxList.includes('snow')) {
         particles(g, seed + '_snow', 36, t, { x: 0, y: 0, w: W, h: H }, {
-            color: '#ffffff', minR: 2.0, maxR: 5.5, vy: 58, vx: 14, alpha: 0.55,
+            color: '#ffffff', minR: 2.0, maxR: 5.5, speed: 58, mode: 'fall', alpha: 0.55,
         });
     }
     if (fxList.includes('heat_shimmer')) {
