@@ -262,12 +262,14 @@ class DeepSeekAnimationCompiler:
             raise RuntimeError(f"DeepSeek returned empty JavaScript for {label}")
         if finish_reason == "length":
             raise RuntimeError(f"DeepSeek truncated JavaScript for {label}")
-        fenced = re.search(r"```(?:javascript|js)?\s*\n([\s\S]*?)\n```", raw, re.IGNORECASE)
+        fenced = re.search(r"```(?:javascript|js)?\s*\n([\s\S]*)\n```", raw, re.IGNORECASE)
         if fenced:
             raw = fenced.group(1).strip()
         elif raw.startswith("```"):
             raw = re.sub(r"^```(?:javascript|js)?\s*", "", raw, flags=re.IGNORECASE)
             raw = re.sub(r"\s*```$", "", raw).strip()
+        # Strip any leftover standalone markdown fence lines (a stray ``` parses as `` + unclosed ` in JS!).
+        raw = re.sub(r"(?m)^\s*```[a-zA-Z0-9_-]*\s*$", "", raw)
         raw = re.sub(r"^\s*</?[a-zA-Z_][a-zA-Z0-9_-]*[^>]*>\s*", "", raw)
         raw = re.sub(r"\s*</?[a-zA-Z_][a-zA-Z0-9_-]*[^>]*>\s*$", "", raw)
         raw = re.sub(r"(?m)^\s*</?[a-zA-Z_][a-zA-Z0-9_-]*[^>]*>\s*$", "", raw).strip()
@@ -601,6 +603,21 @@ class DeepSeekAnimationCompiler:
                 return pos
         return None
 
+    async def _is_shared_syntax_broken(self, shared_js: str) -> bool:
+        """Return True if shared_js fails standalone JS syntax parsing."""
+        if not self.node or not shutil.which(self.node):
+            return False
+        proc = await asyncio.create_subprocess_exec(
+            self.node, "-e",
+            "const fs=require('fs'),vm=require('vm');"
+            "try{new vm.Script(fs.readFileSync(0,'utf8'));}catch(e){console.log('BROKEN');}",
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        stdout, _ = await proc.communicate(shared_js.encode("utf-8"))
+        return stdout.decode(errors="replace").strip() == "BROKEN"
+
     async def _repair_assembled_error(
         self,
         shared_js: str,
@@ -624,7 +641,17 @@ class DeepSeekAnimationCompiler:
         )
 
         target_shot_pos: int | None = None
-        if not (missing_draw_helpers and shots_calling_missing >= 2):
+        is_syntax_error = "JavaScript syntax error" in error_report or "SyntaxError:" in error_report
+        if is_syntax_error:
+            # Always check shared_js and each drawShot_N in isolation FIRST! An unclosed backtick,
+            # quote, comment, or brace in shot N leaks into shot N+1 and causes Node to report
+            # a misleading line number inside the innocent downstream shot.
+            if await self._is_shared_syntax_broken(shared_js):
+                target_shot_pos = None
+            else:
+                target_shot_pos = await self._find_syntax_broken_shot(compiled_shots)
+
+        if target_shot_pos is None and not is_syntax_error and not (missing_draw_helpers and shots_calling_missing >= 2):
             line_match = re.search(r"line\s+(\d+)|scene\.js:(\d+)|\((\d+):\d+\)", error_report)
             failing_line = (
                 int(line_match.group(1) or line_match.group(2) or line_match.group(3))

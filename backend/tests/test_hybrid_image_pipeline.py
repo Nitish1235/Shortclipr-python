@@ -288,6 +288,34 @@ class HybridCompilerAndEngineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(parsed["style_id"], "cinematic-editorial")
         self.assertEqual(parsed["visual_direction"]["palette"]["bg"], "#0d1526")
 
+    async def test_code_completion_strips_stray_markdown_fences_and_syntax_finder_pinpoints_unclosed_backtick(self):
+        settings = Settings(DEEPSEEK_API_KEY="ds-test-key")
+        compiler = DeepSeekAnimationCompiler(settings)
+        compiler.client = SimpleNamespace(
+            chat=SimpleNamespace(
+                completions=SimpleNamespace(
+                    create=AsyncMock(return_value=SimpleNamespace(
+                        choices=[SimpleNamespace(
+                            message=SimpleNamespace(content="```javascript\nconst c = `rgb(1,2,3)`;\n```\n```"),
+                            finish_reason="stop",
+                        )],
+                        usage=None,
+                    ))
+                )
+            )
+        )
+        cleaned = await compiler._code_completion("sys", "usr", 1000, label="fence-test", enable_thinking=False)
+        self.assertEqual(cleaned, "const c = `rgb(1,2,3)`;")
+
+        if compiler.node and shutil.which(compiler.node):
+            # Shot 0 has an unclosed backtick; Shot 1 has a valid `rgb(...)` template literal.
+            # Isolated syntax check MUST pinpoint Shot 0 (index 0), not Shot 1.
+            shots = [
+                {"index": 0, "draw_body": "const bad = `unclosed;"},
+                {"index": 1, "draw_body": "const ok = `rgb(10,20,30)`;"},
+            ]
+            self.assertEqual(await compiler._find_syntax_broken_shot(shots), 0)
+
 
 if __name__ == "__main__":
     unittest.main()
