@@ -240,6 +240,24 @@ class DrawnByCodeRenderer:
                     "window.__SHORTCLIPR_CAPTIONS__ = " + json.dumps(captions, ensure_ascii=False) + ";\n",
                     encoding="utf-8",
                 )
+            shot_asset_files = plan.get("shot_asset_files")
+            if isinstance(shot_asset_files, dict) and shot_asset_files:
+                assets_dir = scene_dir / "assets"
+                assets_dir.mkdir(exist_ok=True)
+                manifest_map: dict[str, str] = {}
+                for raw_idx, raw_path in shot_asset_files.items():
+                    src = Path(raw_path)
+                    if not src.is_file():
+                        continue
+                    ext = src.suffix.lower() if src.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"} else ".jpg"
+                    rel_name = f"assets/shot_{raw_idx}{ext}"
+                    shutil.copy2(src, scene_dir / rel_name)
+                    manifest_map[str(raw_idx)] = rel_name
+                if manifest_map:
+                    (scene_dir / "assets.js").write_text(
+                        "window.__SHORTCLIPR_SHOT_ASSETS__ = " + json.dumps(manifest_map, ensure_ascii=False) + ";\n",
+                        encoding="utf-8",
+                    )
             output_path.parent.mkdir(parents=True, exist_ok=True)
             env = os.environ.copy()
             env.update({"CHROME_PATH": self.chrome, "FFMPEG_PATH": self.ffmpeg, "NODE_ENV": "production"})

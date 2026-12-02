@@ -35,7 +35,7 @@ class DeepSeekStoryPlanner:
     def __init__(self, settings: Settings):
         self.model = settings.DEEPSEEK_STORY_MODEL
         self.enable_thinking = getattr(settings, "DEEPSEEK_ENABLE_THINKING", True)
-        self.reasoning_effort = getattr(settings, "DEEPSEEK_PLANNING_REASONING_EFFORT", "high") or "high"
+        self.reasoning_effort = getattr(settings, "DEEPSEEK_PLANNING_REASONING_EFFORT", "low") or "low"
         self.max_output_tokens = settings.DEEPSEEK_PLAN_MAX_OUTPUT_TOKENS
         self.client = (
             AsyncOpenAI(
@@ -249,21 +249,22 @@ RETURN STRICT JSON:
             f"Craft seed: {format_profile['aesthetic_direction']}"
         )
         system_prompt = (
-            "You are a visionary Animation Art Director for a pure 2D Canvas studio. "
-            "Invent a rich, unmistakable, topic-authentic visual identity, palette, lighting atmosphere, and Canvas 2D craft direction "
-            "tailored specifically to this film. Return strict JSON only."
+            "You are a visionary Animation Art Director for a Hybrid AI-Illustration + 2D Motion Graphics studio. "
+            "Invent a rich, unmistakable, topic-authentic visual identity, consistent image-generation style anchor (`image_style_prefix`), "
+            "color palette, lighting atmosphere, and Canvas 2D overlay craft direction tailored specifically to this film. Return strict JSON only."
         )
         user_prompt = f"""
 CONTEXT: {_compact_json({"brief": brief, "title": story["title"], "core_premise": story["core_premise"], "visual_thread": story["visual_thread"]})}
 {style_guidance}
 
-DESIGN A COHESIVE VISUAL WORLD:
+DESIGN A COHESIVE HYBRID VISUAL WORLD:
 - Derive 100% of colors, temperature, and lighting naturally from the topic (daylight, twilight, organic interior, cozy village, sci-fi, parchment, etc. — never force dark or light).
-- Ensure strong figure-ground contrast so focal subjects, faces, and details pop immediately.
-- Describe concrete, fast Canvas 2D rendering craft (`edge_and_line`, `surface_and_texture`, `lighting_strategy`, `color_strategy`, `motion_cadence`).
+- Write a vivid, cohesive `image_style_prefix` (medium, brushwork/rendering finish, lighting, color palette, lens/look) that will be prepended to EVERY generated Runware FLUX.2 image prompt so all shots look like frames from the exact same studio film.
+- Ensure strong figure-ground contrast so focal subjects, faces, and kinetic Canvas 2D overlays/captions pop cleanly.
+- Describe concise Canvas 2D craft (`edge_and_line`, `surface_and_texture`, `lighting_strategy`, `color_strategy`, `motion_cadence`) for coded chart/diagram shots and atmospheric overlays.
 
 RETURN STRICT JSON:
-{{"style_id":"{explicit_style or 'cinematic-editorial'}","style_notes":"vivid art direction invented for this film","visual_direction":{{"visual_genre":"...","palette":{{"bg":"#hex","bg2":"#hex","ink":"#hex","primary":"#hex","accent":"#hex","secondary":"#hex","highlight":"#hex","shadow":"#hex"}},"lighting_mood":"...","camera_style":"...","motion_feel":"...","style_craft_blueprint":{{"edge_and_line":"...","surface_and_texture":"...","lighting_strategy":"...","color_strategy":"...","motion_cadence":"..."}}}}}}
+{{"style_id":"{explicit_style or 'cinematic-editorial'}","style_notes":"vivid art direction invented for this film","image_style_prefix":"concise cohesive 2D illustration art-style prompt prefix used for every generated frame in this film (medium, brushwork, lighting, color palette, lens/finish)","visual_direction":{{"visual_genre":"...","palette":{{"bg":"#hex","bg2":"#hex","ink":"#hex","primary":"#hex","accent":"#hex","secondary":"#hex","highlight":"#hex","shadow":"#hex"}},"lighting_mood":"...","camera_style":"...","motion_feel":"...","style_craft_blueprint":{{"edge_and_line":"...","surface_and_texture":"...","lighting_strategy":"...","color_strategy":"...","motion_cadence":"..."}}}}}}
 """.strip()
 
         data = await self._json_completion(
@@ -283,9 +284,11 @@ RETURN STRICT JSON:
             resolved_style_id = "cinematic-editorial"
         vd = validate_visual_direction(data.get("visual_direction"), resolved_style_id)
         style_notes = str(data.get("style_notes") or "").strip()[:1000]
+        image_style_prefix = str(data.get("image_style_prefix") or "").strip()[:400] or style_notes[:300]
         return {
             "style_id": resolved_style_id,
             "style_notes": style_notes,
+            "image_style_prefix": image_style_prefix,
             "visual_direction": vd,
         }
 
@@ -301,10 +304,9 @@ RETURN STRICT JSON:
         art_dir: dict[str, Any],
     ) -> dict[str, Any]:
         system_prompt = (
-            "You are a Master Production Designer and Character/World Artist for a 2D Canvas animation studio. "
-            "Design whatever environments, characters, creatures, props, or anatomical/mechanical interiors make THIS exact film "
-            "look unmistakable, richly illustrated, and full of personality — with ZERO artificial limits and ZERO lazy shortcuts. "
-            "Return strict JSON only."
+            "You are a Master Production Designer and Character/World Artist for a Hybrid AI-Illustration + 2D Motion studio. "
+            "Create a tight, visually locked Visual Bible (exact character appearance, clothing, colors, signature props, and living environments) "
+            "so every Runware image prompt and every coded diagram shot shares 100% continuity across cuts. Return strict JSON only."
         )
         user_prompt = f"""
 USER BRIEF: {brief}
@@ -312,15 +314,14 @@ STORY: {_compact_json(story)}
 NARRATION BEATS: {_compact_json(narration_beats)}
 ART DIRECTION: {_compact_json(art_dir)}
 
-DESIGN STANDARDS (NO ARTIFICIAL LIMITS — DO WHATEVER MAKES THIS FILM EXTRAORDINARY):
-1. Unmistakable Characters & Creatures (NEVER Lazy Stickmen):
-   - Whenever the story involves characters or creatures (humans, aliens, animals, robots, etc.), design them as **full, volumetric, stylized illustrated characters** with unmistakable visual identity: distinct sculpted head shape, specific skin/surface colors, expressive face (eyes with catchlights, brows, mouth/expression), distinctive features (e.g. antennae, ears, hair, glasses, fur), and layered clothing/body shapes.
-   - NEVER reduce a character to a stick figure or faceless blob unless the user's brief explicitly asks for a "stickman".
+VISUAL CONTINUITY STANDARDS (USED DIRECTLY BY RUNWARE IMAGE PROMPTS & CODED SHOTS):
+1. Unmistakable, Consistent Characters & Creatures:
+   - Whenever the story involves characters or creatures (humans, aliens, animals, robots, etc.), lock down concrete, repeatable visual anchors: exact hair/skin/surface color, signature outfit/accessories, facial traits, and silhouette — so the image model renders the exact same character in every shot.
    - If the story has no characters/creatures, leave `characters` as `[]`.
-2. Deeply Detailed Objects, Interiors & Structures (NEVER Empty Shells):
-   - Never define a key object/organ/machine as a flat single-color outline. Specify its real exterior form, layered interior/cutaway components, surface materials, lighting sheen, and moving/flowing elements.
+2. Concrete Objects, Interiors & Structures:
+   - Specify exact materials, colors, key components, and visual details so both generated images and cutaway/coded shots stay consistent.
 3. Rich, Full-Bleed Living Environments:
-   - Every environment should feel like a complete painted/illustrated place (`background`, `midground`, `foreground`, `atmosphere`, `spatial_layout`) — never a blank void.
+   - Define each environment's setting, lighting, atmosphere, and spatial layout (`background`, `midground`, `foreground`, `atmosphere`, `spatial_layout`).
 4. Use clean snake_case IDs (`env_...`, `prop_...`, `char_...`).
 
 RETURN STRICT JSON:
@@ -409,18 +410,19 @@ ART DIRECTION: {_compact_json({"style_id": art_dir.get("style_id"), "style_notes
 ENTITIES (USE EXACT IDs): {_compact_json(entity_catalog)}
 FRAME: {_compact_json({"aspect_ratio": aspect_ratio, "duration_s": duration, "total_frames": total_frames, "shots": beat_count, "caption_safe_note": "keep primary focal elements/faces above y=72% so lower-third captions stay clear"})}
 
-CINEMATOGRAPHY & MOTION PRINCIPLES:
-1. Choose Whatever Framing Serves the Beat Best:
+CINEMATOGRAPHY & HYBRID VISUAL MODE PRINCIPLES:
+1. Smart Hybrid `visual_mode` (`"image"` vs `"coded"`):
+   - Use `"visual_mode": "image"` (AI-generated full-bleed studio artwork animated with 30 FPS camera/FX overlays) for ALL storytelling, character, creature, world, environment, nature, historical, emotional, and cinematic scenes.
+   - Use `"visual_mode": "coded"` (pure vector Canvas 2D) ONLY when a shot is primarily a data chart, bar/line graph, side-by-side comparison table, timeline, UI screen mockup, code snippet, or clean technical schematic where crisp vector shapes and typography look better than a raster illustration.
+   - Whenever `"visual_mode": "image"`, write a rich, self-contained `image_prompt` describing the exact subject, character appearance/clothing/face (from the Visual Bible for strict continuity across shots), pose, camera framing, environment, and lighting. Never ask for text, labels, or watermarks inside `image_prompt`.
+2. Choose Whatever Framing Serves the Beat Best:
    - Freely mix close-ups (expressive faces, tactile details, cutaways), medium character/action shots, and wide atmospheric worlds.
-   - If the story centers on a distinctive character/creature/object, showcase their unmistakable face/features clearly — never hide them as a tiny unrecognizable speck.
-2. Natural, Expressive Motion (Zero Awkward Flailing):
-   - Keep the world alive (`environment_motion`: wind, light, weather, water, particles, internal flows) and camera smooth (`camera_motion`).
-   - For characters, use clean, natural expressive poses and subtle readable motion (blinking, breathing, head tilt, gentle gesture, expression shift) — advance major position changes cleanly across cuts rather than awkward robotic full-body locomotion.
-3. Rich Every Frame:
-   - Specify `internal_details` (the concrete facial, structural, interior, or environmental details that must be drawn in this shot) and full `depth_layers`. Zero empty voids or off-topic filler.
+   - Keep primary focal elements/faces in the upper-middle frame (above y=72%) so lower-third captions stay clear.
+3. Natural, Expressive Motion:
+   - Specify smooth `camera_motion` (push-in, pull-out, pan, drift) and living `environment_motion` (sunbeams, dust motes, rain, snow, glowing particles, subtle highlights) plus `internal_details` and `depth_layers`.
 
 RETURN STRICT JSON:
-{{"scenes":[{{"index":0,"purpose":"hook|setup|detail|process|turn|payoff","visual_description":"vivid description of the complete frame","composition":"framing & focal placement","shot_scale":"extreme_wide|wide|medium|close_up|detail|overhead|isometric","camera_angle":"eye_level|low_angle|high_angle|overhead|macro_closeup|isometric","depth_layers":["bg","mid","fg"],"focal_entity":"exact entity id","internal_details":["specific visual/facial/structural details to draw"],"environment_motion":"continuous living world or process motion","camera_motion":"smooth motivated 2D camera move","subject_pose":"character pose/expression or none","subject_micro_motion":"natural subtle motion or none","visual_change":"smooth visual progression across this shot","visual_bridge":"clean visual link to next shot","continuity_note":"visual consistency with adjacent shots","characters":[],"props":[],"environment":"env_id","transition_out":"cut|fade|wipe|iris|paper|zoom"}}]}}
+{{"scenes":[{{"index":0,"purpose":"hook|setup|detail|process|turn|payoff","visual_mode":"image|coded","image_prompt":"rich self-contained image generation prompt (required when visual_mode=image; empty string when coded)","visual_description":"vivid description of the complete frame","composition":"framing & focal placement","shot_scale":"extreme_wide|wide|medium|close_up|detail|overhead|isometric","camera_angle":"eye_level|low_angle|high_angle|overhead|macro_closeup|isometric","depth_layers":["bg","mid","fg"],"focal_entity":"exact entity id","internal_details":["specific visual/facial/structural details"],"environment_motion":"continuous living world or atmospheric FX motion","camera_motion":"smooth motivated 2D camera move","subject_pose":"character pose/expression or none","subject_micro_motion":"natural subtle motion or none","visual_change":"smooth visual progression across this shot","visual_bridge":"clean visual link to next shot","continuity_note":"visual consistency with adjacent shots","characters":[],"props":[],"environment":"env_id","transition_out":"cut|fade|wipe|iris|paper|zoom"}}]}}
 Return exactly {beat_count} scenes indexed 0..{beat_count - 1}.
 """.strip()
 
@@ -455,7 +457,8 @@ Return exactly {beat_count} scenes indexed 0..{beat_count - 1}.
 
         duration = int(project["duration_seconds"])
         total_frames = duration * 30
-        target_shots = max(3, min(8, round(duration / 5)))
+        # 15s -> 4 shots (3-4), 30s -> 7 shots (6-8), 45s -> 10-11, 60s -> 12
+        target_shots = max(3, min(12, round(duration / 4.2)))
         minimum_scenes = max(3, min(target_shots, duration // 4 if duration >= 12 else 3))
         min_words = max(20, int(duration * 2.35))
         max_words = max(26, int(duration * 2.65))
@@ -605,10 +608,11 @@ Return exactly {beat_count} scenes indexed 0..{beat_count - 1}.
             ]
 
         return {
-            "planner_version": "5-stage-unconstrained-v2",
+            "planner_version": "5-stage-hybrid-v3",
             "title": story["title"],
             "core_premise": story["core_premise"],
             "visual_thread": story["visual_thread"],
+            "image_style_prefix": art_dir_raw.get("image_style_prefix", ""),
             "narration": narration_data["narration"],
             "visual_bible": bible,
             "art_direction": art_direction,

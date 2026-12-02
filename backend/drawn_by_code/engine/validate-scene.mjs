@@ -259,7 +259,13 @@ try {
         const total = Math.max(1, Math.round(duration * fps));
         const mainCanvas = createMockCanvas(W, H);
         const mainG = mainCanvas.getContext('2d');
-        const env = { W, H, k: 1, fps, duration, total, px: [W, H], sceneDir: '', state: {} };
+        const mockShotImages = new Proxy({}, {
+            get(_target, prop) {
+                if (typeof prop === 'symbol') return undefined;
+                return { width: W, height: H, naturalWidth: W, naturalHeight: H, complete: true };
+            },
+        });
+        const env = { W, H, k: 1, fps, duration, total, px: [W, H], sceneDir: '', state: { shotImages: mockShotImages } };
         sandbox.__preflight = { def, mainG, env, t: 0 };
 
         if (typeof def.setup === 'function') {

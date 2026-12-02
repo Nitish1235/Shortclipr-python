@@ -19,9 +19,11 @@ from ..db import get_pool
 from ..dependencies import internal_request
 from ..models.schemas import InternalRunRequest
 from ..services.deepseek_planner import DeepSeekStoryPlanner
+from ..services.image_analyzer import ShotImageAnalyzer
 from ..services.quality import mux_narration, validate_audio_input, validate_final
 from ..services.drawn_by_code_renderer import DrawnByCodeRenderer, NonRetryableRenderError
 from ..services.deepseek_animation import DeepSeekAnimationCompiler
+from ..services.runware_images import RunwareImageGenerator
 from ..services.storage import ObjectStorage
 from ..services.visual_qa import VisualQualityReviewer
 from ..services.email import ProjectReadyEmailer
@@ -339,6 +341,8 @@ async def run_planning(
     compiler: DeepSeekAnimationCompiler,
     speech: UnrealSpeech,
     storage: ObjectStorage,
+    image_generator: RunwareImageGenerator | None = None,
+    image_analyzer: ShotImageAnalyzer | None = None,
 ):
     t0_total = _time.monotonic()
     bind(
@@ -500,7 +504,7 @@ async def run_planning(
                 await asyncio.gather(early_tts_task, return_exceptions=True)
             raise
 
-        # ── Stage 2: audio-first narration TTS + timestamp-synced animation codegen ──
+        # ── Stage 2: audio-first narration TTS + hybrid Runware images + Vision + animation codegen ──
         async with timed(logger, "planning.deepseek_animation_and_tts") as ctx:
             async def synthesize_narration() -> tuple[str, str, bytes]:
                 if early_tts_task is not None:
@@ -523,7 +527,77 @@ async def run_planning(
                     return cached_audio, cached_timestamps, cached_ts_bytes
                 return await _synthesize_and_upload_narration(plan["narration"])
 
-            async def compile_animation():
+            async def generate_and_analyze_shot_assets() -> dict[str, dict[str, Any]]:
+                existing_assets = plan.get("shot_assets")
+                if isinstance(existing_assets, dict) and existing_assets:
+                    logger.info(
+                        "planning.artifact_reused",
+                        extra={"artifact": "shot_assets", "image_count": len(existing_assets)},
+                    )
+                    return existing_assets
+                if image_generator is None or not image_generator.enabled:
+                    return {}
+                async with timed(logger, "planning.runware_images_and_vision") as stage:
+                    generated = await image_generator.generate_shot_images(plan, project["aspect_ratio"])
+                    await assert_worker_lease(pool, project_id, attempt_id, lease_token, "api")
+                    if not generated:
+                        stage["image_count"] = 0
+                        return {}
+
+                    asset_prefix = f"projects/{project['user_id']}/{project_id}/shot-assets"
+
+                    async def _upload_all() -> dict[int, str]:
+                        items = list(generated.items())
+                        uploaded = await gather_cancel_on_error(*(
+                            storage.upload_bytes_private(
+                                img.image_bytes, img.mime_type, asset_prefix, img.extension,
+                            )
+                            for _, img in items
+                        ))
+                        return {idx: obj for (idx, _), obj in zip(items, uploaded, strict=True)}
+
+                    async def _analyze_all() -> dict[int, dict[str, Any]]:
+                        if image_analyzer is None:
+                            return {}
+                        return await image_analyzer.analyze_shots(generated, plan.get("scenes", []))
+
+                    uploaded_objects, analyses = await gather_cancel_on_error(
+                        _upload_all(),
+                        _analyze_all(),
+                    )
+                    shot_assets: dict[str, dict[str, Any]] = {}
+                    for idx, img in generated.items():
+                        shot_assets[str(idx)] = {
+                            "object_name": uploaded_objects[idx],
+                            "mime_type": img.mime_type,
+                            "extension": img.extension,
+                            "width": img.width,
+                            "height": img.height,
+                            "model": img.model,
+                            "seed": img.seed,
+                            "prompt": img.prompt,
+                            "visual_analysis": analyses.get(idx, {}),
+                        }
+                    plan["shot_assets"] = shot_assets
+                    try:
+                        await save_pipeline_artifacts(
+                            pool, project_id, attempt_id, lease_token,
+                            story_plan=json.dumps(plan),
+                        )
+                    except BaseException:
+                        await asyncio.gather(
+                            *(storage.delete(obj) for obj in uploaded_objects.values()),
+                            return_exceptions=True,
+                        )
+                        raise
+                    stage["image_count"] = len(shot_assets)
+                    stage["analyzed_count"] = sum(
+                        1 for v in shot_assets.values()
+                        if (v.get("visual_analysis") or {}).get("status") == "analyzed"
+                    )
+                    return shot_assets
+
+            async def compile_animation(shot_assets: dict[str, dict[str, Any]]):
                 cached = artifacts.get("animation_program")
                 if isinstance(cached, str):
                     cached = json.loads(cached)
@@ -549,9 +623,12 @@ async def run_planning(
                         )
                         return cached
                 async with timed(logger, "planning.deepseek_animation") as stage:
-                    result = await compiler.compile(dict(project), plan, format_overrides=format_overrides)
+                    result = await compiler.compile(
+                        dict(project), plan, format_overrides=format_overrides, shot_assets=shot_assets,
+                    )
                     await assert_worker_lease(pool, project_id, attempt_id, lease_token, "api")
                     stage["shot_count"] = result.get("shot_count")
+                    stage["image_shot_count"] = result.get("image_shot_count", 0)
                     stage["source_chars"] = len(result.get("scene_js", ""))
                 await save_pipeline_artifacts(
                     pool, project_id, attempt_id, lease_token,
@@ -564,16 +641,21 @@ async def run_planning(
                         "scene_js_sha256": hashlib.sha256(result["scene_js"].encode("utf-8")).hexdigest(),
                         "repair_bundle_schema_version": (result.get("repair_bundle") or {}).get("schema_version"),
                         "shot_count": result.get("shot_count"),
+                        "image_shot_count": result.get("image_shot_count", 0),
                     },
                 )
                 return result
 
-            audio_object, timestamps_object, timestamp_bytes = await synthesize_narration()
+            (audio_object, timestamps_object, timestamp_bytes), shot_assets = await gather_cancel_on_error(
+                synthesize_narration(),
+                generate_and_analyze_shot_assets(),
+            )
             audio_aligned = align_plan_scenes_to_timestamps(
                 plan, timestamp_bytes, int(project["duration_seconds"]),
             )
             ctx["audio_aligned_shots"] = audio_aligned
-            compiled_film = await compile_animation()
+            ctx["image_shot_count"] = len(shot_assets)
+            compiled_film = await compile_animation(shot_assets)
             total_frames = int(project["duration_seconds"]) * 30
             compiled_scenes = [{
                 "index": 0, "start_frame": 0, "end_frame": total_frames,
@@ -581,6 +663,7 @@ async def run_planning(
                 "compiler_version": compiled_film.get("compiler_version"),
                 "runtime_contract_version": compiled_film.get("runtime_contract_version"),
                 "scene_js": compiled_film["scene_js"], "style": compiled_film["style"],
+                "shot_assets": compiled_film.get("shot_assets", shot_assets),
                 "quality_review": compiled_film.get("quality_review", {}),
                 "shot_manifest": compiled_film.get("shot_manifest", []),
                 "motion_diagnostics": compiled_film.get("motion_diagnostics", []),
@@ -960,6 +1043,37 @@ async def run_render(
             finally:
                 shutil.rmtree(ts_path.parent, ignore_errors=True)
         plan["captions"] = captions_data
+
+        # ── Download generated Runware shot image assets if present ──────
+        raw_shot_assets = program.get("shot_assets") or (
+            repair_bundle.get("shot_assets") if isinstance(repair_bundle, dict) else None
+        )
+        shot_asset_files: dict[str, Path] = {}
+        if isinstance(raw_shot_assets, dict) and raw_shot_assets:
+            assets_tmp_dir = Path(tempfile.mkdtemp(prefix="shortclipr-shot-assets-"))
+            render_temp_dirs.append(assets_tmp_dir)
+            async with timed(logger, "render.download_shot_assets") as ctx:
+                async def _download_asset(idx_key: str, meta: dict[str, Any]) -> tuple[str, Path] | None:
+                    obj = meta.get("object_name")
+                    if not isinstance(obj, str) or not obj:
+                        return None
+                    ext = str(meta.get("extension") or ".jpg").lower()
+                    if ext not in {".jpg", ".jpeg", ".png", ".webp"}:
+                        ext = ".jpg"
+                    dest = assets_tmp_dir / f"shot_{idx_key}{ext}"
+                    await storage.download_private(obj, dest)
+                    return (idx_key, dest) if dest.is_file() else None
+
+                downloaded = await asyncio.gather(*(
+                    _download_asset(str(k), v)
+                    for k, v in raw_shot_assets.items()
+                    if isinstance(v, dict)
+                ))
+                for item in downloaded:
+                    if item is not None:
+                        shot_asset_files[item[0]] = item[1]
+                ctx["asset_count"] = len(shot_asset_files)
+        plan["shot_asset_files"] = shot_asset_files
 
         if project["audio_object"]:
             async with timed(logger, "render.download_audio") as ctx:
@@ -1474,6 +1588,8 @@ async def api_stage(payload: InternalRunRequest, request: Request, pool: asyncpg
         await run_planning(
             payload.project_id, payload.attempt_id, payload.lease_token, pool, planner,
             request.app.state.scene_compiler, request.app.state.speech, request.app.state.storage,
+            image_generator=getattr(request.app.state, "image_generator", None),
+            image_analyzer=getattr(request.app.state, "image_analyzer", None),
         )
     return {"completed": True, "projectId": str(payload.project_id)}
 

@@ -74,22 +74,21 @@ AVAILABLE RUNTIME & VISUAL-FINISHING HELPERS (pre-loaded globals — never redef
    - ShortcliprStyles.cameraRig(g, env, { cx, cy, zoom, rotation, shake, t }) -> smooth 2D zoom/pan camera (always wrap in g.save()/g.restore())
    - ShortcliprStyles.smoothPath(g, points, { closed=false, tension=0.5 }) -> traces a smooth Catmull-Rom cubic bezier spline through [[x0,y0],[x1,y1],...] onto `g`
    - ShortcliprStyles.pointOnPath(points, u) -> returns { x, y, angle, nx, ny } at normalized distance `u` (0..1) along [[x0,y0],...]
+   - ShortcliprStyles.drawShotImage(g, shotIndex, env, { t=0, duration=4, fx=0.5, fy=0.42, fx2=null, fy2=null, zoomFrom=1.04, zoomTo=1.16, panX=0, panY=0, rotate=0, breathe=0.008, vignette=0.22 }) -> renders the preloaded Runware AI artwork for `shotIndex` with cover-crop, smooth focal-point Ken Burns camera motion, subtle organic breathing, and cinematic vignette!
+   - ShortcliprStyles.drawImageAtmosphere(g, env, t, { lightX=0.25, lightY=0.18, lightColor='#ffe8a3', lightIntensity='soft', fx=['dust_motes'] }) -> renders volumetric light beams aligned to `lightX, lightY` plus atmospheric particles (`dust_motes`, `sparkles`, `rain`, `snow`, `sunbeams`, `lens_glow`) over an image shot!
 """.strip()
 
 _CRAFT_REFERENCE_SNIPPET = """
-STUDIO CANVAS 2D CRAFT PRINCIPLES (UNCONSTRAINED — DO WHATEVER MAKES THIS FILM EXTRAORDINARY):
-1. Self-Generate Your Own Style Craft Helpers in Top-Level Shared Code:
-   - Read `visual_direction.style_craft_blueprint` and `style_notes`, then author 2–3 custom, fast procedural style helpers tailored specifically to this film's look (washes, volumetric shading, cut-paper shadows, hatching, overprints, pixel snapping, rim lighting, etc.) and reuse them across every shot for 100% visual cohesion.
-2. Unmistakable Illustrated Characters & Faces (NEVER Lazy Stickmen):
-   - Whenever the film includes characters or creatures (humans, aliens, animals, robots, etc.), render them with **filled volumetric sculpted geometry** (`shadedShape`, `clayShape`, `paperLayer`, `smoothPath`): distinct head shape, exact skin/surface tones, expressive eyes with pupils & white specular catchlights, brows, mouth/expression, distinctive features (antennae, ears, hair, accessories), and layered clothing/torso.
-   - STRICTLY FORBIDDEN: lazy single-stroke stick-figure bodies, arms, or legs (`moveTo/lineTo` stickmen) unless the user's topic explicitly asks for a "stickman".
-3. Rich Interiors & Full-Bleed Atmospheric Worlds (NEVER Empty Blobs or Voids):
-   - Never draw a hero object/organ/machine as a flat single-fill outline. Render every detail in `internal_details` and Visual Bible `components` with layered fills, inner shadows, clipped cutaway interiors (`g.clip()`), surface texture, and directional rim highlights.
-   - Build every shot as a complete layered world (far backdrop/sky/haze + directional `lightBeam`/`glow` -> grounded midground stage -> foreground framing & ambient `particles`) using the topic-native `PALETTE`.
-4. Natural, Expressive Motion (Zero Awkward Flailing):
-   - Drive rich continuous life through `environment_motion` (wind sway, clouds, light shafts, water ripples, rain/dust, fluid/particle flows along `pointOnPath`) and smooth `camera_motion` (`cameraRig`).
-   - Keep characters natural and expressive (clean held poses + blinking, breathing, head tilt, gentle gesture, expression shift) — advance major position changes cleanly across cuts rather than glitchy robotic limb locomotion.
-5. Deterministic & 30 FPS CPU-Fast:
+STUDIO CANVAS 2D CRAFT PRINCIPLES (HYBRID IMAGE + CODED FILM):
+1. HYBRID IMAGE SHOTS (`has_image_asset: true` with `visual_analysis`):
+   - A studio-grade Runware AI illustration is ALREADY preloaded for this shot!
+   - ALWAYS render it first with `ShortcliprStyles.drawShotImage(g, shotIndex, env, { t, duration, fx, fy, fx2, fy2, zoomFrom, zoomTo, ... })` using the exact normalized `focal_point` (`fx, fy`) and `secondary_focus` (`fx2, fy2`) from `visual_analysis`, and choose `zoomFrom`/`zoomTo`/`panX`/`panY` matching `recommended_camera` (`push_in`, `pull_out`, `pan_left`, `pan_right`, `tilt_up`, `drift_focus`).
+   - NEVER try to redraw or cover up the generated illustration with crude Canvas shapes!
+   - Layer tasteful, topic-authentic Canvas 2D motion FX on top: call `ShortcliprStyles.drawImageAtmosphere(g, env, t, { lightX, lightY, lightColor, lightIntensity, fx })` aligned to `visual_analysis.light_source` and `recommended_fx`, plus optional subtle kinetic accents (e.g. an animated focus reticle, sleek glass stat badge in `safe_overlay_zone`, or subtle energy pulse) that enhance the narration without blocking the subject or lower-third captions (`y > 0.72 * H`).
+2. PURE CODED SHOTS (`has_image_asset: false` / `visual_mode: "coded"`):
+   - Render crisp, high-craft vector graphics (data charts, comparisons, timelines, UI cards, technical diagrams, or stylized illustrations) using `PALETTE`, `STAGE`, `shadedShape`, `clayShape`, `paperLayer`, `smoothPath`, and reusable shared helpers.
+   - STRICTLY FORBIDDEN: lazy single-stroke stickmen (`moveTo/lineTo` stick figures) or empty single-fill blobs.
+3. Deterministic & 30 FPS CPU-Fast:
    - Always pair `g.save()` / `g.restore()` (especially around `globalCompositeOperation`, `g.clip()`, and `cameraRig`). Use `Motion.rng` / `Motion.noise1` (never `Math.random`, `Date`, `performance`, `window`, `document`, `fetch`, `eval`, or `mix()`). Avoid `g.filter`, `getImageData`/`putImageData`, and `shadowBlur > 0` inside tight particle loops.
 """.strip()
 
@@ -102,7 +101,7 @@ class DeepSeekAnimationCompiler:
         self.max_output_tokens = settings.DEEPSEEK_MAX_OUTPUT_TOKENS
         self.max_parallel_shots = max(1, min(8, settings.DEEPSEEK_MAX_PARALLEL_SHOTS))
         self.enable_thinking = getattr(settings, "DEEPSEEK_ENABLE_THINKING", True)
-        self.shared_reasoning_effort = getattr(settings, "DEEPSEEK_CODING_REASONING_EFFORT", "high") or "high"
+        self.shared_reasoning_effort = getattr(settings, "DEEPSEEK_CODING_REASONING_EFFORT", "low") or "low"
         self.client = (
             AsyncOpenAI(
                 api_key=settings.DEEPSEEK_API_KEY,
@@ -730,11 +729,19 @@ RULES:
         aspect: str,
         style_id: str,
         visual_direction: dict[str, Any],
+        shot_assets: dict[str, dict[str, Any]] | None = None,
     ) -> tuple[str, list[dict[str, Any]]]:
         """Generate shared helpers + all drawShot_N functions in one cohesive context."""
-        shot_specs = [
-            {
+        assets_map = shot_assets or {}
+        shot_specs = []
+        for s in scenes:
+            idx_key = str(s["index"])
+            asset_info = assets_map.get(idx_key) or assets_map.get(s["index"])
+            has_img = isinstance(asset_info, dict) and bool(asset_info.get("object_name") or asset_info.get("visual_analysis"))
+            spec = {
                 "index": s["index"],
+                "visual_mode": "image" if has_img else str(s.get("visual_mode") or "coded"),
+                "has_image_asset": has_img,
                 "start_s": round(s["start_frame"] / 30, 3),
                 "end_s": round(s["end_frame"] / 30, 3),
                 "duration_s": round((s["end_frame"] - s["start_frame"]) / 30, 3),
@@ -760,8 +767,9 @@ RULES:
                 "environment": s.get("environment", ""),
                 "transition_out": s.get("transition_out", "cut"),
             }
-            for s in scenes
-        ]
+            if has_img and isinstance(asset_info.get("visual_analysis"), dict):
+                spec["visual_analysis"] = asset_info["visual_analysis"]
+            shot_specs.append(spec)
         safe_caption_note = (
             f"Keep primary subjects/faces above y = {round(logical[1] * 0.72)} so lower-third captions stay clear."
             if aspect == "9:16" else
@@ -770,21 +778,28 @@ RULES:
         # Keep system_prompt 100% static across calls so DeepSeek prefix caching hits cleanly.
         system_prompt = f"""
 ROLE
-You are a senior Canvas 2D illustrator, character designer, and motion-graphics engineer writing ONE cohesive,
-studio-grade animated short film in pure deterministic JavaScript (30 FPS).
+You are a senior Motion-Graphics Director and Canvas 2D Engineer writing ONE cohesive, studio-grade
+HYBRID animated short film in pure deterministic JavaScript (30 FPS).
+
+HOW THIS HYBRID FILM WORKS
+- Shots with `has_image_asset: true` ALREADY have a preloaded high-craft Runware AI illustration AND Vision-analyzed
+  `visual_analysis` (`focal_point`, `secondary_focus`, `light_source`, `safe_overlay_zone`, `recommended_camera`, `recommended_fx`).
+  Animate those shots with `ShortcliprStyles.drawShotImage(g, shotIndex, env, ...)` + `ShortcliprStyles.drawImageAtmosphere(g, env, t, ...)`
+  plus tasteful, minimal kinetic Canvas 2D accents (glow pulse, subtle callout ring, sleek glass stat badge in `safe_overlay_zone`) —
+  NEVER waste code redrawing or covering up the preloaded illustration!
+- Shots with `has_image_asset: false` (`visual_mode: "coded"`) are pure vector Canvas 2D shots (charts, diagrams,
+  comparisons, timelines, UI cards, or custom vector visuals) rendered with crisp studio geometry.
 
 OUTPUT STRUCTURE (EXACT)
 Write pure JavaScript containing:
-1. Top-level film palette/layout constants (`const PALETTE = ...; const STAGE = {{ ... }};`) and custom
-   reusable drawing, character, environment, and motion functions tailored specifically to this film.
+1. Top-level `const PALETTE = ...; const STAGE = {{ ... }};` and ONLY the lightweight shared helpers actually used
+   (e.g. a sleek kinetic callout/badge overlay helper, plus vector drawing helpers for any `coded` shots).
 2. One top-level function for EVERY shot in order:
    `function drawShot_0(g, t, env, absoluteTime) {{ ... }}` ... through the final shot,
    where `t` is local shot time in seconds (starts at 0), `absoluteTime` is film time in seconds,
    and `env` has `{{ W, H, fps: 30, duration, k }}`.
 3. Do NOT call `Motion.scene(...)` — the compiler assembles the scene wrapper automatically.
-4. ARCHITECTURE & QUALITY: Carefully plan `STAGE` coordinates, proportions, characters/faces, layered backgrounds,
-   internal details, and reusable drawing helpers before coding so every shot looks cohesive, richly illustrated,
-   and visually consistent across cuts. Keep your final JavaScript clean and modular using parameterized helpers and loops.
+4. Keep JavaScript clean, concise, modular, and fast at 30 FPS.
 5. Return raw JavaScript only (no Markdown explanations, no JSON wrapper).
 
 {_TOOLKIT_REFERENCE}
@@ -828,24 +843,24 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
         aspect: str,
         style_id: str,
         visual_direction: dict[str, Any],
+        shot_assets: dict[str, dict[str, Any]] | None = None,
     ) -> tuple[str, list[dict[str, Any]]]:
         """Fallback / long-film 2-stage compilation: shared STAGE + helpers, then parallel shots."""
+        assets_map = shot_assets or {}
         shared_prompt = f"""
 ROLE
-You are a senior Canvas 2D motion-graphics artist writing a LIGHTWEIGHT shared JavaScript foundation
-for a {logical[0]}x{logical[1]} ({aspect}) film (`{style_id}` style).
+You are a senior Motion-Graphics Engineer writing a LIGHTWEIGHT shared JavaScript foundation
+for a {logical[0]}x{logical[1]} ({aspect}) HYBRID film (`{style_id}` style: Runware illustrated shots + coded vector shots).
 
-TASK (KEEP THIS FILE SMALL & FAST — PARALLEL SHOTS WILL DRAW SCENE-SPECIFIC WORLDS)
+TASK (KEEP THIS FILE COMPACT & FAST)
 Define ONLY:
-1. `const PALETTE = ...;` (from `visual_direction.palette`) and `const STAGE = {{ ... }};` declaring shared horizon,
-   ground, and focal anchor coordinates for `W={logical[0]}, H={logical[1]}` so every shot aligns cleanly.
-2. **2–4 concise, reusable procedural style & atmosphere helpers** tailored to `{style_id}` (e.g., backdrop/lighting wash,
-   styled shape/material brush, ambient particle/wind/flow helper) — plus at most 1–2 compact helpers for a single
-   hero entity that appears across 3+ shots. Put a 1-line `//` comment above each function explaining its arguments.
-3. DO NOT write shot-specific environments, one-off cutaways, or per-shot choreography here — each shot is compiled
-   in parallel next and will draw its own detailed scene-specific world and `internal_details` using your `PALETTE`,
-   `STAGE`, and style helpers.
-4. CODE BUDGET: Keep this shared foundation clean and modular (**6,000–12,000 characters total**) using reusable parameterized helpers.
+1. `const PALETTE = ...;` (from `visual_direction.palette`) and `const STAGE = {{ ... }};` declaring shared safe zones
+   and focal anchor coordinates for `W={logical[0]}, H={logical[1]}`.
+2. **2–3 concise, reusable overlay/FX helpers** (e.g., sleek glass callout badge for `safe_overlay_zone`, animated focus reticle,
+   or vector chart/card helper for any `coded` shots). Put a 1-line `//` comment above each function explaining its arguments.
+3. DO NOT write giant character/environment drawing functions for shots that have preloaded Runware images — image shots
+   will call `ShortcliprStyles.drawShotImage(...)` and `ShortcliprStyles.drawImageAtmosphere(...)` directly.
+4. CODE BUDGET: Keep this shared foundation compact (**2,000–6,000 characters total**).
 5. Do NOT call `Motion.scene(...)` in this library. Return raw JavaScript only.
 
 {_TOOLKIT_REFERENCE}
@@ -903,7 +918,7 @@ OUTPUT CONTRACT
 Return ONLY executable JavaScript statements for the body of `drawShot_N(g, t, env, absoluteTime)`.
 - `t` is local shot time in seconds (starts at 0); `absoluteTime` is film time in seconds.
 - `env` has `{{ W: {logical[0]}, H: {logical[1]}, fps: 30, duration: {duration}, k }}`.
-- THINKING & CODE BUDGET: Keep internal thinking brief (<200 words) and keep this shot body rich, clean, and self-contained (3,500–7,500 characters) by reusing `PALETTE`, `STAGE`, and the shared style helpers while drawing this shot's full-bleed world and `internal_details` directly.
+- CODE BUDGET: For `has_image_asset: true` shots, write a crisp, focused body (1,000–2,800 characters) using `ShortcliprStyles.drawShotImage(...)` + `ShortcliprStyles.drawImageAtmosphere(...)` + tasteful kinetic overlays aligned to `visual_analysis` (never redraw the illustration). For `coded` shots, write rich vector graphics (2,500–6,000 characters).
 - Return raw JavaScript statements only (no outer function wrapper, no JSON, no explanation).
 
 AVAILABLE SHARED LIBRARY FUNCTIONS:
@@ -934,9 +949,21 @@ ART DIRECTION:
                     f"`const rawP = Ease.clamp(Ease.seg(t, 0, {shot_dur:.3f}));`.\n"
                 )
 
+            asset_info = assets_map.get(str(scene["index"])) or assets_map.get(scene["index"])
+            has_img = isinstance(asset_info, dict) and bool(asset_info.get("object_name") or asset_info.get("visual_analysis"))
+            image_guidance = ""
+            if has_img:
+                va = asset_info.get("visual_analysis") or {}
+                image_guidance = (
+                    f"\nPRELOADED RUNWARE IMAGE ASSET (has_image_asset: true):\n"
+                    f"- Render this shot using `ShortcliprStyles.drawShotImage(g, {scene['index']}, env, {{ ... }})` "
+                    f"and `ShortcliprStyles.drawImageAtmosphere(g, env, t, {{ ... }})` using this Vision analysis:\n"
+                    f"{json.dumps(va, ensure_ascii=False, separators=(',', ':'))}\n"
+                )
+
             shot_user_prompt = f"""
 Write the JavaScript body for `drawShot_{scene['index']}` ({start_s:.2f}s to {end_s:.2f}s, local duration {shot_dur:.2f}s).
-{mechanism_rules}
+{image_guidance}{mechanism_rules}
 SHOT VISUAL REFERENCES:
 {json.dumps(shot_visual_context, ensure_ascii=False, separators=(",", ":"))}
 
@@ -975,9 +1002,16 @@ STORYBOARD:
         project: dict[str, Any],
         plan: dict[str, Any],
         format_overrides: dict[str, dict[str, Any]] | None = None,
+        shot_assets: dict[str, dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         if self.client is None:
             raise RuntimeError("DEEPSEEK_API_KEY is not configured")
+        resolved_shot_assets: dict[str, dict[str, Any]] = {}
+        raw_assets = shot_assets if shot_assets is not None else plan.get("shot_assets")
+        if isinstance(raw_assets, dict):
+            for k, v in raw_assets.items():
+                if isinstance(v, dict):
+                    resolved_shot_assets[str(k)] = v
         duration = int(project["duration_seconds"])
         total_frames = duration * 30
         aspect = str(project["aspect_ratio"])
@@ -1042,6 +1076,7 @@ STORYBOARD:
                     aspect=aspect,
                     style_id=style_id,
                     visual_direction=visual_direction,
+                    shot_assets=resolved_shot_assets,
                 )
             except (ValueError, RuntimeError) as single_pass_error:
                 if "DEEPSEEK_API_KEY" in str(single_pass_error):
@@ -1062,6 +1097,7 @@ STORYBOARD:
                 aspect=aspect,
                 style_id=style_id,
                 visual_direction=visual_direction,
+                shot_assets=resolved_shot_assets,
             )
 
         # Stage 3: Assemble + Syntax / AST Linker / VM-Preflight Auto-Repair Loop
@@ -1111,13 +1147,15 @@ STORYBOARD:
         function_specs, function_registry = self._build_function_metadata(final_signatures, compiled)
 
         result = {
-            "compiler_version": "studio-topic-first-v3",
+            "compiler_version": "studio-hybrid-v4",
             "runtime_contract_version": 2,
             "scene_js": source,
             "style": style_id,
             "caption_style": caption_style,
             "model": self.model,
             "shot_count": len(compiled),
+            "image_shot_count": len(resolved_shot_assets),
+            "shot_assets": resolved_shot_assets,
             "shared_source_chars": len(shared_js),
             "shot_source_chars": sum(len(x["draw_body"]) for x in compiled),
             "motion_diagnostics": motion_diagnostics,
@@ -1135,6 +1173,7 @@ STORYBOARD:
                 "art_direction_instructions": art_direction_instructions,
                 "visual_bible": visual_bible,
                 "visual_continuity_contract": visual_continuity_contract,
+                "shot_assets": resolved_shot_assets,
                 "scenes": scenes,
                 "shared_js": shared_js,
                 "function_specs": function_specs,
@@ -1449,6 +1488,7 @@ RULES:
                 "editorialShape", "editorialLight", "isoProject", "isoBox", "isoLine",
                 "paperLayer", "paperPolygon", "paperEllipse", "paperParallax",
                 "halftone", "pixelSnap", "mechanismPose", "paperBackground", "paperShadow",
+                "drawShotImage", "drawImageAtmosphere",
             )
             if name not in shared_declared
         ]
@@ -1715,6 +1755,101 @@ RULES:
             "    ctx.restore();\n"
             "  };\n"
             "  ShortcliprStyles = Object.assign({}, ShortcliprStyles, { renderCaptions: __scRenderCaptions });\n"
+            "}\n"
+            "{\n"
+            "  const __scDrawShotImage = function(g, shotIndex, env, opts = {}) {\n"
+            "    if (!g || !env) return false;\n"
+            "    const map = env.state && env.state.shotImages;\n"
+            "    const img = map && (map[shotIndex] || map[String(shotIndex)]);\n"
+            "    if (!img) return false;\n"
+            "    const iw = Number(img.naturalWidth || img.width) || env.W;\n"
+            "    const ih = Number(img.naturalHeight || img.height) || env.H;\n"
+            "    if (iw <= 0 || ih <= 0) return false;\n"
+            "    const t = Number(opts.t) || 0;\n"
+            "    const dur = Math.max(0.25, Number(opts.duration) || 4);\n"
+            "    const u = Ease.inOut(Ease.clamp(t / dur, 0, 1));\n"
+            "    const fx1 = Ease.clamp(Number.isFinite(opts.fx) ? opts.fx : 0.5, 0.1, 0.9);\n"
+            "    const fy1 = Ease.clamp(Number.isFinite(opts.fy) ? opts.fy : 0.42, 0.1, 0.9);\n"
+            "    const fx2 = Ease.clamp(Number.isFinite(opts.fx2) ? opts.fx2 : fx1, 0.1, 0.9);\n"
+            "    const fy2 = Ease.clamp(Number.isFinite(opts.fy2) ? opts.fy2 : fy1, 0.1, 0.9);\n"
+            "    const fx = Ease.lerp(fx1, fx2, u);\n"
+            "    const fy = Ease.lerp(fy1, fy2, u);\n"
+            "    const z0 = Ease.clamp(Number.isFinite(opts.zoomFrom) ? opts.zoomFrom : 1.04, 1.0, 1.65);\n"
+            "    const z1 = Ease.clamp(Number.isFinite(opts.zoomTo) ? opts.zoomTo : 1.15, 1.0, 1.65);\n"
+            "    const breathe = Number.isFinite(opts.breathe) ? opts.breathe : 0.007;\n"
+            "    const zoom = Ease.lerp(z0, z1, u) + Math.sin(t * 1.4) * breathe;\n"
+            "    const rot = (Number(opts.rotate) || 0) * (u - 0.5) + Math.sin(t * 0.7) * 0.003;\n"
+            "    const cover = Math.max(env.W / iw, env.H / ih);\n"
+            "    const dw = iw * cover;\n"
+            "    const dh = ih * cover;\n"
+            "    const maxShiftX = Math.max(0, (dw * zoom - env.W) * 0.48);\n"
+            "    const maxShiftY = Math.max(0, (dh * zoom - env.H) * 0.48);\n"
+            "    const targetPanX = (0.5 - fx) * env.W * (zoom - 1) * 0.85 + (Number(opts.panX) || 0) * u;\n"
+            "    const targetPanY = (0.5 - fy) * env.H * (zoom - 1) * 0.85 + (Number(opts.panY) || 0) * u;\n"
+            "    const px = Ease.clamp(targetPanX, -maxShiftX, maxShiftX);\n"
+            "    const py = Ease.clamp(targetPanY, -maxShiftY, maxShiftY);\n"
+            "    g.save();\n"
+            "    g.translate(env.W * 0.5 + px, env.H * 0.5 + py);\n"
+            "    g.rotate(rot);\n"
+            "    g.scale(zoom, zoom);\n"
+            "    g.drawImage(img, -dw * 0.5, -dh * 0.5, dw, dh);\n"
+            "    g.restore();\n"
+            "    const vig = Ease.clamp(Number.isFinite(opts.vignette) ? opts.vignette : 0.22, 0, 0.65);\n"
+            "    if (vig > 0.01) {\n"
+            "      g.save();\n"
+            "      const vg = g.createRadialGradient(env.W * fx, env.H * fy, Math.min(env.W, env.H) * 0.28, env.W * 0.5, env.H * 0.5, Math.max(env.W, env.H) * 0.78);\n"
+            "      vg.addColorStop(0, 'rgba(0,0,0,0)');\n"
+            "      vg.addColorStop(1, `rgba(6,10,18,${vig.toFixed(3)})`);\n"
+            "      g.fillStyle = vg;\n"
+            "      g.fillRect(0, 0, env.W, env.H);\n"
+            "      g.restore();\n"
+            "    }\n"
+            "    return true;\n"
+            "  };\n"
+            "  const __scDrawImageAtmosphere = function(g, env, t = 0, opts = {}) {\n"
+            "    if (!g || !env) return;\n"
+            "    const lx = Ease.clamp(Number.isFinite(opts.lightX) ? opts.lightX : 0.25, 0, 1) * env.W;\n"
+            "    const ly = Ease.clamp(Number.isFinite(opts.lightY) ? opts.lightY : 0.18, 0, 1) * env.H;\n"
+            "    const lcol = typeof opts.lightColor === 'string' && opts.lightColor ? opts.lightColor : '#ffe8a3';\n"
+            "    const intensity = opts.lightIntensity === 'strong' ? 0.32 : (opts.lightIntensity === 'medium' ? 0.22 : 0.14);\n"
+            "    const fxList = Array.isArray(opts.fx) ? opts.fx : ['dust_motes'];\n"
+            "    if (fxList.includes('sunbeams') || fxList.includes('lens_glow')) {\n"
+            "      if (ShortcliprStyles.lightBeam) {\n"
+            "        ShortcliprStyles.lightBeam(g, lx, ly, env.W * 0.55 + Math.sin(t * 0.5) * 40, env.H * 0.85, 24, env.W * 0.36, lcol, intensity * 0.85);\n"
+            "      }\n"
+            "      if (ShortcliprStyles.glow) {\n"
+            "        ShortcliprStyles.glow(g, lx, ly, Math.max(env.W, env.H) * 0.34, lcol, intensity);\n"
+            "      }\n"
+            "    }\n"
+            "    if (ShortcliprStyles.particles) {\n"
+            "      if (fxList.includes('sparkles')) {\n"
+            "        ShortcliprStyles.particles(g, env, t, 26, lcol, { size: 3.5, speed: 24, mode: 'float' });\n"
+            "      } else if (fxList.includes('snow')) {\n"
+            "        ShortcliprStyles.particles(g, env, t, 34, 'rgba(245,250,255,0.55)', { size: 4, speed: 42, mode: 'fall' });\n"
+            "      } else if (fxList.includes('dust_motes')) {\n"
+            "        ShortcliprStyles.particles(g, env, t, 20, 'rgba(255,250,235,0.28)', { size: 2.8, speed: 14, mode: 'float' });\n"
+            "      }\n"
+            "    }\n"
+            "    if (fxList.includes('rain')) {\n"
+            "      g.save();\n"
+            "      g.strokeStyle = 'rgba(210,232,255,0.34)';\n"
+            "      g.lineWidth = 1.6;\n"
+            "      const rand = Motion.rng(9137);\n"
+            "      g.beginPath();\n"
+            "      for (let i = 0; i < 48; i++) {\n"
+            "        const rx = ((rand() * env.W + t * 120) % (env.W + 120)) - 60;\n"
+            "        const ry = ((rand() * env.H + t * 920) % (env.H + 120)) - 60;\n"
+            "        g.moveTo(rx, ry);\n"
+            "        g.lineTo(rx - 10, ry + 34);\n"
+            "      }\n"
+            "      g.stroke();\n"
+            "      g.restore();\n"
+            "    }\n"
+            "  };\n"
+            "  ShortcliprStyles = Object.assign({}, ShortcliprStyles, {\n"
+            "    drawShotImage: __scDrawShotImage,\n"
+            "    drawImageAtmosphere: __scDrawImageAtmosphere,\n"
+            "  });\n"
             "}\n"
         )
         preamble = f"{runtime_polyfill}{palette_setup}{style_bindings}{ease_bindings}{mix_binding}{motion_bindings}{safety_backdrop}"

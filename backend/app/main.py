@@ -14,6 +14,8 @@ from .routers import admin_formats, admin_workers, auth, billing, catalog, inter
 from .services.deepseek_planner import DeepSeekStoryPlanner
 from .services.drawn_by_code_renderer import DrawnByCodeRenderer
 from .services.deepseek_animation import DeepSeekAnimationCompiler
+from .services.image_analyzer import ShotImageAnalyzer
+from .services.runware_images import RunwareImageGenerator
 from .services.storage import ObjectStorage
 from .services.visual_qa import VisualQualityReviewer
 from .services.email import ProjectReadyEmailer
@@ -59,6 +61,8 @@ async def lifespan(app: FastAPI):
     elif settings.SERVICE_ROLE == "api-worker":
         app.state.planner=DeepSeekStoryPlanner(settings)
         app.state.scene_compiler=DeepSeekAnimationCompiler(settings)
+        app.state.image_generator=RunwareImageGenerator(settings)
+        app.state.image_analyzer=ShotImageAnalyzer(settings)
         app.state.speech=UnrealSpeech(settings)
     else:
         app.state.emailer=ProjectReadyEmailer(settings, app.state.storage)

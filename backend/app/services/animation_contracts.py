@@ -448,6 +448,9 @@ def validate_scene_plan(scenes: Any, total_frames: int) -> list[dict[str, Any]]:
         scene.setdefault("subject_micro_motion", "")
         scene.setdefault("internal_details", [])
         scene.setdefault("mechanism_actions", [])
+        raw_visual_mode = str(scene.get("visual_mode") or "coded").strip().lower()
+        scene["visual_mode"] = raw_visual_mode if raw_visual_mode in {"image", "coded"} else "coded"
+        scene["image_prompt"] = str(scene.get("image_prompt") or "").strip()[:1500]
         for key in (
             "visual_objective", "composition", "camera_position", "focal_entity",
             "visual_change", "continuity_note", "environment_motion",

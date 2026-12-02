@@ -1,0 +1,251 @@
+"""Tests for the Smart Hybrid Runware Image + DeepSeek Vision + Canvas 2D pipeline."""
+from __future__ import annotations
+
+import asyncio
+import json
+import shutil
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+from app.core.config import Settings
+from app.services.animation_contracts import validate_scene_plan
+from app.services.deepseek_animation import DeepSeekAnimationCompiler
+from app.services.image_analyzer import (
+    ShotImageAnalyzer,
+    default_visual_analysis,
+    validate_visual_analysis,
+)
+from app.services.runware_images import GeneratedShotImage, RunwareImageGenerator
+
+
+class RunwareImageGeneratorTests(unittest.IsolatedAsyncioTestCase):
+    def test_dimensions_and_prompt_builder(self):
+        self.assertEqual(RunwareImageGenerator.dimensions_for_aspect("9:16"), (768, 1344))
+        self.assertEqual(RunwareImageGenerator.dimensions_for_aspect("1:1"), (1024, 1024))
+        self.assertEqual(RunwareImageGenerator.dimensions_for_aspect("16:9"), (1344, 768))
+
+        plan = {
+            "title": "Coffee Journey",
+            "core_premise": "How caffeine wakes up the brain",
+            "image_style_prefix": "Warm editorial gouache illustration, crisp silhouettes",
+        }
+        scene = {
+            "index": 0,
+            "visual_mode": "image",
+            "image_prompt": "A sleepy scientist holding a steaming ceramic mug in a sunlit lab",
+        }
+        prompt = RunwareImageGenerator.build_shot_prompt(scene, plan, "9:16")
+        self.assertIn("Warm editorial gouache illustration", prompt)
+        self.assertIn("sleepy scientist", prompt)
+        self.assertIn("no text", prompt.lower())
+
+    async def test_generate_shot_images_filters_only_image_shots_and_falls_back_on_error(self):
+        settings = Settings(RUNWARE_API_KEY="rw-test-key", RUNWARE_ENABLE_IMAGE_GEN=True)
+        gen = RunwareImageGenerator(settings)
+
+        fake_jpg = b"\xff\xd8\xff\xe0" + (b"\x00" * 1024)
+
+        async def fake_generate_image(*, shot_index, prompt, aspect_ratio, seed=None, client=None):
+            if shot_index == 2:
+                raise RuntimeError("transient runware error")
+            return GeneratedShotImage(
+                shot_index=shot_index,
+                image_bytes=fake_jpg,
+                mime_type="image/jpeg",
+                extension=".jpg",
+                width=768,
+                height=1344,
+                prompt=prompt,
+                model=gen.model,
+                seed=seed,
+            )
+
+        gen.generate_image = fake_generate_image  # type: ignore[method-assign]
+        plan = {
+            "title": "Hybrid Film",
+            "core_premise": "Test hybrid routing",
+            "scenes": [
+                {"index": 0, "visual_mode": "image", "image_prompt": "Hero opening"},
+                {"index": 1, "visual_mode": "coded", "image_prompt": ""},
+                {"index": 2, "visual_mode": "image", "image_prompt": "Fails gracefully"},
+                {"index": 3, "visual_mode": "image", "image_prompt": "Payoff scene"},
+            ],
+        }
+        results = await gen.generate_shot_images(plan, "9:16")
+        self.assertEqual(sorted(results.keys()), [0, 3])
+        self.assertEqual(results[0].mime_type, "image/jpeg")
+        self.assertNotIn(1, results)
+        self.assertNotIn(2, results)
+
+
+class ShotImageAnalyzerTests(unittest.IsolatedAsyncioTestCase):
+    def test_validate_visual_analysis_clamps_and_sanitizes(self):
+        cleaned = validate_visual_analysis(
+            {
+                "visual_summary": "A glowing lighthouse on a stormy cliff.",
+                "focal_point": {"x": 1.8, "y": -0.2},
+                "secondary_focus": {"x": 0.3, "y": 0.6},
+                "horizon_y": 0.55,
+                "light_source": {"x": 0.5, "y": 0.2, "color": "#ffd166", "intensity": "strong"},
+                "dominant_palette": ["#0d1b2a", "invalid", "#ffd166"],
+                "safe_overlay_zone": "upper_left",
+                "recommended_camera": "push_in",
+                "recommended_fx": ["sunbeams", "rain", "unknown_fx"],
+            },
+            {"purpose": "hook"},
+        )
+        self.assertEqual(cleaned["status"], "analyzed")
+        self.assertEqual(cleaned["focal_point"], {"x": 0.95, "y": 0.05})
+        self.assertEqual(cleaned["light_source"]["color"], "#ffd166")
+        self.assertEqual(cleaned["dominant_palette"], ["#0d1b2a", "#ffd166"])
+        self.assertEqual(cleaned["recommended_fx"], ["sunbeams", "rain"])
+
+    async def test_analyzer_parses_mocked_vision_response(self):
+        settings = Settings(DEEPSEEK_API_KEY="ds-test-key", DEEPSEEK_ENABLE_IMAGE_ANALYSIS=True)
+        analyzer = ShotImageAnalyzer(settings)
+        payload = {
+            "visual_summary": "Astronaut floating above Earth.",
+            "focal_point": {"x": 0.48, "y": 0.38},
+            "secondary_focus": {"x": 0.52, "y": 0.70},
+            "horizon_y": 0.68,
+            "light_source": {"x": 0.15, "y": 0.20, "color": "#fff2cc", "intensity": "medium"},
+            "dominant_palette": ["#071226", "#38bdf8", "#fff2cc"],
+            "safe_overlay_zone": "top",
+            "recommended_camera": "drift_focus",
+            "recommended_fx": ["sparkles", "lens_glow"],
+        }
+        analyzer.client = SimpleNamespace(
+            chat=SimpleNamespace(
+                completions=SimpleNamespace(
+                    create=AsyncMock(return_value=SimpleNamespace(
+                        choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(payload)))]
+                    ))
+                )
+            )
+        )
+        img = GeneratedShotImage(
+            shot_index=0,
+            image_bytes=b"\xff\xd8\xff\xe0" + b"\x00" * 600,
+            mime_type="image/jpeg",
+            extension=".jpg",
+            width=768,
+            height=1344,
+            prompt="Astronaut above Earth",
+            model="runware:400@6",
+        )
+        result = await analyzer.analyze_image(img, {"index": 0, "purpose": "hook"})
+        self.assertEqual(result["status"], "analyzed")
+        self.assertEqual(result["focal_point"], {"x": 0.48, "y": 0.38})
+        self.assertEqual(result["recommended_camera"], "drift_focus")
+
+    async def test_analyzer_returns_fallback_when_disabled(self):
+        settings = Settings(DEEPSEEK_API_KEY="", DEEPSEEK_ENABLE_IMAGE_ANALYSIS=False)
+        analyzer = ShotImageAnalyzer(settings)
+        img = GeneratedShotImage(
+            shot_index=0, image_bytes=b"123", mime_type="image/jpeg",
+            extension=".jpg", width=768, height=1344, prompt="x", model="m",
+        )
+        result = await analyzer.analyze_image(img, {"purpose": "hook"})
+        self.assertEqual(result["status"], "fallback")
+        self.assertEqual(result["focal_point"], default_visual_analysis()["focal_point"])
+
+
+class HybridCompilerAndEngineTests(unittest.IsolatedAsyncioTestCase):
+    def test_validate_scene_plan_preserves_hybrid_fields(self):
+        scenes = [
+            {"index": 0, "start_frame": 0, "end_frame": 150, "visual_mode": "image", "image_prompt": "A golden forest"},
+            {"index": 1, "start_frame": 150, "end_frame": 300, "visual_mode": "coded", "image_prompt": ""},
+            {"index": 2, "start_frame": 300, "end_frame": 450, "visual_mode": "invalid_mode"},
+        ]
+        validated = validate_scene_plan(scenes, 450)
+        self.assertEqual(validated[0]["visual_mode"], "image")
+        self.assertEqual(validated[0]["image_prompt"], "A golden forest")
+        self.assertEqual(validated[1]["visual_mode"], "coded")
+        self.assertEqual(validated[2]["visual_mode"], "coded")
+
+    async def test_assembled_hybrid_film_passes_node_ast_linker_and_vm_preflight(self):
+        settings = Settings(DEEPSEEK_API_KEY="ds-test-key")
+        compiler = DeepSeekAnimationCompiler(settings)
+        shared_js = "const PALETTE = { bg: '#0d1526', primary: '#38bdf8', accent: '#facc15' };"
+        shots = [
+            {
+                "index": 0,
+                "start_frame": 0,
+                "end_frame": 150,
+                "name": "Image Hook",
+                "draw_body": (
+                    "ShortcliprStyles.drawShotImage(g, 0, env, { t, duration: 5, fx: 0.48, fy: 0.38, zoomFrom: 1.04, zoomTo: 1.16 });\n"
+                    "ShortcliprStyles.drawImageAtmosphere(g, env, t, { lightX: 0.2, lightY: 0.15, lightColor: '#ffe8a3', lightIntensity: 'medium', fx: ['sunbeams', 'dust_motes'] });"
+                ),
+                "transition_out": "fade",
+            },
+            {
+                "index": 1,
+                "start_frame": 150,
+                "end_frame": 300,
+                "name": "Coded Chart",
+                "draw_body": (
+                    "g.fillStyle = PALETTE.bg; g.fillRect(0, 0, env.W, env.H);\n"
+                    "g.fillStyle = PALETTE.primary; g.fillRect(180, 600, 540 * Ease.out(Ease.clamp(t / 2, 0, 1)), 48);"
+                ),
+                "transition_out": "cut",
+            },
+            {
+                "index": 2,
+                "start_frame": 300,
+                "end_frame": 450,
+                "name": "Image Payoff",
+                "draw_body": (
+                    "drawShotImage(g, 2, env, { t, duration: 5, fx: 0.5, fy: 0.42, fx2: 0.55, fy2: 0.36, zoomFrom: 1.12, zoomTo: 1.03 });\n"
+                    "drawImageAtmosphere(g, env, t, { lightX: 0.7, lightY: 0.2, fx: ['rain', 'sparkles'] });"
+                ),
+                "transition_out": "cut",
+            },
+        ]
+        source = compiler._assemble_film(
+            shared_js, shots, duration=15, logical=[900, 1600], style_id="cinematic-editorial",
+        )
+        compiler.validate_source(source, 15, [900, 1600])
+        self.assertIn("drawShotImage", source)
+        self.assertIn("drawImageAtmosphere", source)
+
+        if compiler.node and shutil.which(compiler.node):
+            # 1) Syntax check via `node --check`
+            proc = await asyncio.create_subprocess_exec(
+                compiler.node, "-e",
+                "const vm = require('vm'), fs = require('fs');\n"
+                "const src = fs.readFileSync(0, 'utf8');\n"
+                "const noop = () => {};\n"
+                "const mockGrad = { addColorStop: noop };\n"
+                "const mockCtx = {\n"
+                "  save: noop, restore: noop, translate: noop, rotate: noop, scale: noop,\n"
+                "  beginPath: noop, closePath: noop, moveTo: noop, lineTo: noop,\n"
+                "  bezierCurveTo: noop, quadraticCurveTo: noop, arc: noop, rect: noop, roundRect: noop,\n"
+                "  fill: noop, stroke: noop, clip: noop, fillRect: noop, strokeRect: noop,\n"
+                "  drawImage: noop, fillText: noop, strokeText: noop, setTransform: noop, setLineDash: noop,\n"
+                "  measureText: (s) => ({ width: String(s||'').length * 10 }),\n"
+                "  createLinearGradient: () => mockGrad, createRadialGradient: () => mockGrad,\n"
+                "};\n"
+                "const canvas = { width: 900, height: 1600, getContext: () => mockCtx };\n"
+                "const sandbox = { document: { createElement: () => canvas }, console };\n"
+                "sandbox.window = sandbox; sandbox.self = sandbox;\n"
+                "const ctx = vm.createContext(sandbox);\n"
+                "vm.runInContext(fs.readFileSync('drawn_by_code/engine/core.js', 'utf8'), ctx);\n"
+                "vm.runInContext(fs.readFileSync('drawn_by_code/styles/shortclipr.js', 'utf8'), ctx);\n"
+                "vm.runInContext(src, ctx);\n"
+                "const def = vm.runInContext('Motion.def', ctx);\n"
+                "const img = { naturalWidth: 768, naturalHeight: 1344, width: 768, height: 1344 };\n"
+                "const env = { W: 900, H: 1600, k: 1, fps: 30, duration: 15, total: 450, px: [900, 1600], state: { shotImages: { 0: img, '0': img, 2: img, '2': img } } };\n"
+                "for (const t of [0.1, 2.5, 4.9, 6.0, 9.5, 11.0, 14.5]) { def.draw(mockCtx, t, env); }\n",
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            _, stderr = await proc.communicate(source.encode("utf-8"))
+            self.assertEqual(proc.returncode, 0, f"Hybrid scene failed Node VM execution: {stderr.decode(errors='replace')}")
+
+
+if __name__ == "__main__":
+    unittest.main()
