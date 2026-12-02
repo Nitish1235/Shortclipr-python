@@ -204,119 +204,81 @@ class DeepSeekStoryPlanner:
         raise last_error
 
     # ------------------------------------------------------------------
-    # Stage 1: Story Blueprint (Pure Substance, Faithful to User Brief)
+    # Stage 1: Script-First Voiceover Monologue & Story Beats (NO visuals yet!)
     # ------------------------------------------------------------------
-    async def _plan_story(
+    async def _plan_script(
         self,
         *,
         brief: str,
         duration: int,
         language: str,
         target_shots: int,
+        min_words: int,
+        max_words: int,
         custom_story_block: str,
     ) -> dict[str, Any]:
+        """Write the spoken storyteller script FIRST, completely isolated from visual prompts.
+
+        Because visuals do not exist yet, it is impossible for the narrator to fall into
+        reading image descriptions or camera prompts line-by-line.
+        """
         system_prompt = (
-            "You are a master short-form film writer and visual storyteller for an Image-to-Code 2D Animation Studio. "
-            "Turn any user topic into an unforgettable, deeply faithful story outline with strong visual momentum "
-            "where every beat earns its screen time through 'Show, Don't Tell' visual storytelling. "
-            "Do NOT force templates or generic formulas — choose whatever narrative arc and visual progression serve THIS exact topic best. "
-            "Return strict JSON only."
+            "You are a world-class short-form voiceover writer (like Kurzgesagt, Veritasium, and top viral storytellers). "
+            "You write strictly FOR THE EAR — natural, gripping, conversational human speech in a single storyteller voice. "
+            "You NEVER describe visuals, lighting, camera angles, or what is on screen. Return strict JSON only."
         )
         user_prompt = f"""
-INPUT: {_compact_json({"brief": brief, "duration_seconds": duration, "language": language, "target_beats": target_shots})}
+TOPIC / USER BRIEF: {brief}
+SPECS: {_compact_json({"language": language, "duration_seconds": duration, "word_budget": f"{min_words}-{max_words}", "beat_count": target_shots})}
 {custom_story_block}
-CORE PRINCIPLES:
-1. 100% Faithful to the User's Exact Idea & World:
-   - Never hijack the user's subject or setting into something generic. Build directly around the exact hero, world, creature, mechanism, or concept the user asked for.
-2. Real Narrative Logic ("Because / But / Therefore"):
-   - Hook immediately with a striking visual or question -> genuine progression, conflict, or real-world explanation -> earned, memorable visual payoff.
-   - For factual/scientific/how-it-works topics: reveal the real underlying mechanism visually step by step.
-   - For stories/characters/concepts: give them emotional charm, clear acting moments, and a satisfying turn.
-3. Unconstrained Visual Storytelling ("Show, Don't Tell"):
-   - Make each beat's `visual_focus` a distinct, cinematic, animatable moment — vary scale and energy across beats (epic wide world, expressive character close-up, dynamic action, cutaway reveal, dramatic payoff). Zero filler beats.
+VOICEOVER SCRIPTWRITING RULES (WRITE STRICTLY FOR THE EAR):
+1. Scroll-Stopping Hook (First Sentence, <= 12 words):
+   - Open directly with a bold claim, surprising contrast, curiosity gap, or immediate stakes.
+   - NEVER use cliché openers ("Did you know...", "Imagine if...", "In today's world...", "Have you ever wondered...", "Welcome to...").
+2. Conversational Human Speech (140–155 WPM):
+   - Write ONE continuous, flowing monologue (`full_narration`) first, using natural contractions ("don't", "it's", "you're", "that's") and varied sentence rhythm (mix punchy 4–6 word lines with clear explanatory lines).
+   - Connect every thought with real "Because / But / So" momentum — cut filler words ("basically", "actually", "truly") and zero purple AI prose ("tapestry", "symphony", "silent dance", "crimson", "unfolds").
+   - Single storyteller narrator voice ONLY — NO quotation marks, NO character dialogue ("he said / she replied").
+3. STRICT ZERO VISUAL NARRATION (CRITICAL):
+   - Tell the actual STORY, INSIGHT, EMOTION, or REAL-WORLD MECHANISM — NEVER describe pictures, colors, lighting, camera shots, or stage directions!
+   - BAD (describing visuals): "A golden glow illuminates the hero standing on a cliff as clouds swirl above."
+   - GOOD (real storytelling): "He had one shot left to make the jump, and the storm wasn't waiting."
+   - Eyes-closed test: if someone listened to ONLY this audio like a mini-podcast, it must grip them and make 100% sense.
+4. Slice `full_narration` at natural sentence boundaries into exactly {target_shots} contiguous `beats` (indices 0..{target_shots - 1}). Joining all `narration_beat` slices must reproduce `full_narration`.
 
 RETURN STRICT JSON:
-{{"title":"short compelling title (<=60 chars)","core_premise":"one clear sentence","visual_thread":"how the visual world, lighting, and motif evolve from beat 0 to the final payoff","beats":[{{"index":0,"narrative_role":"hook|setup|detail|process|turn|payoff","story_point":"concrete story event or logical step","visual_focus":"vivid, specific visual moment and physical action for this beat"}}]}}
+{{"title":"short compelling title (<=60 chars)","core_premise":"one clear sentence summarizing the idea or story","full_narration":"complete spoken script ({min_words}-{max_words} words)","beats":[{{"index":0,"narrative_role":"hook|setup|detail|process|turn|payoff","story_point":"core idea or story turn in this beat (meaning only, not camera notes)","narration_beat":"exact contiguous spoken slice of full_narration for beat 0"}}]}}
 Return exactly {target_shots} beats indexed 0..{target_shots - 1}.
 """.strip()
 
         data = await self._json_completion(
-            stage="story",
+            stage="script",
             system_prompt=system_prompt,
             user_prompt=user_prompt,
             max_tokens=16384,
         )
         title = str(data.get("title") or "").strip()
-        beats = data.get("beats")
+        raw_beats = data.get("beats")
         if not title:
-            raise RuntimeError("Story stage is missing a valid title")
-        if not isinstance(beats, list) or len(beats) < 3:
-            raise RuntimeError("Story stage must return at least 3 beats")
+            raise RuntimeError("Script stage is missing a valid title")
+        if not isinstance(raw_beats, list) or len(raw_beats) < 3:
+            raise RuntimeError("Script stage must return at least 3 beats")
+
+        beats = [b for b in raw_beats[:12] if isinstance(b, dict)]
+        beat_texts = [str(b.get("narration_beat") or "").strip() for b in beats]
+        full_from_beats = " ".join(t for t in beat_texts if t).strip()
+        raw_full = str(data.get("full_narration") or "").strip()
+        full_narration = full_from_beats if len(full_from_beats) >= 12 else raw_full
+        if len(full_narration) < 12:
+            raise RuntimeError("Script stage did not produce usable spoken narration")
+
         return {
             "title": title[:76],
             "core_premise": str(data.get("core_premise") or "").strip(),
-            "visual_thread": str(data.get("visual_thread") or "").strip(),
-            "beats": [b for b in beats[:12] if isinstance(b, dict)],
-        }
-
-    # ------------------------------------------------------------------
-    # Stage 2: Storyteller Narration (Natural, Listenable Spoken TTS)
-    # ------------------------------------------------------------------
-    async def _plan_narration(
-        self,
-        *,
-        story: dict[str, Any],
-        duration: int,
-        language: str,
-        min_words: int,
-        max_words: int,
-        custom_story_block: str,
-    ) -> dict[str, Any]:
-        beat_count = len(story["beats"])
-        system_prompt = (
-            "You are a world-class voiceover scriptwriter who writes natural, engaging, effortlessly listenable spoken scripts "
-            "in a single storyteller narrator voice. Your scripts sound like a sharp, charismatic human talking out loud — "
-            "never like AI poetry, never like image descriptions, and never like character dialogue scripts. Return strict JSON only."
-        )
-        user_prompt = f"""
-STORY: {_compact_json(story)}
-SPECS: {_compact_json({"language": language, "duration_seconds": duration, "word_budget": f"{min_words}-{max_words}", "beat_count": beat_count})}
-{custom_story_block}
-RULES:
-1. Write ONE continuous spoken monologue (`full_narration`) FIRST so every sentence flows naturally into the next ("because", "but", "until", "so"), then slice that exact monologue at natural sentence boundaries into {beat_count} `narration_beats` matching indices 0..{beat_count - 1}.
-2. Plain, vivid spoken human language — NEVER describe camera shots or pictures ("Golden light sweeps across..."), NEVER use cliché AI openers ("Did you know...", "Imagine if...", "In today's world...") or purple AI prose ("tapestry", "symphony", "silent dance", "crimson").
-3. Single storyteller narrator voice ONLY — NO quotation marks, NO character-to-character dialogue, NO "he said / she replied" exchanges.
-4. Eyes-closed test: if someone heard ONLY this audio, it must make 100% sense, keep them hooked, and feel complete.
-
-RETURN STRICT JSON:
-{{"full_narration":"complete spoken script ({min_words}-{max_words} words)","narration_beats":[{{"index":0,"narration_beat":"exact contiguous slice of full_narration for beat 0"}}]}}
-""".strip()
-
-        data = await self._json_completion(
-            stage="narration",
-            system_prompt=system_prompt,
-            user_prompt=user_prompt,
-            max_tokens=16384,
-        )
-        raw_beats = data.get("narration_beats")
-        beat_texts: list[str] = []
-        if isinstance(raw_beats, list):
-            for item in raw_beats[:beat_count]:
-                if isinstance(item, dict):
-                    beat_texts.append(str(item.get("narration_beat") or "").strip())
-                elif isinstance(item, str):
-                    beat_texts.append(item.strip())
-        while len(beat_texts) < beat_count:
-            idx = len(beat_texts)
-            beat_texts.append(str(story["beats"][idx].get("story_point") or "").strip())
-
-        joined = " ".join(t for t in beat_texts if t).strip()
-        full_narration = joined if len(joined) >= 12 else str(data.get("full_narration") or "").strip()
-        if len(full_narration) < 12:
-            raise RuntimeError("Narration stage did not produce usable narration")
-        return {
-            "narration_beats": beat_texts,
+            "visual_thread": "",
             "narration": full_narration,
+            "narration_beats": beat_texts,
+            "beats": beats,
         }
 
     # ------------------------------------------------------------------
@@ -349,7 +311,7 @@ RETURN STRICT JSON:
             "Return strict JSON only."
         )
         user_prompt = f"""
-CONTEXT: {_compact_json({"brief": brief, "title": story["title"], "core_premise": story["core_premise"], "visual_thread": story["visual_thread"]})}
+CONTEXT: {_compact_json({"brief": brief, "title": story["title"], "core_premise": story["core_premise"], "spoken_script": story.get("narration", "")})}
 {style_guidance}
 
 DESIGN AN UNFORGETTABLE, COHESIVE VISUAL WORLD (ZERO ARTIFICIAL LIMITS):
@@ -596,50 +558,39 @@ Return exactly {beat_count} scenes indexed 0..{beat_count - 1}.
             if format_profile.get("story_prompt_addon") else ""
         )
 
-        # Stage 1: Story Blueprint
-        story = await self._plan_story(
+        # Stage 1: Script-First Voiceover Monologue & Story Beats (zero visuals exist yet!)
+        story = await self._plan_script(
             brief=brief,
             duration=duration,
             language=language,
             target_shots=target_shots,
+            min_words=min_words,
+            max_words=max_words,
             custom_story_block=custom_story_block,
         )
-        await _report(16)
+        await _report(18)
 
-        # Stage 2 (Narration) & Stage 3 (Art Direction) run in parallel.
-        # Notify caller as soon as narration finishes so TTS overlaps Stages 4 & 5.
-        async def _run_narration_and_notify() -> dict[str, Any]:
-            result = await self._plan_narration(
-                story=story,
-                duration=duration,
-                language=language,
-                min_words=min_words,
-                max_words=max_words,
-                custom_story_block=custom_story_block,
-            )
-            if on_narration_ready is not None and result.get("narration"):
-                try:
-                    on_narration_ready(result["narration"])
-                except Exception:
-                    logger.warning("deepseek.story.on_narration_ready_failed", exc_info=True)
-            return result
+        # Kick off TTS IMMEDIATELY after Stage 1 so voice synthesis overlaps Art Direction, Visual Bible & Shot List.
+        if on_narration_ready is not None and story.get("narration"):
+            try:
+                on_narration_ready(story["narration"])
+            except Exception:
+                logger.warning("deepseek.story.on_narration_ready_failed", exc_info=True)
 
-        narration_data, art_dir_raw = await _gather_cancel_siblings(
-            _run_narration_and_notify(),
-            self._plan_art_direction(
-                brief=brief,
-                story=story,
-                format_profile=format_profile,
-                explicit_style=explicit_style,
-            ),
+        # Stage 2: Art Direction & FLUX.2 Visual-Graphy Style Anchor
+        art_dir_raw = await self._plan_art_direction(
+            brief=brief,
+            story=story,
+            format_profile=format_profile,
+            explicit_style=explicit_style,
         )
         await _report(22)
 
-        # Stage 4: Deep Visual Bible
+        # Stage 3: Deep Visual Bible
         bible = await self._plan_visual_bible(
             brief=brief,
             story=story,
-            narration_beats=narration_data["narration_beats"],
+            narration_beats=story["narration_beats"],
             art_dir=art_dir_raw,
         )
         await _report(26)
@@ -656,11 +607,11 @@ Return exactly {beat_count} scenes indexed 0..{beat_count - 1}.
             craft_blueprint=bible["visual_direction"].get("style_craft_blueprint"),
         )
 
-        # Stage 5: Cinematic Shot List
+        # Stage 4: Visual-Counterpoint Cinematic Shot List
         scenes = await self._plan_shot_list(
             brief=brief,
             story=story,
-            narration_beats=narration_data["narration_beats"],
+            narration_beats=story["narration_beats"],
             art_dir=art_dir_raw,
             visual_bible=bible,
             aspect_ratio=aspect_ratio,
@@ -724,12 +675,12 @@ Return exactly {beat_count} scenes indexed 0..{beat_count - 1}.
             ]
 
         return {
-            "planner_version": "5-stage-hybrid-v3",
+            "planner_version": "4-stage-script-first-v4",
             "title": story["title"],
             "core_premise": story["core_premise"],
-            "visual_thread": story["visual_thread"],
+            "visual_thread": art_dir_raw.get("style_notes", ""),
             "image_style_prefix": art_dir_raw.get("image_style_prefix", ""),
-            "narration": narration_data["narration"],
+            "narration": story["narration"],
             "visual_bible": bible,
             "art_direction": art_direction,
             "scenes": scenes,
