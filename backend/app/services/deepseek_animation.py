@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import copy
 import json
 import logging
@@ -74,22 +75,22 @@ AVAILABLE RUNTIME & VISUAL-FINISHING HELPERS (pre-loaded globals — never redef
    - ShortcliprStyles.cameraRig(g, env, { cx, cy, zoom, rotation, shake, t }) -> smooth 2D zoom/pan camera (always wrap in g.save()/g.restore())
    - ShortcliprStyles.smoothPath(g, points, { closed=false, tension=0.5 }) -> traces a smooth Catmull-Rom cubic bezier spline through [[x0,y0],[x1,y1],...] onto `g`
    - ShortcliprStyles.pointOnPath(points, u) -> returns { x, y, angle, nx, ny } at normalized distance `u` (0..1) along [[x0,y0],...]
-   - ShortcliprStyles.drawShotImage(g, shotIndex, env, { t=0, duration=4, fx=0.5, fy=0.42, fx2=null, fy2=null, zoomFrom=1.04, zoomTo=1.16, panX=0, panY=0, rotate=0, breathe=0.008, vignette=0.22 }) -> renders the preloaded Runware AI artwork for `shotIndex` with cover-crop, smooth focal-point Ken Burns camera motion, subtle organic breathing, and cinematic vignette!
-   - ShortcliprStyles.drawImageAtmosphere(g, env, t, { lightX=0.25, lightY=0.18, lightColor='#ffe8a3', lightIntensity='soft', fx=['dust_motes'] }) -> renders volumetric light beams aligned to `lightX, lightY` plus atmospheric particles (`dust_motes`, `sparkles`, `rain`, `snow`, `sunbeams`, `lens_glow`) over an image shot!
 """.strip()
 
 _CRAFT_REFERENCE_SNIPPET = """
-STUDIO CANVAS 2D CRAFT PRINCIPLES (HYBRID IMAGE + CODED FILM):
-1. HYBRID IMAGE SHOTS (`has_image_asset: true` with `visual_analysis`):
-   - A studio-grade Runware AI illustration is ALREADY preloaded for this shot!
-   - ALWAYS render it first with `ShortcliprStyles.drawShotImage(g, shotIndex, env, { t, duration, fx, fy, fx2, fy2, zoomFrom, zoomTo, ... })` using the exact normalized `focal_point` (`fx, fy`) and `secondary_focus` (`fx2, fy2`) from `visual_analysis`, and choose `zoomFrom`/`zoomTo`/`panX`/`panY` matching `recommended_camera` (`push_in`, `pull_out`, `pan_left`, `pan_right`, `tilt_up`, `drift_focus`).
-   - NEVER try to redraw or cover up the generated illustration with crude Canvas shapes!
-   - Layer tasteful, topic-authentic Canvas 2D motion FX on top: call `ShortcliprStyles.drawImageAtmosphere(g, env, t, { lightX, lightY, lightColor, lightIntensity, fx })` aligned to `visual_analysis.light_source` and `recommended_fx`, plus optional subtle kinetic accents (e.g. an animated focus reticle, sleek glass stat badge in `safe_overlay_zone`, or subtle energy pulse) that enhance the narration without blocking the subject or lower-third captions (`y > 0.72 * H`).
-2. PURE CODED SHOTS (`has_image_asset: false` / `visual_mode: "coded"`):
-   - Render crisp, high-craft vector graphics (data charts, comparisons, timelines, UI cards, technical diagrams, or stylized illustrations) using `PALETTE`, `STAGE`, `shadedShape`, `clayShape`, `paperLayer`, `smoothPath`, and reusable shared helpers.
+IMAGE-TO-CODED-ANIMATION CRAFT PRINCIPLES (LIVE PER-OBJECT MOTION — NEVER STATIC SLIDESHOWS):
+1. CONVERT THE REFERENCE IMAGE INTO SEPARATE ANIMATABLE CODE OBJECTS:
+   - When a reference keyframe image is attached for a shot, inspect it carefully (exact composition, proportions, silhouettes, colors, lighting, characters, props, and background layers) and translate it into **clean, modular, volumetric Canvas 2D JavaScript** (`shadedShape`, `clayShape`, `paperLayer`, `smoothPath`, gradients).
+   - Decompose the image into **independent transformable layers/objects** (e.g. far sky/clouds, midground scenery, hero character with separate torso/head/eyes/mouth/arms, foreground props/vehicles/mechanisms, lighting & particles) — NEVER draw a static raster image (`drawShotImage` is FORBIDDEN).
+2. ANIMATE THE ACTUAL OBJECTS & CHARACTERS INSIDE THE SCENE (NOT JUST CAMERA ZOOM/PAN):
+   - Every shot MUST have rich, visible **internal object & character motion** driven by `t`:
+     • Characters/Creatures: breathing torso, blinking eyes (with pupils & white catchlights), head tilt/nod, gesturing/waving arms, expression changes, or smooth walk/glide/enter paths.
+     • Objects/Props/Vehicles/Machines: spinning wheels/gears, launching/gliding/bouncing trajectories, opening/closing doors/lids, flickering flames/glows, flowing liquids/signals along `pointOnPath`, spring pop-ins.
+     • World/Environment: drifting clouds, swaying foliage, rippling water, moving light beams, floating dust/sparks/rain.
+   - Camera motion (`cameraRig`) should only be a subtle secondary accent — the objects and characters themselves MUST visibly move!
    - STRICTLY FORBIDDEN: lazy single-stroke stickmen (`moveTo/lineTo` stick figures) or empty single-fill blobs.
 3. Deterministic & 30 FPS CPU-Fast:
-   - Always pair `g.save()` / `g.restore()` (especially around `globalCompositeOperation`, `g.clip()`, and `cameraRig`). Use `Motion.rng` / `Motion.noise1` (never `Math.random`, `Date`, `performance`, `window`, `document`, `fetch`, `eval`, or `mix()`). Avoid `g.filter`, `getImageData`/`putImageData`, and `shadowBlur > 0` inside tight particle loops.
+   - Always pair `g.save()` / `g.restore()` (especially around `translate/rotate/scale`, `globalCompositeOperation`, `g.clip()`, and `cameraRig`). Use `Motion.rng` / `Motion.noise1` (never `Math.random`, `Date`, `performance`, `window`, `document`, `fetch`, `eval`, or `mix()`). Avoid `g.filter`, `getImageData`/`putImageData`, and `shadowBlur > 0` inside tight particle loops.
 """.strip()
 
 
@@ -181,16 +182,31 @@ class DeepSeekAnimationCompiler:
         label: str = "animation fragment",
         enable_thinking: bool = True,
         reasoning_effort: str | None = None,
+        images: list[tuple[bytes, str]] | None = None,
     ) -> str:
-        """Generate raw JavaScript; strips optional markdown fence cleanly."""
+        """Generate raw JavaScript (optionally multimodal Vision-to-Code); strips markdown fences cleanly."""
         if self.client is None:
             raise RuntimeError("DEEPSEEK_API_KEY is not configured")
         request_started = asyncio.get_running_loop().time()
+        user_content: Any = user_prompt
+        if images:
+            parts: list[dict[str, Any]] = [{"type": "text", "text": user_prompt}]
+            for img_bytes, mime_type in images:
+                encoded = base64.b64encode(img_bytes).decode("ascii")
+                parts.append({
+                    "type": "image_url",
+                    "image_url": {
+                        "url": f"data:{mime_type};base64,{encoded}",
+                        "detail": "high",
+                    },
+                })
+            user_content = parts
+
         kwargs: dict[str, Any] = {
             "model": self.model,
             "messages": [
                 {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
+                {"role": "user", "content": user_content},
             ],
             "max_tokens": token_limit,
         }
@@ -201,7 +217,20 @@ class DeepSeekAnimationCompiler:
             kwargs["reasoning_effort"] = "none"
             kwargs["extra_body"] = {"thinking": {"type": "disabled"}}
 
-        response = await self.client.chat.completions.create(**kwargs)
+        try:
+            response = await self.client.chat.completions.create(**kwargs)
+        except Exception as api_err:
+            # If the multimodal endpoint rejects thinking+image together, retry cleanly with thinking disabled.
+            if images and enable_thinking and "400" in str(api_err):
+                logger.warning(
+                    "deepseek.animation.vision_thinking_fallback",
+                    extra={"label": label, "error": str(api_err)[:300]},
+                )
+                kwargs["reasoning_effort"] = "none"
+                kwargs["extra_body"] = {"thinking": {"type": "disabled"}}
+                response = await self.client.chat.completions.create(**kwargs)
+            else:
+                raise
         latency_ms = round((asyncio.get_running_loop().time() - request_started) * 1000)
         choice = response.choices[0] if response.choices else None
         message = choice.message if choice else None
@@ -844,23 +873,26 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
         style_id: str,
         visual_direction: dict[str, Any],
         shot_assets: dict[str, dict[str, Any]] | None = None,
+        shot_image_bytes: dict[int, tuple[bytes, str]] | None = None,
     ) -> tuple[str, list[dict[str, Any]]]:
-        """Fallback / long-film 2-stage compilation: shared STAGE + helpers, then parallel shots."""
+        """Image-to-Code & parallel-shot 2-stage compilation: shared kit, then parallel multimodal shots."""
         assets_map = shot_assets or {}
+        image_bytes_map = shot_image_bytes or {}
         shared_prompt = f"""
 ROLE
-You are a senior Motion-Graphics Engineer writing a LIGHTWEIGHT shared JavaScript foundation
-for a {logical[0]}x{logical[1]} ({aspect}) HYBRID film (`{style_id}` style: Runware illustrated shots + coded vector shots).
+You are a senior Canvas 2D Animation Engineer writing a clean, reusable shared JavaScript kit
+for a {logical[0]}x{logical[1]} ({aspect}) animated film (`{style_id}` style).
 
-TASK (KEEP THIS FILE COMPACT & FAST)
+TASK (FOUNDATION FOR PER-SHOT IMAGE-TO-CODE ANIMATION)
 Define ONLY:
-1. `const PALETTE = ...;` (from `visual_direction.palette`) and `const STAGE = {{ ... }};` declaring shared safe zones
-   and focal anchor coordinates for `W={logical[0]}, H={logical[1]}`.
-2. **2–3 concise, reusable overlay/FX helpers** (e.g., sleek glass callout badge for `safe_overlay_zone`, animated focus reticle,
-   or vector chart/card helper for any `coded` shots). Put a 1-line `//` comment above each function explaining its arguments.
-3. DO NOT write giant character/environment drawing functions for shots that have preloaded Runware images — image shots
-   will call `ShortcliprStyles.drawShotImage(...)` and `ShortcliprStyles.drawImageAtmosphere(...)` directly.
-4. CODE BUDGET: Keep this shared foundation compact (**2,000–6,000 characters total**).
+1. `const PALETTE = ...;` (from `visual_direction.palette`) and `const STAGE = {{ ... }};` declaring shared horizon,
+   ground, and focal anchor coordinates for `W={logical[0]}, H={logical[1]}` so every shot aligns cleanly.
+2. **2–4 concise, reusable Canvas 2D shading, character-rigging, and atmosphere helpers** tailored to `{style_id}`
+   (e.g., volumetric shaded fill helper, blinking eye/face helper, ambient light/particle helper).
+   Put a 1-line `//` comment above each function explaining its arguments.
+3. DO NOT write shot-specific scenes here — each shot is compiled in parallel next directly from its visual reference
+   image so every object and character in that shot is independently coded and animated.
+4. CODE BUDGET: Keep this shared foundation compact (**3,000–7,000 characters total**).
 5. Do NOT call `Motion.scene(...)` in this library. Return raw JavaScript only.
 
 {_TOOLKIT_REFERENCE}
@@ -918,7 +950,7 @@ OUTPUT CONTRACT
 Return ONLY executable JavaScript statements for the body of `drawShot_N(g, t, env, absoluteTime)`.
 - `t` is local shot time in seconds (starts at 0); `absoluteTime` is film time in seconds.
 - `env` has `{{ W: {logical[0]}, H: {logical[1]}, fps: 30, duration: {duration}, k }}`.
-- CODE BUDGET: For `has_image_asset: true` shots, write a crisp, focused body (1,000–2,800 characters) using `ShortcliprStyles.drawShotImage(...)` + `ShortcliprStyles.drawImageAtmosphere(...)` + tasteful kinetic overlays aligned to `visual_analysis` (never redraw the illustration). For `coded` shots, write rich vector graphics (2,500–6,000 characters).
+- CODE BUDGET: Write rich, clean, modular Canvas 2D JavaScript (3,500–8,500 characters) that decomposes the attached reference keyframe image into separate, independently animated objects, characters, limbs, props, and background layers. NEVER call `drawShotImage` — convert the visual into 100% live moving code!
 - Return raw JavaScript statements only (no outer function wrapper, no JSON, no explanation).
 
 AVAILABLE SHARED LIBRARY FUNCTIONS:
@@ -949,16 +981,24 @@ ART DIRECTION:
                     f"`const rawP = Ease.clamp(Ease.seg(t, 0, {shot_dur:.3f}));`.\n"
                 )
 
-            asset_info = assets_map.get(str(scene["index"])) or assets_map.get(scene["index"])
-            has_img = isinstance(asset_info, dict) and bool(asset_info.get("object_name") or asset_info.get("visual_analysis"))
+            shot_idx = int(scene["index"])
+            asset_info = assets_map.get(str(shot_idx)) or assets_map.get(shot_idx)
+            ref_image = image_bytes_map.get(shot_idx)
             image_guidance = ""
-            if has_img:
-                va = asset_info.get("visual_analysis") or {}
+            if ref_image is not None:
+                va = (asset_info or {}).get("visual_analysis") or {}
+                va_line = (
+                    f"\nVISION SPATIAL CUES:\n{json.dumps(va, ensure_ascii=False, separators=(',', ':'))}\n"
+                    if va else ""
+                )
                 image_guidance = (
-                    f"\nPRELOADED RUNWARE IMAGE ASSET (has_image_asset: true):\n"
-                    f"- Render this shot using `ShortcliprStyles.drawShotImage(g, {scene['index']}, env, {{ ... }})` "
-                    f"and `ShortcliprStyles.drawImageAtmosphere(g, env, t, {{ ... }})` using this Vision analysis:\n"
-                    f"{json.dumps(va, ensure_ascii=False, separators=(',', ':'))}\n"
+                    "\nATTACHED REFERENCE KEYFRAME IMAGE (IMAGE-TO-CODED-ANIMATION TASK):\n"
+                    "1. Study the attached image carefully: match its exact composition, silhouettes, character/creature faces & outfits, "
+                    "props, lighting, and color palette in clean volumetric Canvas 2D code (`shadedShape`, `clayShape`, `paperLayer`, `smoothPath`, gradients).\n"
+                    "2. Decompose the scene into SEPARATE animated layers/objects (sky/clouds, midground, hero character with separate torso/head/blinking eyes/gesturing arms, moving props/vehicles/mechanisms, foreground particles/glow).\n"
+                    "3. ANIMATE THE OBJECTS INSIDE THE SCENE using `t` (breathing, blinking, waving/gesturing, walking/gliding/launching, rotating gears/wheels, swaying foliage, rippling water, rising smoke/sparks). "
+                    "Do NOT just zoom/pan a static drawing, and NEVER call `drawShotImage`!\n"
+                    + va_line
                 )
 
             shot_user_prompt = f"""
@@ -976,8 +1016,9 @@ STORYBOARD:
                     shot_system_prompt,
                     shot_user_prompt,
                     min(self.max_output_tokens, 32768),
-                    label=f"Shot {scene['index'] + 1}",
+                    label=f"Shot {scene['index'] + 1} ({'image-to-code' if ref_image else 'coded'})",
                     enable_thinking=self.enable_thinking,
+                    images=[ref_image] if ref_image is not None else None,
                 )
                 body = self._unwrap_shot_body(body, scene["index"])
                 if not isinstance(body, str) or len(body) > MAX_SHOT_SOURCE:
@@ -1003,6 +1044,7 @@ STORYBOARD:
         plan: dict[str, Any],
         format_overrides: dict[str, dict[str, Any]] | None = None,
         shot_assets: dict[str, dict[str, Any]] | None = None,
+        shot_image_bytes: dict[int, tuple[bytes, str]] | None = None,
     ) -> dict[str, Any]:
         if self.client is None:
             raise RuntimeError("DEEPSEEK_API_KEY is not configured")
@@ -1061,11 +1103,12 @@ STORYBOARD:
             + coder_addon
         )
 
-        # Prefer cohesive single-pass compilation for <= 6 shots at high reasoning so every shot
-        # shares exact authored art assets, proportions, horizon, lighting, and visual continuity.
+        # When Runware reference keyframe images are present, always run parallel multimodal
+        # Image-to-Coded-Animation compilation so each shot sees its exact reference image and
+        # converts every object/character into live animated Canvas 2D code.
         compiled: list[dict[str, Any]] | None = None
         shared_js = ""
-        if len(scenes) <= 6:
+        if not shot_image_bytes and len(scenes) <= 6:
             try:
                 shared_js, compiled = await self._compile_single_pass(
                     scenes=scenes,
@@ -1098,6 +1141,7 @@ STORYBOARD:
                 style_id=style_id,
                 visual_direction=visual_direction,
                 shot_assets=resolved_shot_assets,
+                shot_image_bytes=shot_image_bytes,
             )
 
         # Stage 3: Assemble + Syntax / AST Linker / VM-Preflight Auto-Repair Loop
@@ -1147,7 +1191,7 @@ STORYBOARD:
         function_specs, function_registry = self._build_function_metadata(final_signatures, compiled)
 
         result = {
-            "compiler_version": "studio-hybrid-v4",
+            "compiler_version": "studio-image-to-code-v5",
             "runtime_contract_version": 2,
             "scene_js": source,
             "style": style_id,

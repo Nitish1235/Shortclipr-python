@@ -217,13 +217,71 @@ function ProjectsPage({projects}:{projects:Project[]}){
   return <section className="studio-page projects-page"><div className="page-intro"><div><p className="kicker">03 / THE PRODUCTION ARCHIVE</p><h1>EVERY FILM.<br/><em>ONE PLACE.</em></h1></div><Link className="lime-button compact" to="/studio/create">+ New production</Link></div><div className="project-toolbar"><div className="filter-row">{[['all','All'],['in-production','In production'],['complete','Complete'],['cancelled','Cancelled']].map(([value,label])=><button key={value} className={filter===value?'active':''} onClick={()=>setFilter(value)}>{label}</button>)}</div><label><span>⌕</span><input type="search" value={search} onChange={event=>setSearch(event.target.value)} placeholder="Search the archive"/></label></div><ProjectRows projects={filtered}/></section>
 }
 
+function progressStageLabel(project:Project):string{
+  if(project.status==='complete')return 'Complete'
+  if(project.status==='cancelled'||project.status==='failed')return statusName(project.status)
+  if(project.status==='queued')return 'Queued in studio'
+  const p=project.progress
+  if(p<16)return 'Writing story'
+  if(p<22)return 'Writing narration & style'
+  if(p<30)return 'Designing scenes'
+  if(p<39)return 'Generating visuals & voice'
+  if(p<48)return 'Building animation'
+  if(p<55)return 'Preparing renderer'
+  if(p<89)return 'Rendering frames'
+  if(p<94)return 'Mixing audio'
+  return 'Finalizing video'
+}
+
+function nextMilestoneCeiling(project:Project):number{
+  if(project.status==='complete')return 100
+  if(project.status==='cancelled'||project.status==='failed')return 0
+  if(project.status==='queued')return Math.min(9,project.progress+4)
+  const p=project.progress
+  const milestones=[15,21,25,29,38,45,47,53,87,91,96,98]
+  const next=milestones.find(m=>m>p)??98
+  return Math.min(next,p+6)
+}
+
+function useSmoothProgress(project?:Project):number{
+  const id=project?.id??''
+  const status=project?.status??'queued'
+  const realProgress=project?.progress??0
+  const [displayed,setDisplayed]=useState(realProgress)
+  const prevIdRef=useRef(id)
+
+  useEffect(()=>{
+    if(prevIdRef.current!==id){prevIdRef.current=id;setDisplayed(realProgress);return}
+    if(status==='complete'){setDisplayed(100);return}
+    if(status==='cancelled'||status==='failed'){setDisplayed(0);return}
+    setDisplayed(current=>Math.max(current,realProgress))
+  },[id,status,realProgress])
+
+  useEffect(()=>{
+    if(!project||status==='complete'||status==='cancelled'||status==='failed')return
+    const ceiling=nextMilestoneCeiling(project)
+    const timer=window.setInterval(()=>{
+      setDisplayed(current=>{
+        if(current<realProgress)return Math.min(realProgress,current+2)
+        if(current<ceiling)return current+1
+        return current
+      })
+    },1800)
+    return()=>window.clearInterval(timer)
+  },[project,status,realProgress])
+
+  return status==='complete'?100:status==='cancelled'||status==='failed'?0:Math.max(realProgress,Math.min(99,displayed))
+}
+
 function ProjectPage({project}:{project?:Project;onUpdated:()=>Promise<void>}){
   const [downloadBusy,setDownloadBusy]=useState(false)
+  const shownProgress=useSmoothProgress(project)
   const mediaUrl=project?.outputUrl?api.projectMediaUrl(project.id):undefined
   if(!project)return <section className="studio-page"><div className="error-banner">This production could not be found.</div><Link to="/studio/projects">← Back to projects</Link></section>
   const isCancelled=project.status==='cancelled'||project.status==='failed'
+  const stageText=progressStageLabel(project)
   const download=async()=>{setDownloadBusy(true);try{let url='';try{const resolved=await api.projectDownload(project.id);if(resolved&&/^https?:\/\//i.test(resolved))url=resolved}catch{/* Fall back to authenticated media route */}if(!url)url=api.projectMediaUrl(project.id,true);if(!url)throw new Error('A download link could not be prepared');const anchor=document.createElement('a');anchor.href=url;anchor.download=`${project.title}.mp4`;anchor.rel='noopener';document.body.appendChild(anchor);anchor.click();anchor.remove()}catch(reason){alert(reason instanceof Error?reason.message:'Could not prepare the final download')}finally{setDownloadBusy(false)}}
-  return <section className="studio-page"><div className="page-intro project-detail-intro"><div><p className="kicker">PRODUCTION / {project.id.slice(0,8).toUpperCase()}</p><h1 className="project-detail-title">{project.title.toUpperCase()}<em>.</em></h1></div><Link className="topbar-back" to="/studio/projects">← Production archive</Link></div><div className="project-detail-grid"><div className={`project-stage project-stage-${isCancelled?'cancelled':project.status}`} data-aspect-ratio={project.aspectRatio}>{project.outputUrl?(mediaUrl?<div className="project-video-shell"><video controls playsInline preload="metadata" src={mediaUrl}/></div>:<span>LOADING<br/><small>FINAL VIDEO</small></span>):<><div className="project-stage-orb" aria-hidden="true"><i/><i/><i/></div><span>{isCancelled?'0':project.progress}%<br/><small>{statusName(project.status)}</small></span></>}</div><aside className="project-aside"><p className="kicker">PRODUCTION TICKET</p><h2>{statusName(project.status).toUpperCase()}.</h2><div className="big-meter"><i style={{width:`${isCancelled?0:project.progress}%`}}/></div><dl><div><dt>TYPE</dt><dd>{project.clipType}</dd></div><div><dt>FRAME</dt><dd>{project.aspectRatio}</dd></div><div><dt>DURATION</dt><dd>{project.durationSeconds}s</dd></div><div><dt>VOICE</dt><dd>{project.voiceId}</dd></div><div><dt>STYLE</dt><dd>{project.visualStyle}</dd></div><div><dt>RESERVED TIME</dt><dd>{isCancelled?'Released':formatRenderTime(project.creditsReserved)}</dd></div></dl><p>{project.status==='complete'?'Your finished video is ready to watch and download.':isCancelled?'This production could not be completed and was automatically cancelled. Your reserved render time has been returned.':'The final video appears here after planning, animation, narration and quality checks complete. Productions run to completion once started.'}</p>{project.outputUrl&&<button type="button" className="ink-button project-download" disabled={downloadBusy} onClick={download}>{downloadBusy?'Preparing download…':'Download final MP4'} <span>↓</span></button>}</aside></div></section>
+  return <section className="studio-page"><div className="page-intro project-detail-intro"><div><p className="kicker">PRODUCTION / {project.id.slice(0,8).toUpperCase()}</p><h1 className="project-detail-title">{project.title.toUpperCase()}<em>.</em></h1></div><Link className="topbar-back" to="/studio/projects">← Production archive</Link></div><div className="project-detail-grid"><div className={`project-stage project-stage-${isCancelled?'cancelled':project.status}`} data-aspect-ratio={project.aspectRatio}>{project.outputUrl?(mediaUrl?<div className="project-video-shell"><video controls playsInline preload="metadata" src={mediaUrl}/></div>:<span>LOADING<br/><small>FINAL VIDEO</small></span>):<><div className="project-stage-orb" aria-hidden="true"><i/><i/><i/></div><span>{isCancelled?'0':shownProgress}%<br/><small>{stageText}</small></span></>}</div><aside className="project-aside"><p className="kicker">PRODUCTION TICKET</p><h2>{statusName(project.status).toUpperCase()}.</h2><div className="big-meter"><i style={{width:`${isCancelled?0:shownProgress}%`}}/></div><dl><div><dt>TYPE</dt><dd>{project.clipType}</dd></div><div><dt>FRAME</dt><dd>{project.aspectRatio}</dd></div><div><dt>DURATION</dt><dd>{project.durationSeconds}s</dd></div><div><dt>VOICE</dt><dd>{project.voiceId}</dd></div><div><dt>STYLE</dt><dd>{project.visualStyle}</dd></div><div><dt>RESERVED TIME</dt><dd>{isCancelled?'Released':formatRenderTime(project.creditsReserved)}</dd></div></dl><p>{project.status==='complete'?'Your finished video is ready to watch and download.':isCancelled?'This production could not be completed and was automatically cancelled. Your reserved render time has been returned.':'The final video appears here after planning, animation, narration and quality checks complete. Productions run to completion once started.'}</p>{project.outputUrl&&<button type="button" className="ink-button project-download" disabled={downloadBusy} onClick={download}>{downloadBusy?'Preparing download…':'Download final MP4'} <span>↓</span></button>}</aside></div></section>
 }
 
 function ScreeningPage({clips}:{clips:ShowcaseClip[]}){
@@ -1127,7 +1185,7 @@ export function App(){
   useEffect(()=>{if(path==='/'&&user)go('/studio')},[path,user])
   useEffect(()=>{if(path==='/login'&&user)go('/studio')},[path,user])
   useEffect(()=>{if(user)refresh()},[user,refresh])
-  useEffect(()=>{if(!user||!projects.some(project=>['queued','planning','rendering'].includes(project.status)))return;const timer=window.setInterval(()=>{void Promise.all([api.projects(),api.credits()]).then(([nextProjects,nextCredits])=>{setProjects(nextProjects);setCredits(nextCredits)}).catch(()=>{})},3000);return()=>window.clearInterval(timer)},[user,projects])
+  useEffect(()=>{if(!user||!projects.some(project=>['queued','planning','rendering'].includes(project.status)))return;const timer=window.setInterval(()=>{void Promise.all([api.projects(),api.credits()]).then(([nextProjects,nextCredits])=>{setProjects(nextProjects);setCredits(nextCredits)}).catch(()=>{})},2000);return()=>window.clearInterval(timer)},[user,projects])
   useEffect(()=>trackPage(path),[path])
   useEffect(()=>{const handler=()=>setUser(undefined);addEventListener('shortclipr:unauthorized',handler);return()=>removeEventListener('shortclipr:unauthorized',handler)},[])
   useEffect(()=>{const handler=(event:KeyboardEvent)=>{if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='k'){event.preventDefault();go('/studio/projects')}};addEventListener('keydown',handler);return()=>removeEventListener('keydown',handler)},[])

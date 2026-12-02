@@ -246,6 +246,39 @@ class HybridCompilerAndEngineTests(unittest.IsolatedAsyncioTestCase):
             _, stderr = await proc.communicate(source.encode("utf-8"))
             self.assertEqual(proc.returncode, 0, f"Hybrid scene failed Node VM execution: {stderr.decode(errors='replace')}")
 
+    async def test_multimodal_vision_code_completion_sends_image_url_and_handles_thinking_fallback(self):
+        settings = Settings(DEEPSEEK_API_KEY="ds-test-key")
+        compiler = DeepSeekAnimationCompiler(settings)
+        calls = []
+
+        async def fake_create(**kwargs):
+            calls.append(kwargs)
+            if len(calls) == 1 and kwargs.get("extra_body", {}).get("thinking", {}).get("type") == "enabled":
+                raise RuntimeError("Error code: 400 - thinking is not supported with image inputs")
+            return SimpleNamespace(
+                choices=[SimpleNamespace(message=SimpleNamespace(content="g.fillStyle = PALETTE.bg; g.fillRect(0, 0, env.W, env.H);"), finish_reason="stop")],
+                usage=None,
+            )
+
+        compiler.client = SimpleNamespace(
+            chat=SimpleNamespace(completions=SimpleNamespace(create=AsyncMock(side_effect=fake_create)))
+        )
+        code = await compiler._code_completion(
+            "System",
+            "Convert attached image into animated Canvas 2D",
+            4096,
+            label="Shot 1 (image-to-code)",
+            enable_thinking=True,
+            images=[(b"\xff\xd8\xff\xe0" + b"\x00" * 100, "image/jpeg")],
+        )
+        self.assertIn("g.fillRect", code)
+        self.assertEqual(len(calls), 2)
+        user_msg = calls[0]["messages"][1]["content"]
+        self.assertIsInstance(user_msg, list)
+        self.assertEqual(user_msg[1]["type"], "image_url")
+        self.assertTrue(user_msg[1]["image_url"]["url"].startswith("data:image/jpeg;base64,"))
+        self.assertEqual(calls[1]["extra_body"], {"thinking": {"type": "disabled"}})
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -272,7 +272,7 @@ try {
                                 if (inputError) onError(inputError);
                             });
                             renderedFrames += 1;
-                            if (renderedFrames === 1 || renderedFrames % (fps * 3) === 0) {
+                            if (renderedFrames === 1 || renderedFrames % fps === 0) {
                                 console.log(JSON.stringify({
                                     event: 'drawn_by_code.progress',
                                     rendered_frames: renderedFrames,

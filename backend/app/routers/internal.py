@@ -254,6 +254,27 @@ async def assert_worker_lease(
         raise asyncio.CancelledError("worker lease is no longer current")
 
 
+async def set_planning_progress(
+    pool: asyncpg.Pool, project_id: UUID, attempt_id: UUID,
+    lease_token: UUID, progress: int,
+) -> None:
+    """Write planning progress only while this exact API attempt still owns the lease."""
+    updated = await pool.fetchval(
+        """UPDATE projects AS p SET progress=GREATEST(p.progress,$4)
+           WHERE p.id=$1 AND p.status='planning'
+             AND EXISTS (
+                 SELECT 1 FROM job_attempts AS j
+                 WHERE j.id=$2 AND j.project_id=p.id AND j.job_class='api'
+                   AND j.lease_token=$3 AND j.status='running'
+                   AND j.lease_expires_at>now()
+             )
+           RETURNING p.id""",
+        project_id, attempt_id, lease_token, progress,
+    )
+    if not updated:
+        raise asyncio.CancelledError("planning lease was lost while updating progress")
+
+
 async def set_render_progress(
     pool: asyncpg.Pool, project_id: UUID, attempt_id: UUID,
     lease_token: UUID, progress: int,
@@ -392,7 +413,7 @@ async def run_planning(
                     )
                 elif project["status"] in {"queued", "planning"}:
                     await connection.execute(
-                        """UPDATE projects SET status='planning',progress=GREATEST(progress,12)
+                        """UPDATE projects SET status='planning',progress=GREATEST(progress,10)
                            WHERE id=$1""",
                         project_id,
                     )
@@ -475,6 +496,9 @@ async def run_planning(
             if early_tts_task is None and not (artifacts.get("audio_object") and artifacts.get("timestamps_object")):
                 early_tts_task = asyncio.create_task(_synthesize_and_upload_narration(narration_text))
 
+        async def _update_planning_progress(pct: int) -> None:
+            await set_planning_progress(pool, project_id, attempt_id, lease_token, pct)
+
         try:
             async with timed(logger, "planning.deepseek_story") as ctx:
                 plan_value = artifacts.get("story_plan")
@@ -487,12 +511,14 @@ async def run_planning(
                         dict(project),
                         format_overrides=format_overrides,
                         on_narration_ready=_kickoff_early_tts,
+                        on_stage_progress=_update_planning_progress,
                     )
                     await save_pipeline_artifacts(
                         pool, project_id, attempt_id, lease_token,
                         story_plan=json.dumps(plan),
                     )
                     logger.info("planning.artifact_saved", extra={"artifact":"story_plan"})
+                await _update_planning_progress(31)
                 ctx["scene_count"] = len(plan["scenes"])
                 ctx["narration_chars"] = len(plan.get("narration", ""))
                 ctx["title"] = plan.get("title", "")[:60]
@@ -527,22 +553,41 @@ async def run_planning(
                     return cached_audio, cached_timestamps, cached_ts_bytes
                 return await _synthesize_and_upload_narration(plan["narration"])
 
-            async def generate_and_analyze_shot_assets() -> dict[str, dict[str, Any]]:
+            async def generate_and_analyze_shot_assets() -> tuple[dict[str, dict[str, Any]], dict[int, tuple[bytes, str]]]:
                 existing_assets = plan.get("shot_assets")
                 if isinstance(existing_assets, dict) and existing_assets:
                     logger.info(
                         "planning.artifact_reused",
                         extra={"artifact": "shot_assets", "image_count": len(existing_assets)},
                     )
-                    return existing_assets
+                    cached_bytes: dict[int, tuple[bytes, str]] = {}
+                    if not artifacts.get("animation_program") and hasattr(storage, "download_private"):
+                        tmp_dir = Path(tempfile.mkdtemp(prefix="shortclipr-plan-ref-"))
+                        try:
+                            for raw_k, meta in existing_assets.items():
+                                if not isinstance(meta, dict) or not meta.get("object_name"):
+                                    continue
+                                try:
+                                    idx = int(raw_k)
+                                except (TypeError, ValueError):
+                                    continue
+                                dest = tmp_dir / f"shot_{idx}.img"
+                                await storage.download_private(meta["object_name"], dest)
+                                if dest.is_file():
+                                    cached_bytes[idx] = (dest.read_bytes(), str(meta.get("mime_type") or "image/jpeg"))
+                        except Exception:
+                            logger.warning("planning.cached_shot_assets_download_failed", exc_info=True)
+                        finally:
+                            shutil.rmtree(tmp_dir, ignore_errors=True)
+                    return existing_assets, cached_bytes
                 if image_generator is None or not image_generator.enabled:
-                    return {}
+                    return {}, {}
                 async with timed(logger, "planning.runware_images_and_vision") as stage:
                     generated = await image_generator.generate_shot_images(plan, project["aspect_ratio"])
                     await assert_worker_lease(pool, project_id, attempt_id, lease_token, "api")
                     if not generated:
                         stage["image_count"] = 0
-                        return {}
+                        return {}, {}
 
                     asset_prefix = f"projects/{project['user_id']}/{project_id}/shot-assets"
 
@@ -566,6 +611,7 @@ async def run_planning(
                         _analyze_all(),
                     )
                     shot_assets: dict[str, dict[str, Any]] = {}
+                    shot_image_bytes: dict[int, tuple[bytes, str]] = {}
                     for idx, img in generated.items():
                         shot_assets[str(idx)] = {
                             "object_name": uploaded_objects[idx],
@@ -578,6 +624,7 @@ async def run_planning(
                             "prompt": img.prompt,
                             "visual_analysis": analyses.get(idx, {}),
                         }
+                        shot_image_bytes[idx] = (img.image_bytes, img.mime_type)
                     plan["shot_assets"] = shot_assets
                     try:
                         await save_pipeline_artifacts(
@@ -595,9 +642,12 @@ async def run_planning(
                         1 for v in shot_assets.values()
                         if (v.get("visual_analysis") or {}).get("status") == "analyzed"
                     )
-                    return shot_assets
+                    return shot_assets, shot_image_bytes
 
-            async def compile_animation(shot_assets: dict[str, dict[str, Any]]):
+            async def compile_animation(
+                shot_assets: dict[str, dict[str, Any]],
+                shot_image_bytes: dict[int, tuple[bytes, str]],
+            ):
                 cached = artifacts.get("animation_program")
                 if isinstance(cached, str):
                     cached = json.loads(cached)
@@ -624,7 +674,11 @@ async def run_planning(
                         return cached
                 async with timed(logger, "planning.deepseek_animation") as stage:
                     result = await compiler.compile(
-                        dict(project), plan, format_overrides=format_overrides, shot_assets=shot_assets,
+                        dict(project),
+                        plan,
+                        format_overrides=format_overrides,
+                        shot_assets=shot_assets,
+                        shot_image_bytes=shot_image_bytes,
                     )
                     await assert_worker_lease(pool, project_id, attempt_id, lease_token, "api")
                     stage["shot_count"] = result.get("shot_count")
@@ -646,16 +700,18 @@ async def run_planning(
                 )
                 return result
 
-            (audio_object, timestamps_object, timestamp_bytes), shot_assets = await gather_cancel_on_error(
+            (audio_object, timestamps_object, timestamp_bytes), (shot_assets, shot_image_bytes) = await gather_cancel_on_error(
                 synthesize_narration(),
                 generate_and_analyze_shot_assets(),
             )
+            await _update_planning_progress(39)
             audio_aligned = align_plan_scenes_to_timestamps(
                 plan, timestamp_bytes, int(project["duration_seconds"]),
             )
             ctx["audio_aligned_shots"] = audio_aligned
             ctx["image_shot_count"] = len(shot_assets)
-            compiled_film = await compile_animation(shot_assets)
+            compiled_film = await compile_animation(shot_assets, shot_image_bytes)
+            await _update_planning_progress(46)
             total_frames = int(project["duration_seconds"]) * 30
             compiled_scenes = [{
                 "index": 0, "start_frame": 0, "end_frame": total_frames,
@@ -750,14 +806,14 @@ async def run_planning(
                         render_attempt = existing_render["id"]
                 updated_project = await connection.fetchval(
                     """UPDATE projects SET title=$2,narration_script=$3,audio_object=$4,
-                       timestamps_object=$5,status='rendering',progress=38
+                       timestamps_object=$5,status='rendering',progress=GREATEST(progress,48)
                        WHERE id=$1 AND status IN ('queued','planning') RETURNING id""",
                     project_id, plan["title"][:76], plan["narration"], audio_object, timestamps_object,
                 )
                 if not updated_project:
                     raise RuntimeError("Project left the planning state before render was queued")
                 await connection.execute(
-                    "INSERT INTO project_events(project_id,event_type,stage,progress,payload) VALUES($1,'planned','api',38,$2::jsonb)",
+                    "INSERT INTO project_events(project_id,event_type,stage,progress,payload) VALUES($1,'planned','api',48,$2::jsonb)",
                     project_id, json.dumps({"scene_count": len(plan["scenes"]), "render_program_count": len(compiled_scenes), "shot_count": compiled_film.get("shot_count", len(plan["scenes"])), "visual_style": compiled_film.get("style", "unknown"), "quality_review": compiled_film.get("quality_review", {}), "models": sorted({scene["assigned_model"] for scene in compiled_scenes})}),
                 )
                 completed_attempt = await connection.fetchval(
@@ -923,7 +979,7 @@ async def run_render(
                     already_complete = True
                 elif project["status"] in {"queued", "rendering"}:
                     await connection.execute(
-                        """UPDATE projects SET status='rendering',progress=GREATEST(progress,48)
+                        """UPDATE projects SET status='rendering',progress=GREATEST(progress,50)
                            WHERE id=$1""",
                         project_id,
                     )
@@ -1085,16 +1141,16 @@ async def run_render(
                 ctx.update(await validate_audio_input(audio_path))
         else:
             raise RuntimeError("Narration audio is not available for this render")
-        await set_render_progress(pool, project_id, attempt_id, lease_token, 52)
+        await set_render_progress(pool, project_id, attempt_id, lease_token, 54)
 
         # ── Run the Drawn-by-Code renderer subprocess ────────────────────
         output_path = Path(tempfile.mkdtemp(prefix="shortclipr-render-")) / f"{project_id}.mp4"
         render_temp_dirs.append(output_path.parent)
 
         async def update_visual_progress(render_progress: int) -> None:
-            # Reserve 55–80 for the visual renderer; 82 means the subprocess
-            # has fully completed and the mux stage is next.
-            mapped = min(80, 55 + round(render_progress * 0.25))
+            # Reserve 55–88 for the visual frame renderer; 89 means Chromium
+            # finished and audio mux / validation / upload follow.
+            mapped = min(88, 55 + round(render_progress * 0.33))
             await set_render_progress(pool, project_id, attempt_id, lease_token, mapped)
 
         await set_render_progress(pool, project_id, attempt_id, lease_token, 55)
@@ -1132,12 +1188,12 @@ async def run_render(
             if motion_qa:
                 ctx["motion_qa_status"] = motion_qa.get("status")
                 ctx["motion_qa_samples"] = motion_qa.get("sample_count", 0)
-        await set_render_progress(pool, project_id, attempt_id, lease_token, 82)
+        await set_render_progress(pool, project_id, attempt_id, lease_token, 89)
 
         # ── Mux narration after visuals ──────────────────────────────────
         async with timed(logger, "render.mux_audio") as ctx:
             ctx.update(await mux_narration(output_path, audio_path, project["duration_seconds"]))
-        await set_render_progress(pool, project_id, attempt_id, lease_token, 86)
+        await set_render_progress(pool, project_id, attempt_id, lease_token, 92)
 
         # ── Quality validation ────────────────────────────────────────────
         async with timed(logger, "render.quality") as ctx:
@@ -1385,7 +1441,7 @@ async def run_render(
                     "reason": "contact_sheet_unavailable",
                     "repair_policy": "report_only",
                 }
-        await set_render_progress(pool, project_id, attempt_id, lease_token, 90)
+        await set_render_progress(pool, project_id, attempt_id, lease_token, 94)
 
         # ── Upload final MP4 to GCS ───────────────────────────────────────
         async with timed(logger, "render.upload") as ctx:
@@ -1395,7 +1451,7 @@ async def run_render(
             )
             ctx["output_object"] = output_object
             ctx["size_mb"] = round(output_path.stat().st_size / 1_048_576, 2) if output_path.exists() else None
-        await set_render_progress(pool, project_id, attempt_id, lease_token, 96)
+        await set_render_progress(pool, project_id, attempt_id, lease_token, 97)
 
         # ── Settle credits (idempotent) ───────────────────────────────────
         discard_output = False

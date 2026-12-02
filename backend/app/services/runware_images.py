@@ -83,12 +83,13 @@ class RunwareImageGenerator:
             style_prefix = ", ".join(part for part in (style_notes[:220], mood[:80]) if part)
 
         framing_hint = (
+            "clean flat-vector 2D studio illustration, bold distinct silhouettes, crisp layered shapes, clear figure-ground separation, "
             "vertical 9:16 composition, keep main subject and face in upper-middle frame, clean lower area"
             if aspect_ratio == "9:16"
-            else "clean cinematic composition, strong focal hierarchy"
+            else "clean flat-vector 2D studio illustration, bold distinct silhouettes, crisp layered shapes, clear figure-ground separation"
         )
 
-        parts = [p for p in (style_prefix, shot_prompt, framing_hint, "no text, no captions, no watermark") if p]
+        parts = [p for p in (style_prefix, shot_prompt, framing_hint, "no photorealism, no text, no captions, no watermark") if p]
         return ". ".join(parts)[:1800]
 
     async def _post_inference(

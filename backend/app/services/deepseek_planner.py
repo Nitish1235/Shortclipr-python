@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from typing import Any, Callable
+from typing import Any, Awaitable, Callable
 
 from openai import AsyncOpenAI
 
@@ -249,19 +249,21 @@ RETURN STRICT JSON:
             f"Craft seed: {format_profile['aesthetic_direction']}"
         )
         system_prompt = (
-            "You are a visionary Animation Art Director for a Hybrid AI-Illustration + 2D Motion Graphics studio. "
-            "Invent a rich, unmistakable, topic-authentic visual identity, consistent image-generation style anchor (`image_style_prefix`), "
-            "color palette, lighting atmosphere, and Canvas 2D overlay craft direction tailored specifically to this film. Return strict JSON only."
+            "You are a visionary Animation Art Director for an Image-to-Code 2D Animation Studio. "
+            "First, Runware AI generates a clean 2D vector-style keyframe image for each shot; next, a Vision coder converts "
+            "every object in that image into live animated Canvas 2D JavaScript. "
+            "Invent a rich, unmistakable, topic-authentic flat-vector / geometric / paper-cutout visual identity, `image_style_prefix`, "
+            "color palette, and lighting mood tailored to this film. Return strict JSON only."
         )
         user_prompt = f"""
 CONTEXT: {_compact_json({"brief": brief, "title": story["title"], "core_premise": story["core_premise"], "visual_thread": story["visual_thread"]})}
 {style_guidance}
 
-DESIGN A COHESIVE HYBRID VISUAL WORLD:
-- Derive 100% of colors, temperature, and lighting naturally from the topic (daylight, twilight, organic interior, cozy village, sci-fi, parchment, etc. — never force dark or light).
-- Write a vivid, cohesive `image_style_prefix` (medium, brushwork/rendering finish, lighting, color palette, lens/look) that will be prepended to EVERY generated Runware FLUX.2 image prompt so all shots look like frames from the exact same studio film.
-- Ensure strong figure-ground contrast so focal subjects, faces, and kinetic Canvas 2D overlays/captions pop cleanly.
-- Describe concise Canvas 2D craft (`edge_and_line`, `surface_and_texture`, `lighting_strategy`, `color_strategy`, `motion_cadence`) for coded chart/diagram shots and atmospheric overlays.
+DESIGN A COHESIVE 2D VECTOR-ANIMATION VISUAL WORLD:
+- Derive 100% of colors, temperature, and lighting naturally from the topic (daylight, twilight, cozy interior, space, parchment, etc.).
+- Write a crisp `image_style_prefix` optimized for clean 2D vector / Kurzgesagt / stylized flat-shaded studio art (bold silhouettes, distinct separable objects, clean color blocks, soft geometric gradients — NEVER photorealistic clutter) so every object in the generated reference image converts cleanly into animated Canvas 2D code.
+- Ensure strong figure-ground contrast so characters, props, and focal objects pop immediately.
+- Describe concise Canvas 2D craft (`edge_and_line`, `surface_and_texture`, `lighting_strategy`, `color_strategy`, `motion_cadence`).
 
 RETURN STRICT JSON:
 {{"style_id":"{explicit_style or 'cinematic-editorial'}","style_notes":"vivid art direction invented for this film","image_style_prefix":"concise cohesive 2D illustration art-style prompt prefix used for every generated frame in this film (medium, brushwork, lighting, color palette, lens/finish)","visual_direction":{{"visual_genre":"...","palette":{{"bg":"#hex","bg2":"#hex","ink":"#hex","primary":"#hex","accent":"#hex","secondary":"#hex","highlight":"#hex","shadow":"#hex"}},"lighting_mood":"...","camera_style":"...","motion_feel":"...","style_craft_blueprint":{{"edge_and_line":"...","surface_and_texture":"...","lighting_strategy":"...","color_strategy":"...","motion_cadence":"..."}}}}}}
@@ -410,16 +412,15 @@ ART DIRECTION: {_compact_json({"style_id": art_dir.get("style_id"), "style_notes
 ENTITIES (USE EXACT IDs): {_compact_json(entity_catalog)}
 FRAME: {_compact_json({"aspect_ratio": aspect_ratio, "duration_s": duration, "total_frames": total_frames, "shots": beat_count, "caption_safe_note": "keep primary focal elements/faces above y=72% so lower-third captions stay clear"})}
 
-CINEMATOGRAPHY & HYBRID VISUAL MODE PRINCIPLES:
-1. Smart Hybrid `visual_mode` (`"image"` vs `"coded"`):
-   - Use `"visual_mode": "image"` (AI-generated full-bleed studio artwork animated with 30 FPS camera/FX overlays) for ALL storytelling, character, creature, world, environment, nature, historical, emotional, and cinematic scenes.
-   - Use `"visual_mode": "coded"` (pure vector Canvas 2D) ONLY when a shot is primarily a data chart, bar/line graph, side-by-side comparison table, timeline, UI screen mockup, code snippet, or clean technical schematic where crisp vector shapes and typography look better than a raster illustration.
-   - Whenever `"visual_mode": "image"`, write a rich, self-contained `image_prompt` describing the exact subject, character appearance/clothing/face (from the Visual Bible for strict continuity across shots), pose, camera framing, environment, and lighting. Never ask for text, labels, or watermarks inside `image_prompt`.
-2. Choose Whatever Framing Serves the Beat Best:
-   - Freely mix close-ups (expressive faces, tactile details, cutaways), medium character/action shots, and wide atmospheric worlds.
-   - Keep primary focal elements/faces in the upper-middle frame (above y=72%) so lower-third captions stay clear.
-3. Natural, Expressive Motion:
-   - Specify smooth `camera_motion` (push-in, pull-out, pan, drift) and living `environment_motion` (sunbeams, dust motes, rain, snow, glowing particles, subtle highlights) plus `internal_details` and `depth_layers`.
+CINEMATOGRAPHY & IMAGE-TO-CODE MOTION PRINCIPLES:
+1. Reference Keyframe Generation (`visual_mode`: `"image"` vs `"coded"`):
+   - Use `"visual_mode": "image"` for ALL story, character, creature, world, object, and scene shots: Runware generates a clean 2D stylized keyframe image, and our Vision-to-Code compiler converts EVERY object in that image into live animated Canvas 2D code!
+   - Use `"visual_mode": "coded"` ONLY for pure data charts, comparison tables, timelines, code snippets, or UI mockups.
+   - For `"image"` shots, write a clear `image_prompt` describing distinct, separable foreground/midground/background objects and characters (matching the Visual Bible) with clean silhouettes and zero text/watermarks.
+2. True Per-Object Animation (NOT Static Zoom/Pan Slideshows):
+   - Specify concrete `subject_micro_motion` and `environment_motion` describing EXACTLY which characters, limbs, faces, props, vehicles, mechanisms, or background elements move during the shot (e.g. character blinking/breathing/waving/walking, rocket launching with flickering flames, gears rotating, clouds drifting, water rippling).
+3. Framing & Caption Safety:
+   - Mix close-ups, medium action shots, and wide worlds. Keep primary focal elements/faces above y=72% so lower-third captions stay clear.
 
 RETURN STRICT JSON:
 {{"scenes":[{{"index":0,"purpose":"hook|setup|detail|process|turn|payoff","visual_mode":"image|coded","image_prompt":"rich self-contained image generation prompt (required when visual_mode=image; empty string when coded)","visual_description":"vivid description of the complete frame","composition":"framing & focal placement","shot_scale":"extreme_wide|wide|medium|close_up|detail|overhead|isometric","camera_angle":"eye_level|low_angle|high_angle|overhead|macro_closeup|isometric","depth_layers":["bg","mid","fg"],"focal_entity":"exact entity id","internal_details":["specific visual/facial/structural details"],"environment_motion":"continuous living world or atmospheric FX motion","camera_motion":"smooth motivated 2D camera move","subject_pose":"character pose/expression or none","subject_micro_motion":"natural subtle motion or none","visual_change":"smooth visual progression across this shot","visual_bridge":"clean visual link to next shot","continuity_note":"visual consistency with adjacent shots","characters":[],"props":[],"environment":"env_id","transition_out":"cut|fade|wipe|iris|paper|zoom"}}]}}
@@ -451,9 +452,17 @@ Return exactly {beat_count} scenes indexed 0..{beat_count - 1}.
         project: dict[str, Any],
         format_overrides: dict[str, dict[str, Any]] | None = None,
         on_narration_ready: Callable[[str], None] | None = None,
+        on_stage_progress: Callable[[int], Awaitable[None]] | None = None,
     ) -> dict[str, Any]:
         if self.client is None:
             raise RuntimeError("DEEPSEEK_API_KEY is not configured")
+
+        async def _report(pct: int) -> None:
+            if on_stage_progress is not None:
+                try:
+                    await on_stage_progress(pct)
+                except Exception:
+                    logger.warning("deepseek.story.on_stage_progress_failed", exc_info=True)
 
         duration = int(project["duration_seconds"])
         total_frames = duration * 30
@@ -492,6 +501,7 @@ Return exactly {beat_count} scenes indexed 0..{beat_count - 1}.
             target_shots=target_shots,
             custom_story_block=custom_story_block,
         )
+        await _report(16)
 
         # Stage 2 (Narration) & Stage 3 (Art Direction) run in parallel.
         # Notify caller as soon as narration finishes so TTS overlaps Stages 4 & 5.
@@ -520,6 +530,7 @@ Return exactly {beat_count} scenes indexed 0..{beat_count - 1}.
                 explicit_style=explicit_style,
             ),
         )
+        await _report(22)
 
         # Stage 4: Deep Visual Bible
         bible = await self._plan_visual_bible(
@@ -528,6 +539,7 @@ Return exactly {beat_count} scenes indexed 0..{beat_count - 1}.
             narration_beats=narration_data["narration_beats"],
             art_dir=art_dir_raw,
         )
+        await _report(26)
         bible = apply_visual_direction(bible, explicit_style)
         bible["visual_direction"] = validate_visual_direction(bible.get("visual_direction"), bible["style_id"])
         bible["video_format"] = format_profile["id"]
@@ -552,6 +564,7 @@ Return exactly {beat_count} scenes indexed 0..{beat_count - 1}.
             duration=duration,
             total_frames=total_frames,
         )
+        await _report(30)
         if len(scenes) < minimum_scenes:
             raise RuntimeError(f"DeepSeek must return at least {minimum_scenes} shots")
 
