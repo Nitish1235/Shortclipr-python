@@ -2472,119 +2472,6 @@ function drawShotImage(g, shotIndex, env, opts = {}) {
     return true;
 }
 
-function drawParallaxShot(g, shotIndex, env, t = 0, opts = {}) {
-    if (!isCtx(g)) return false;
-    const images = env?.state?.shotImages;
-    const fgMap = env?.state?.shotForegrounds;
-    const bgImg = images ? (images[shotIndex] ?? images[String(shotIndex)]) : null;
-    const fgImg = fgMap ? (fgMap[shotIndex] ?? fgMap[String(shotIndex)]) : null;
-    if (!bgImg || !bgImg.width || !bgImg.height) return false;
-
-    const W = Number(env?.W) || 900;
-    const H = Number(env?.H) || 1600;
-    const va = opts.visualAnalysis && typeof opts.visualAnalysis === 'object' ? opts.visualAnalysis : {};
-    const dur = Math.max(0.5, Number(opts.duration) || 4.0);
-    const u = Ease.inOut(Ease.clamp(t / dur, 0, 1));
-    const camMode = String(opts.camera || va.recommended_camera || 'push_in').toLowerCase();
-
-    const fp = va.focal_point && typeof va.focal_point === 'object' ? va.focal_point : {};
-    const fx = Ease.clamp(Number.isFinite(opts.focalX) ? opts.focalX : (Number(fp.x) || 0.5), 0.1, 0.9);
-    const fy = Ease.clamp(Number.isFinite(opts.focalY) ? opts.focalY : (Number(fp.y) || 0.44), 0.1, 0.9);
-
-    // Depth-weighted parallax speeds from Vision depth_estimates
-    const depthLayers = Array.isArray(va.depth_estimates?.layers) ? va.depth_estimates.layers : [];
-    const bgSpeed = Number.isFinite(opts.bgSpeed)
-        ? opts.bgSpeed
-        : (depthLayers.length ? Ease.clamp(Number(depthLayers[0]?.parallax_speed) || 0.4, 0.15, 0.8) : 0.42);
-    const fgSpeed = Number.isFinite(opts.fgSpeed)
-        ? opts.fgSpeed
-        : (depthLayers.length ? Ease.clamp(Number(depthLayers[depthLayers.length - 1]?.parallax_speed) || 1.25, 0.9, 1.65) : 1.25);
-
-    const hasFg = Boolean(fgImg && fgImg.width && fgImg.height);
-    const dof = String(va.depth_estimates?.camera_dof || 'medium').toLowerCase();
-    const bgBlurPx = hasFg && dof === 'shallow' ? 1.8 : 0;
-
-    // Camera trajectory with guaranteed overscan (zero exposed corners)
-    let bgZoom = 1.07;
-    let fgZoom = 1.09;
-    let panX = 0;
-    let panY = 0;
-    const maxPanX = W * 0.032;
-    const maxPanY = H * 0.024;
-
-    if (camMode === 'push_in') {
-        bgZoom = Ease.lerp(1.06, 1.13, u);
-        fgZoom = Ease.lerp(1.07, 1.18, u);
-        panX = Math.sin(u * Math.PI) * W * 0.008;
-    } else if (camMode === 'pull_out') {
-        bgZoom = Ease.lerp(1.14, 1.06, u);
-        fgZoom = Ease.lerp(1.19, 1.07, u);
-        panX = -Math.sin(u * Math.PI) * W * 0.008;
-    } else if (camMode === 'pan_left') {
-        bgZoom = Ease.lerp(1.10, 1.13, u);
-        fgZoom = Ease.lerp(1.12, 1.16, u);
-        panX = Ease.lerp(maxPanX, -maxPanX, u);
-    } else if (camMode === 'pan_right') {
-        bgZoom = Ease.lerp(1.10, 1.13, u);
-        fgZoom = Ease.lerp(1.12, 1.16, u);
-        panX = Ease.lerp(-maxPanX, maxPanX, u);
-    } else if (camMode === 'tilt_up') {
-        bgZoom = Ease.lerp(1.09, 1.13, u);
-        fgZoom = Ease.lerp(1.11, 1.16, u);
-        panY = Ease.lerp(maxPanY, -maxPanY, u);
-    } else {
-        // drift_focus
-        bgZoom = Ease.lerp(1.07, 1.12, u);
-        fgZoom = Ease.lerp(1.08, 1.16, u);
-        panX = Math.sin(u * Math.PI * 1.2) * W * 0.018;
-        panY = Math.cos(u * Math.PI) * H * 0.010;
-    }
-
-    const bgRect = _coverRect(bgImg.width, bgImg.height, W, H, 1.02);
-
-    // 1. Background plate (slower parallax)
-    g.save();
-    if (bgBlurPx > 0) g.filter = `blur(${bgBlurPx}px)`;
-    g.translate(W * fx + panX * bgSpeed, H * fy + panY * bgSpeed);
-    g.scale(bgZoom, bgZoom);
-    g.translate(-W * fx, -H * fy);
-    g.drawImage(bgImg, bgRect.x, bgRect.y, bgRect.w, bgRect.h);
-    g.restore();
-
-    // 2. Optional midground callback (renders BEHIND the real foreground cutout for true occlusion!)
-    if (typeof opts.betweenLayers === 'function') {
-        g.save();
-        opts.betweenLayers(g, { u, panX, panY, bgZoom, fgZoom, fx, fy, W, H });
-        g.restore();
-    }
-
-    // 3. Real segmented foreground cutout (faster parallax + subtle breathing anchored to contact/pivot)
-    if (hasFg) {
-        const fgMask = va.foreground_mask && typeof va.foreground_mask === 'object' ? va.foreground_mask : {};
-        const edgeTouch = fgMask.edge_touch && typeof fgMask.edge_touch === 'object' ? fgMask.edge_touch : {};
-        const anchors = Array.isArray(va.animation_anchors) ? va.animation_anchors : [];
-        const contactAnchor = anchors.find((a) => a && (a.anchor_type === 'ground_contact' || a.anchor_type === 'breathing_center'));
-        const ax = Ease.clamp(Number.isFinite(contactAnchor?.x) ? contactAnchor.x : fx, 0.1, 0.9);
-        const ay = Ease.clamp(Number.isFinite(contactAnchor?.y) ? contactAnchor.y : (edgeTouch.bottom ? 0.96 : fy), 0.1, 0.98);
-
-        const breath = 1 + Math.sin(t * 2.1) * 0.006;
-        const swayX = (edgeTouch.left || edgeTouch.right) ? 0 : Math.sin(t * 1.15) * W * 0.003;
-        const swayY = edgeTouch.bottom ? 0 : Math.cos(t * 1.45) * H * 0.0025;
-        const fgPanX = (edgeTouch.left || edgeTouch.right) ? panX * 0.85 : panX * fgSpeed;
-        const fgPanY = edgeTouch.bottom ? Math.max(0, panY * 0.6) : panY * fgSpeed;
-
-        const fgRect = _coverRect(fgImg.width, fgImg.height, W, H, 1.02);
-        g.save();
-        g.translate(W * ax + fgPanX + swayX, H * ay + fgPanY + swayY);
-        g.scale(fgZoom * breath, fgZoom * breath);
-        g.translate(-W * ax, -H * ay);
-        g.drawImage(fgImg, fgRect.x, fgRect.y, fgRect.w, fgRect.h);
-        g.restore();
-    }
-
-    return true;
-}
-
 function drawImageAtmosphere(g, env, t = 0, va = {}, opts = {}) {
     if (!isCtx(g)) return;
     const W = Number(env?.W) || 900;
@@ -2673,7 +2560,6 @@ window.ShortcliprStyles = Object.freeze({
     cameraRig,
     parallaxLayers,
     drawShotImage,
-    drawParallaxShot,
     drawImageAtmosphere,
     spring,
     stagger,

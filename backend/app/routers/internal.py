@@ -589,48 +589,31 @@ async def run_planning(
                         stage["image_count"] = 0
                         return {}, {}
 
-                    # Real GPU foreground segmentation (Runware removeBackground) before Vision
-                    # so Vision receives ground-truth pixel mask geometry and renderers get crisp cutouts.
-                    generated = await image_generator.segment_shot_images(generated)
-                    await assert_worker_lease(pool, project_id, attempt_id, lease_token, "api")
-
                     asset_prefix = f"projects/{project['user_id']}/{project_id}/shot-assets"
 
-                    async def _upload_all() -> tuple[dict[int, str], dict[int, str]]:
+                    async def _upload_all() -> dict[int, str]:
                         items = list(generated.items())
-                        base_uploaded = await gather_cancel_on_error(*(
+                        uploaded = await gather_cancel_on_error(*(
                             storage.upload_bytes_private(
                                 img.image_bytes, img.mime_type, asset_prefix, img.extension,
                             )
                             for _, img in items
                         ))
-                        fg_items = [(idx, img) for idx, img in items if img.foreground_bytes]
-                        fg_uploaded_list = (
-                            await gather_cancel_on_error(*(
-                                storage.upload_bytes_private(
-                                    img.foreground_bytes, img.foreground_mime_type, asset_prefix, ".png",
-                                )
-                                for _, img in fg_items
-                            ))
-                            if fg_items else []
-                        )
-                        base_map = {idx: obj for (idx, _), obj in zip(items, base_uploaded, strict=True)}
-                        fg_map = {idx: obj for (idx, _), obj in zip(fg_items, fg_uploaded_list, strict=True)}
-                        return base_map, fg_map
+                        return {idx: obj for (idx, _), obj in zip(items, uploaded, strict=True)}
 
                     async def _analyze_all() -> dict[int, dict[str, Any]]:
                         if image_analyzer is None:
                             return {}
                         return await image_analyzer.analyze_shots(generated, plan.get("scenes", []))
 
-                    (uploaded_objects, uploaded_fg_objects), analyses = await gather_cancel_on_error(
+                    uploaded_objects, analyses = await gather_cancel_on_error(
                         _upload_all(),
                         _analyze_all(),
                     )
                     shot_assets: dict[str, dict[str, Any]] = {}
                     shot_image_bytes: dict[int, tuple[bytes, str]] = {}
                     for idx, img in generated.items():
-                        asset_entry: dict[str, Any] = {
+                        shot_assets[str(idx)] = {
                             "object_name": uploaded_objects[idx],
                             "mime_type": img.mime_type,
                             "extension": img.extension,
@@ -641,11 +624,6 @@ async def run_planning(
                             "prompt": img.prompt,
                             "visual_analysis": analyses.get(idx, {}),
                         }
-                        if idx in uploaded_fg_objects:
-                            asset_entry["foreground_object_name"] = uploaded_fg_objects[idx]
-                            asset_entry["foreground_mime_type"] = img.foreground_mime_type
-                            asset_entry["foreground_mask"] = img.foreground_mask_info or {}
-                        shot_assets[str(idx)] = asset_entry
                         shot_image_bytes[idx] = (img.image_bytes, img.mime_type)
                     plan["shot_assets"] = shot_assets
                     try:
@@ -654,14 +632,12 @@ async def run_planning(
                             story_plan=json.dumps(plan),
                         )
                     except BaseException:
-                        all_uploaded = list(uploaded_objects.values()) + list(uploaded_fg_objects.values())
                         await asyncio.gather(
-                            *(storage.delete(obj) for obj in all_uploaded),
+                            *(storage.delete(obj) for obj in uploaded_objects.values()),
                             return_exceptions=True,
                         )
                         raise
                     stage["image_count"] = len(shot_assets)
-                    stage["foreground_mask_count"] = len(uploaded_fg_objects)
                     stage["analyzed_count"] = sum(
                         1 for v in shot_assets.values()
                         if (v.get("visual_analysis") or {}).get("status") == "analyzed"
@@ -1129,48 +1105,31 @@ async def run_render(
             repair_bundle.get("shot_assets") if isinstance(repair_bundle, dict) else None
         )
         shot_asset_files: dict[str, Path] = {}
-        shot_foreground_files: dict[str, Path] = {}
         if isinstance(raw_shot_assets, dict) and raw_shot_assets:
             assets_tmp_dir = Path(tempfile.mkdtemp(prefix="shortclipr-shot-assets-"))
             render_temp_dirs.append(assets_tmp_dir)
             async with timed(logger, "render.download_shot_assets") as ctx:
-                async def _download_asset(idx_key: str, meta: dict[str, Any]) -> tuple[str, Path | None, Path | None]:
-                    base_path: Path | None = None
-                    fg_path: Path | None = None
+                async def _download_asset(idx_key: str, meta: dict[str, Any]) -> tuple[str, Path] | None:
                     obj = meta.get("object_name")
-                    if isinstance(obj, str) and obj:
-                        ext = str(meta.get("extension") or ".jpg").lower()
-                        if ext not in {".jpg", ".jpeg", ".png", ".webp"}:
-                            ext = ".jpg"
-                        dest = assets_tmp_dir / f"shot_{idx_key}{ext}"
-                        await storage.download_private(obj, dest)
-                        if dest.is_file():
-                            base_path = dest
-                    fg_obj = meta.get("foreground_object_name")
-                    if isinstance(fg_obj, str) and fg_obj:
-                        fg_dest = assets_tmp_dir / f"shot_{idx_key}_fg.png"
-                        try:
-                            await storage.download_private(fg_obj, fg_dest)
-                            if fg_dest.is_file():
-                                fg_path = fg_dest
-                        except Exception:
-                            logger.warning("render.download_foreground_asset_failed", extra={"shot_index": idx_key}, exc_info=True)
-                    return (idx_key, base_path, fg_path)
+                    if not isinstance(obj, str) or not obj:
+                        return None
+                    ext = str(meta.get("extension") or ".jpg").lower()
+                    if ext not in {".jpg", ".jpeg", ".png", ".webp"}:
+                        ext = ".jpg"
+                    dest = assets_tmp_dir / f"shot_{idx_key}{ext}"
+                    await storage.download_private(obj, dest)
+                    return (idx_key, dest) if dest.is_file() else None
 
                 downloaded = await asyncio.gather(*(
                     _download_asset(str(k), v)
                     for k, v in raw_shot_assets.items()
                     if isinstance(v, dict)
                 ))
-                for idx_key, base_path, fg_path in downloaded:
-                    if base_path is not None:
-                        shot_asset_files[idx_key] = base_path
-                    if fg_path is not None:
-                        shot_foreground_files[idx_key] = fg_path
+                for item in downloaded:
+                    if item is not None:
+                        shot_asset_files[item[0]] = item[1]
                 ctx["asset_count"] = len(shot_asset_files)
-                ctx["foreground_count"] = len(shot_foreground_files)
         plan["shot_asset_files"] = shot_asset_files
-        plan["shot_foreground_files"] = shot_foreground_files
 
         if project["audio_object"]:
             async with timed(logger, "render.download_audio") as ctx:

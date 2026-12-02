@@ -1,6 +1,6 @@
-"""OpenAI Vision (gpt-6-luna) + real foreground-segmentation spatial analyzer.
+"""OpenAI Vision (gpt-6-luna) 2.5D spatial analyzer for Image-to-Code Canvas 2D animation.
 
-Extracts full 2.5D cinematography & animation metadata for every generated Runware shot image:
+Extracts full 2.5D cinematography & spatial layout metadata for every generated Runware shot image:
 - Core framing: focal_point, secondary_focus, horizon_y, light_source, dominant_palette,
   safe_overlay_zone, recommended_camera, recommended_fx
 - Movable subjects & continuity: subject_boxes, characters (position, scale, facing, anchor),
@@ -8,8 +8,6 @@ Extracts full 2.5D cinematography & animation metadata for every generated Runwa
 - True depth & parallax: background_regions, depth_estimates (layers, parallax_speed, blur_px, camera_dof),
   occlusion_relationships (strict front/back painter's ordering)
 - Motion origins: animation_anchors (pivot, ground_contact, light_emitter, particle_origin, breathing_center)
-- Real pixel-accurate foreground_mask: sourced directly from GPU background-removal segmentation
-  (Runware removeBackground), NEVER guessed by the Vision LLM.
 """
 from __future__ import annotations
 
@@ -23,7 +21,7 @@ from typing import Any
 from openai import AsyncOpenAI
 
 from ..core.config import Settings
-from .runware_images import GeneratedShotImage, default_foreground_mask_info
+from .runware_images import GeneratedShotImage
 
 logger = logging.getLogger("shortclipr.image_analyzer")
 
@@ -89,57 +87,13 @@ def _sanitize_id(raw: Any, fallback: str) -> str:
     return text[:40] or fallback
 
 
-def _merge_foreground_mask(
-    mask_info: dict[str, Any] | None,
-) -> dict[str, Any]:
-    """Build a strictly validated foreground_mask payload from REAL segmentation output."""
-    base = default_foreground_mask_info()
-    if not isinstance(mask_info, dict) or not mask_info.get("has_mask"):
-        return base
-    bbox = _validate_bbox(mask_info.get("bbox"))
-    centroid = _validate_point(mask_info.get("centroid")) if isinstance(mask_info.get("centroid"), dict) else None
-    et = mask_info.get("edge_touch") if isinstance(mask_info.get("edge_touch"), dict) else {}
-    return {
-        "has_mask": True,
-        "usable": bool(mask_info.get("usable", False) and bbox is not None),
-        "method": str(mask_info.get("method") or "runware_remove_background")[:64],
-        "bbox": bbox,
-        "centroid": centroid,
-        "coverage": _clamp(mask_info.get("coverage"), 0.0, 1.0, 0.0),
-        "edge_touch": {
-            "top": bool(et.get("top", False)),
-            "bottom": bool(et.get("bottom", False)),
-            "left": bool(et.get("left", False)),
-            "right": bool(et.get("right", False)),
-        },
-    }
-
-
-def default_visual_analysis(
-    scene: dict[str, Any] | None = None,
-    foreground_mask: dict[str, Any] | None = None,
-) -> dict[str, Any]:
+def default_visual_analysis(scene: dict[str, Any] | None = None) -> dict[str, Any]:
     """Safe, deterministic fallback choreography if Vision analysis is disabled or fails."""
     scene = scene or {}
-    fg_mask = _merge_foreground_mask(foreground_mask)
-    focal_x = fg_mask["centroid"]["x"] if fg_mask.get("usable") and fg_mask.get("centroid") else 0.5
-    focal_y = fg_mask["centroid"]["y"] if fg_mask.get("usable") and fg_mask.get("centroid") else 0.42
-    default_boxes: list[dict[str, Any]] = []
-    if fg_mask.get("usable") and fg_mask.get("bbox"):
-        default_boxes.append({
-            "id": "primary_subject",
-            "label": str(scene.get("focal_entity") or "primary subject")[:60],
-            "category": "character",
-            "bbox": fg_mask["bbox"],
-            "depth_layer": "foreground",
-            "z_order": 0.85,
-            "movable": True,
-            "motion_hint": "subtle breathing and parallax drift",
-        })
     return {
         "status": "fallback",
         "visual_summary": str(scene.get("visual_description") or scene.get("purpose") or "Illustrated scene")[:240],
-        "focal_point": {"x": focal_x, "y": focal_y},
+        "focal_point": {"x": 0.5, "y": 0.42},
         "secondary_focus": {"x": 0.5, "y": 0.52},
         "horizon_y": 0.62,
         "light_source": {"x": 0.25, "y": 0.18, "color": "#ffe8a3", "intensity": "soft"},
@@ -147,8 +101,7 @@ def default_visual_analysis(
         "safe_overlay_zone": "top",
         "recommended_camera": "push_in",
         "recommended_fx": ["dust_motes", "vignette"],
-        "subject_boxes": default_boxes,
-        "foreground_mask": fg_mask,
+        "subject_boxes": [],
         "background_regions": [
             {"name": "sky_backdrop", "region_type": "sky", "y_min": 0.0, "y_max": 0.62, "depth_layer": "background", "parallax_factor": 0.25},
             {"name": "ground_plane", "region_type": "ground_plane", "y_min": 0.62, "y_max": 1.0, "depth_layer": "midground", "parallax_factor": 0.65},
@@ -170,8 +123,8 @@ def default_visual_analysis(
                 "id": "anchor_hero",
                 "target_id": "primary_subject",
                 "anchor_type": "breathing_center",
-                "x": focal_x,
-                "y": focal_y,
+                "x": 0.5,
+                "y": 0.42,
                 "motion_axis": "vertical",
             },
             {
@@ -186,13 +139,9 @@ def default_visual_analysis(
     }
 
 
-def validate_visual_analysis(
-    raw: Any,
-    scene: dict[str, Any] | None = None,
-    foreground_mask: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    """Validate and bound Vision LLM JSON output + real segmentation mask into a safe 2.5D animation contract."""
-    fallback = default_visual_analysis(scene, foreground_mask=foreground_mask)
+def validate_visual_analysis(raw: Any, scene: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Validate and bound Vision LLM JSON output into a safe 2.5D animation contract."""
+    fallback = default_visual_analysis(scene)
     if not isinstance(raw, dict):
         return fallback
 
@@ -430,9 +379,6 @@ def validate_visual_analysis(
     if not animation_anchors:
         animation_anchors = fallback["animation_anchors"]
 
-    # Always preserve REAL pixel-accurate segmentation mask (never let LLM overwrite it).
-    fg_mask = _merge_foreground_mask(foreground_mask)
-
     return {
         "status": "analyzed",
         "visual_summary": summary,
@@ -456,7 +402,6 @@ def validate_visual_analysis(
         "recommended_camera": camera,
         "recommended_fx": fx,
         "subject_boxes": subject_boxes,
-        "foreground_mask": fg_mask,
         "background_regions": background_regions,
         "characters": characters,
         "objects": objects,
@@ -467,7 +412,7 @@ def validate_visual_analysis(
 
 
 class ShotImageAnalyzer:
-    """Analyzes generated Runware shot images using OpenAI Vision (gpt-6-luna) + real foreground masks."""
+    """Analyzes generated Runware shot images using OpenAI Vision (gpt-6-luna)."""
 
     def __init__(self, settings: Settings):
         self.model = getattr(settings, "OPENAI_LUNA_MODEL", "gpt-6-luna") or "gpt-6-luna"
@@ -491,19 +436,10 @@ class ShotImageAnalyzer:
         scene: dict[str, Any],
     ) -> dict[str, Any]:
         """Extract complete 2.5D spatial, depth, occlusion, continuity, and anchor metadata for one image."""
-        fg_mask = image.foreground_mask_info if isinstance(image.foreground_mask_info, dict) else None
         if not self.enabled or self.client is None:
-            return default_visual_analysis(scene, foreground_mask=fg_mask)
+            return default_visual_analysis(scene)
 
         encoded = base64.b64encode(image.image_bytes).decode("ascii")
-        seg_hint = ""
-        if isinstance(fg_mask, dict) and fg_mask.get("usable") and fg_mask.get("bbox"):
-            seg_hint = (
-                "\nREAL PIXEL SEGMENTATION MASK (from GPU background removal — treat as ground truth for foreground bounds):\n"
-                f"- Foreground bbox: {json.dumps(fg_mask['bbox'])}\n"
-                f"- Foreground centroid: {json.dumps(fg_mask.get('centroid'))}, coverage: {fg_mask.get('coverage')}\n"
-            )
-
         prompt = f"""
 Inspect this generated film frame at high spatial precision and extract complete 2.5D animation & cinematography metadata for a 30 FPS motion engine.
 
@@ -513,7 +449,7 @@ SHOT CONTEXT:
 - Intended camera motion: {scene.get("camera_motion", scene.get("camera", ""))}
 - Expected characters: {json.dumps(scene.get("characters", []), ensure_ascii=False)}
 - Expected props/objects: {json.dumps(scene.get("props", []), ensure_ascii=False)}
-{seg_hint}
+
 RETURN STRICT JSON ONLY:
 {{
   "visual_summary": "1 concise sentence describing what is actually visible in this image",
@@ -645,9 +581,9 @@ RULES:
             message = response.choices[0].message if response.choices else None
             raw = (message.content or "").strip() if message else ""
             if not raw:
-                return default_visual_analysis(scene, foreground_mask=fg_mask)
+                return default_visual_analysis(scene)
             parsed = json.loads(raw)
-            validated = validate_visual_analysis(parsed, scene, foreground_mask=fg_mask)
+            validated = validate_visual_analysis(parsed, scene)
             logger.info(
                 "image_analyzer.analyzed",
                 extra={
@@ -658,7 +594,6 @@ RULES:
                     "subject_count": len(validated["subject_boxes"]),
                     "character_count": len(validated["characters"]),
                     "object_count": len(validated["objects"]),
-                    "has_fg_mask": validated["foreground_mask"].get("usable", False),
                 },
             )
             return validated
@@ -667,7 +602,7 @@ RULES:
                 "image_analyzer.fallback",
                 extra={"shot_index": image.shot_index, "error": str(exc)[:300]},
             )
-            return default_visual_analysis(scene, foreground_mask=fg_mask)
+            return default_visual_analysis(scene)
 
     async def analyze_shots(
         self,
