@@ -499,7 +499,7 @@ class ShotImageAnalyzer:
                     },
                 ],
                 "response_format": {"type": "json_object"},
-                "max_completion_tokens": 1100,
+                "max_completion_tokens": 2048,
                 "reasoning_effort": "none",
             }
             try:

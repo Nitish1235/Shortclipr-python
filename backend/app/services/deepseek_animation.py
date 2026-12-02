@@ -254,7 +254,7 @@ class DeepSeekAnimationCompiler:
         if not raw:
             raise RuntimeError(f"DeepSeek returned empty JavaScript for {label}")
         if finish_reason == "length":
-            raise RuntimeError(f"DeepSeek truncated JavaScript for {label}")
+            raise RuntimeError(f"OpenAI truncated JavaScript for {label} (hit max_completion_tokens={token_limit})")
         fenced = re.search(r"```(?:javascript|js)?\s*\n([\s\S]*)\n```", raw, re.IGNORECASE)
         if fenced:
             raw = fenced.group(1).strip()
@@ -936,7 +936,7 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
         shared_js = await self._code_completion(
             "You are a senior Canvas 2D engineer. Return concise, clean, executable JavaScript only.",
             shared_prompt,
-            min(self.max_output_tokens, 4096),
+            min(self.max_output_tokens, 8192),
             label="Shared visual kit",
             enable_thinking=self.enable_thinking,
         )
@@ -961,7 +961,7 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             "1. Faithfully replicate the attached image's exact composition, silhouettes, proportions, colors, gradients, lighting, and shadows in clean Canvas 2D JS.\n"
             "2. Structure the body into named semantic local helper functions called in back-to-front order (e.g., `drawBgSky()`, `drawMidground()`, `drawHero()`, `drawProps()`, `drawLighting()`).\n"
             "3. SOLID UNIFIED CHARACTERS: Draw every character/creature as ONE connected figure inside a single `g.save(); g.translate(ax, ay); ... g.restore()` — overlapping neck/shoulders/limbs and fixed facial features inside the head. NEVER detached floating pieces.\n"
-            "4. Keep code concise, deterministic (use `Motion.rng`), and CPU-fast. NEVER call `drawShotImage`, `Math.random`, `g.filter`, or `Motion.scene`.\n"
+            "4. Keep code concise (~100-180 lines, no verbose comments), deterministic (use `Motion.rng`), and CPU-fast. NEVER call `drawShotImage`, `Math.random`, `g.filter`, or `Motion.scene`.\n"
             "5. Return ONLY raw JavaScript statements for the body of `drawShot_N(g, t, env, absoluteTime)` (no wrapper, no markdown).\n\n"
             f"SHARED HELPERS:\n{shared_api_doc}{constants_block}\n{_TOOLKIT_REFERENCE}"
         )
@@ -1018,7 +1018,7 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
                     static_body = await self._code_completion(
                         replicate_system_prompt,
                         pass1_user,
-                        min(self.max_output_tokens, 4096),
+                        min(self.max_output_tokens, 12288),
                         label=f"Shot {shot_idx + 1} pass1 screenshot-to-code",
                         enable_thinking=self.enable_thinking,
                         images=[ref_image],
@@ -1054,7 +1054,7 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
                     body = await self._code_completion(
                         animate_system_prompt,
                         pass3_user,
-                        min(self.max_output_tokens, 5000),
+                        min(self.max_output_tokens, 12288),
                         label=f"Shot {shot_idx + 1} pass3 animate",
                         enable_thinking=self.enable_thinking,
                         images=None,
@@ -1071,7 +1071,7 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
                     body = await self._code_completion(
                         coded_system_prompt,
                         shot_user_prompt,
-                        min(self.max_output_tokens, 4096),
+                        min(self.max_output_tokens, 8192),
                         label=f"Shot {shot_idx + 1} (coded)",
                         enable_thinking=self.enable_thinking,
                     )
