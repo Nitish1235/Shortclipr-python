@@ -183,16 +183,24 @@
     element.classList.add('has-admin-media');
   }
 
-  const thumbnailCards = [...document.querySelectorAll('[data-thumbnail-slot]')];
-  thumbnailCards.forEach(card => { card.dataset.originalLabel = card.querySelector('small').textContent.replace('↗','').trim(); });
-
   function renderThumbnails(media) {
+    // Query dynamically so both the original rotating strip AND its cloned seamless-loop copy get live videos.
+    const cards = [...document.querySelectorAll('[data-thumbnail-slot]')];
     let replacements = 0;
-    thumbnailCards.forEach(card => {
+    cards.forEach(card => {
+      if (!card.dataset.originalLabel) {
+        card.dataset.originalLabel = (card.querySelector('small')?.textContent || '').replace('↗', '').trim();
+      }
+      if (!card.dataset.originalTitle) {
+        card.dataset.originalTitle = (card.querySelector('strong')?.textContent || '').trim();
+      }
       const asset = media.find(item => item.slot === card.dataset.thumbnailSlot && item.mediaUrl);
       const poster = card.querySelector('.example-poster');
+      const titleEl = card.querySelector('strong');
       const label = card.querySelector('small');
+      if (!poster) return;
       poster.replaceChildren();
+      card.classList.remove('is-auto-looping');
       if (asset) {
         if (asset.mediaKind === 'video') {
           const vid = document.createElement('video');
@@ -206,13 +214,18 @@
           img.addEventListener('error', () => img.remove(), {once:true});
           poster.append(img);
         }
+        if (titleEl && asset.title) titleEl.textContent = asset.title.slice(0, 56);
         if (!card.closest('[aria-hidden=true]')) replacements++;
+      } else if (titleEl && card.dataset.originalTitle) {
+        titleEl.textContent = card.dataset.originalTitle;
       }
-      const arrow = document.createElement('span'); arrow.textContent = '↗';
-      label.replaceChildren(document.createTextNode((asset?.caption || card.dataset.originalLabel).slice(0,40)), arrow);
+      if (label) {
+        const arrow = document.createElement('span'); arrow.textContent = '↗';
+        label.replaceChildren(document.createTextNode((asset?.caption || card.dataset.originalLabel).slice(0, 40)), arrow);
+      }
     });
     const caption = document.querySelector('#reel-caption');
-    if (caption) caption.textContent = replacements ? (replacements === 6 ? 'Selected visual stories' : 'Selected visuals & illustrative story concepts') : 'Illustrative story concepts';
+    if (caption) caption.textContent = replacements ? (replacements === 6 ? 'Live auto-looping 9:16 videos' : 'Live 9:16 videos & visual concepts') : 'Illustrative story concepts';
   }
 
   function applyLandingMedia(media) {

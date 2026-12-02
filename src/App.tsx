@@ -344,12 +344,12 @@ const landingPlacementInfo: LandingPlacementInfo[] = [
   {slot:'collection_engage_3',number:'13',section:'Clip types · Engage',title:'Transformation image',description:'Third image in the Engage tab.',recommendation:'Landscape 4:3 · image only',imageOnly:true,previewPosition:'100% 100%'}
 ]
 const landingThumbnailInfo: LandingPlacementInfo[] = [
-  {slot:'landing_thumbnail_1',number:'01',title:'Thumbnail 1 · Explainers',description:'First in the strip. Uses the animated explainer visual by default.',recommendation:'Portrait 9:16 · JPG, PNG or WebP',thumbnailIndex:0,fallbackUrl:'/seo-assets/animated-explainer-v2.png'},
-  {slot:'landing_thumbnail_2',number:'02',title:'Thumbnail 2 · Faceless',description:'Second in the strip. Uses the faceless shorts visual by default.',recommendation:'Portrait 9:16 · JPG, PNG or WebP',thumbnailIndex:1,fallbackUrl:'/seo-assets/faceless-shorts-v2.png'},
-  {slot:'landing_thumbnail_3',number:'03',title:'Thumbnail 3 · Stories',description:'Third in the strip. Uses the animated story visual by default.',recommendation:'Portrait 9:16 · JPG, PNG or WebP',thumbnailIndex:2,fallbackUrl:'/seo-assets/animated-story-v2.png'},
-  {slot:'landing_thumbnail_4',number:'04',title:'Thumbnail 4 · History',description:'Fourth in the strip. Uses the history visual by default.',recommendation:'Portrait 9:16 · JPG, PNG or WebP',thumbnailIndex:3,fallbackUrl:'/seo-assets/history-clip.png'},
-  {slot:'landing_thumbnail_5',number:'05',title:'Thumbnail 5 · Quizzes',description:'Fifth in the strip. Uses the visual quiz artwork by default.',recommendation:'Portrait 9:16 · JPG, PNG or WebP',thumbnailIndex:4,fallbackUrl:'/seo-assets/video-quiz-v2.png'},
-  {slot:'landing_thumbnail_6',number:'06',title:'Thumbnail 6 · Social shorts',description:'Sixth in the strip. Uses the animated social video visual by default.',recommendation:'Portrait 9:16 · JPG, PNG or WebP',thumbnailIndex:5,fallbackUrl:'/seo-assets/animated-tiktok-v2.png'},
+  {slot:'landing_thumbnail_1',number:'01',title:'Moving Strip Video 1 · Explainers',description:'First rotating 9:16 card in "See ShortClipr in Action". Accepts looping MP4 video or image.',recommendation:'Portrait 9:16 · MP4, MOV, WebM video (10s auto-loop) or image',thumbnailIndex:0,fallbackUrl:'/seo-assets/animated-explainer-v2.png'},
+  {slot:'landing_thumbnail_2',number:'02',title:'Moving Strip Video 2 · Space & Scale',description:'Second rotating 9:16 card in "See ShortClipr in Action". Accepts looping MP4 video or image.',recommendation:'Portrait 9:16 · MP4, MOV, WebM video (10s auto-loop) or image',thumbnailIndex:1,fallbackUrl:'/seo-assets/faceless-shorts-v2.png'},
+  {slot:'landing_thumbnail_3',number:'03',title:'Moving Strip Video 3 · Mini Stories',description:'Third rotating 9:16 card in "See ShortClipr in Action". Accepts looping MP4 video or image.',recommendation:'Portrait 9:16 · MP4, MOV, WebM video (10s auto-loop) or image',thumbnailIndex:2,fallbackUrl:'/seo-assets/animated-story-v2.png'},
+  {slot:'landing_thumbnail_4',number:'04',title:'Moving Strip Video 4 · History',description:'Fourth rotating 9:16 card in "See ShortClipr in Action". Accepts looping MP4 video or image.',recommendation:'Portrait 9:16 · MP4, MOV, WebM video (10s auto-loop) or image',thumbnailIndex:3,fallbackUrl:'/seo-assets/history-clip.png'},
+  {slot:'landing_thumbnail_5',number:'05',title:'Moving Strip Video 5 · Quizzes',description:'Fifth rotating 9:16 card in "See ShortClipr in Action". Accepts looping MP4 video or image.',recommendation:'Portrait 9:16 · MP4, MOV, WebM video (10s auto-loop) or image',thumbnailIndex:4,fallbackUrl:'/seo-assets/video-quiz-v2.png'},
+  {slot:'landing_thumbnail_6',number:'06',title:'Moving Strip Video 6 · Maps & Geo',description:'Sixth rotating 9:16 card in "See ShortClipr in Action". Accepts looping MP4 video or image.',recommendation:'Portrait 9:16 · MP4, MOV, WebM video (10s auto-loop) or image',thumbnailIndex:5,fallbackUrl:'/seo-assets/animated-tiktok-v2.png'},
 ]
 
 function LandingMediaAdmin({thumbnails=false}:{thumbnails?:boolean}){
@@ -801,16 +801,16 @@ function WorkerFleetAdmin(){
 }
 
 const landingTargetOptions = [
-  { value: 'public_reel', label: 'Public 9:16 Showcase Reel (10s Auto-Loop)' },
+  { value: 'landing_thumbnail_1', label: 'Moving Strip Video 1 · Explainers (10s Auto-Loop)' },
+  { value: 'landing_thumbnail_2', label: 'Moving Strip Video 2 · Space & Scale (10s Auto-Loop)' },
+  { value: 'landing_thumbnail_3', label: 'Moving Strip Video 3 · Mini Stories (10s Auto-Loop)' },
+  { value: 'landing_thumbnail_4', label: 'Moving Strip Video 4 · History (10s Auto-Loop)' },
+  { value: 'landing_thumbnail_5', label: 'Moving Strip Video 5 · Quizzes (10s Auto-Loop)' },
+  { value: 'landing_thumbnail_6', label: 'Moving Strip Video 6 · Maps & Geo (10s Auto-Loop)' },
   { value: 'landing_hero_clip', label: 'Hero Featured 9:16 Card (10s Auto-Loop)' },
+  { value: 'public_reel', label: 'Public 9:16 Showcase Reel (10s Auto-Loop)' },
   { value: 'screening_feature', label: 'Workflow Output 9:16 Preview (10s Auto-Loop)' },
   { value: 'landing_hero_background', label: 'Hero Background Loop (10s Auto-Loop)' },
-  { value: 'landing_thumbnail_1', label: 'Moving Strip Slot 1 · Explainers' },
-  { value: 'landing_thumbnail_2', label: 'Moving Strip Slot 2 · Space & Scale' },
-  { value: 'landing_thumbnail_3', label: 'Moving Strip Slot 3 · Mini Stories' },
-  { value: 'landing_thumbnail_4', label: 'Moving Strip Slot 4 · History' },
-  { value: 'landing_thumbnail_5', label: 'Moving Strip Slot 5 · Quizzes' },
-  { value: 'landing_thumbnail_6', label: 'Moving Strip Slot 6 · Maps & Geo' },
   { value: 'screening_only', label: 'Studio Screening Room Only' },
 ] as const
 

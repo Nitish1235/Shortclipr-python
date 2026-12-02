@@ -198,6 +198,12 @@ class AssignProjectToShowcaseRequest(ApiModel):
     featured: bool = False
 
 
+class AssignProjectToLandingSlotRequest(ApiModel):
+    slot: str = Field(min_length=1, max_length=96)
+    title: str | None = Field(default=None, max_length=100)
+    caption: str = Field(default="", max_length=180)
+
+
 class InternalRunRequest(ApiModel):
     project_id: UUID
     attempt_id: UUID

@@ -8,7 +8,15 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Resp
 from ..core.config import Settings, get_settings
 from ..db import get_pool
 from ..dependencies import CurrentUser, admin_user
-from ..models.schemas import AdminProjectResponse, AssignProjectToShowcaseRequest, LandingMediaResponse, LandingMediaRevisionResponse, ShowcaseResponse, ShowcaseUpdate
+from ..models.schemas import (
+    AdminProjectResponse,
+    AssignProjectToLandingSlotRequest,
+    AssignProjectToShowcaseRequest,
+    LandingMediaResponse,
+    LandingMediaRevisionResponse,
+    ShowcaseResponse,
+    ShowcaseUpdate,
+)
 from ..services.storage import ObjectStorage
 
 
@@ -16,8 +24,8 @@ public_router = APIRouter(prefix="/v1", tags=["showcase"])
 admin_router = APIRouter(prefix="/v1/admin/showcase", tags=["admin-showcase"])
 LANDING_THUMBNAIL_SLOTS = frozenset(f"landing_thumbnail_{index}" for index in range(1, 7))
 LANDING_COLLECTION_SLOTS = frozenset(f"collection_{category}_{index}" for category in ("learn", "story", "engage") for index in range(1, 4))
-LANDING_IMAGE_SLOTS = LANDING_THUMBNAIL_SLOTS | LANDING_COLLECTION_SLOTS | {"landing_hero_machine"}
-LANDING_MEDIA_SLOTS = frozenset({"landing_hero_background", "landing_hero_clip", "screening_feature", "screening_side"}) | LANDING_IMAGE_SLOTS
+LANDING_IMAGE_SLOTS = LANDING_COLLECTION_SLOTS | {"landing_hero_machine"}
+LANDING_MEDIA_SLOTS = frozenset({"landing_hero_background", "landing_hero_clip", "screening_feature", "screening_side"}) | LANDING_THUMBNAIL_SLOTS | LANDING_IMAGE_SLOTS
 
 
 def is_public_media_slot(slot: str) -> bool:
@@ -233,6 +241,61 @@ async def admin_jobs(request: Request, _: CurrentUser = Depends(admin_user), poo
         value["poster_url"] = None
         result.append(value)
     return result
+
+
+@admin_router.post("/landing-media/from-project/{project_id}", response_model=LandingMediaResponse)
+async def assign_project_to_landing_media(
+    project_id: UUID,
+    payload: AssignProjectToLandingSlotRequest,
+    request: Request,
+    user: CurrentUser = Depends(admin_user),
+    pool: asyncpg.Pool = Depends(get_pool),
+):
+    """Place any completed Video History MP4 directly into a landing page video slot via server-side GCS copy."""
+    slot = payload.slot.strip()
+    media_kind = landing_media_kind(slot, "video/mp4")
+    storage: ObjectStorage = request.app.state.storage
+    async with pool.acquire() as connection:
+        async with connection.transaction():
+            project = await connection.fetchrow(
+                "SELECT * FROM projects WHERE id=$1 AND status='complete' AND output_object IS NOT NULL FOR UPDATE",
+                project_id,
+            )
+            if not project:
+                raise HTTPException(status_code=404, detail="A completed project with a final video output is required")
+            object_name, media_url = await storage.copy_to_public(project["output_object"], f"landing-media/{slot}")
+            try:
+                previous = await connection.fetchrow("SELECT * FROM landing_media_slots WHERE slot=$1 FOR UPDATE", slot)
+                if previous:
+                    await connection.execute(
+                        """
+                        INSERT INTO landing_media_revisions(slot,title,caption,media_kind,media_object,media_url,archived_by)
+                        VALUES($1,$2,$3,$4,$5,$6,$7)
+                        """,
+                        previous["slot"], previous["title"], previous["caption"], previous["media_kind"],
+                        previous["media_object"], previous["media_url"], user.id,
+                    )
+                row = await connection.fetchrow(
+                    """
+                    INSERT INTO landing_media_slots(slot,title,caption,media_kind,media_object,media_url,updated_by)
+                    VALUES($1,$2,$3,$4,$5,$6,$7)
+                    ON CONFLICT(slot) DO UPDATE SET title=EXCLUDED.title,caption=EXCLUDED.caption,
+                        media_kind=EXCLUDED.media_kind,media_object=EXCLUDED.media_object,media_url=EXCLUDED.media_url,
+                        updated_by=EXCLUDED.updated_by,updated_at=now()
+                    RETURNING *
+                    """,
+                    slot,
+                    (payload.title or project["title"] or "ShortClipr feature").strip()[:100],
+                    (payload.caption or project["clip_type"] or "").strip()[:180],
+                    media_kind,
+                    object_name,
+                    media_url,
+                    user.id,
+                )
+            except Exception:
+                await storage.delete(object_name)
+                raise
+    return await landing_media_payload(row, storage)
 
 
 @admin_router.post("/from-project/{project_id}", response_model=ShowcaseResponse)
