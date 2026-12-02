@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { freePlan, paidPlans } from './plans'
 
 describe('ShortClipr plan entitlements', () => {
-  it('keeps the requested free allowance', () => {
-    expect(freePlan).toMatchObject({ id: 'free', price: 0, monthlySeconds: 10 })
+  it('grants zero free render seconds so paid plans are required to generate', () => {
+    expect(freePlan).toMatchObject({ id: 'free', price: 0, monthlySeconds: 0 })
   })
 
   it('keeps each Dodo plan price and render-time allowance exact', () => {

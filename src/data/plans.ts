@@ -13,8 +13,8 @@ export const freePlan: PlanDefinition = {
   id: 'free',
   name: 'Free',
   price: 0,
-  monthlySeconds: 10,
-  description: 'One finished 10-second short each month.'
+  monthlySeconds: 0,
+  description: 'Explore the studio and preview voices. Choose a paid plan to generate videos.'
 }
 
 export const paidPlans: Array<PlanDefinition & { id: PaidPlanId }> = [

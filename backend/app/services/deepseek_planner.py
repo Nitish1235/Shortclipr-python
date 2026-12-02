@@ -112,8 +112,8 @@ class DeepSeekStoryPlanner:
 
     def __init__(self, settings: Settings):
         self.model = settings.DEEPSEEK_STORY_MODEL
-        self.enable_thinking = getattr(settings, "DEEPSEEK_ENABLE_THINKING", True)
-        self.reasoning_effort = getattr(settings, "DEEPSEEK_PLANNING_REASONING_EFFORT", "low") or "low"
+        self.enable_thinking = False
+        self.reasoning_effort = "none"
         self.max_output_tokens = settings.DEEPSEEK_PLAN_MAX_OUTPUT_TOKENS
         self.client = (
             AsyncOpenAI(
@@ -216,27 +216,27 @@ class DeepSeekStoryPlanner:
         custom_story_block: str,
     ) -> dict[str, Any]:
         system_prompt = (
-            "You are a master short-form film writer and creative director. "
-            "Your job is to turn any user topic into a gripping, coherent, deeply faithful story outline "
-            "that a real audience genuinely enjoys watching and listening to from start to finish. "
-            "Do NOT force templates or generic formulas — choose whatever narrative and visual structure serves THIS exact topic best. "
+            "You are a master short-form film writer and visual storyteller for an Image-to-Code 2D Animation Studio. "
+            "Turn any user topic into an unforgettable, deeply faithful story outline with strong visual momentum "
+            "where every beat earns its screen time through 'Show, Don't Tell' visual storytelling. "
+            "Do NOT force templates or generic formulas — choose whatever narrative arc and visual progression serve THIS exact topic best. "
             "Return strict JSON only."
         )
         user_prompt = f"""
 INPUT: {_compact_json({"brief": brief, "duration_seconds": duration, "language": language, "target_beats": target_shots})}
 {custom_story_block}
 CORE PRINCIPLES:
-1. Stay 100% Faithful to the User's Exact Idea & World:
-   - Never hijack the user's setting or subject into something generic or off-topic. Build directly around the exact hero, world, creature, mechanism, or concept the user asked for.
+1. 100% Faithful to the User's Exact Idea & World:
+   - Never hijack the user's subject or setting into something generic. Build directly around the exact hero, world, creature, mechanism, or concept the user asked for.
 2. Real Narrative Logic ("Because / But / Therefore"):
-   - Every beat must logically connect to the previous beat — clear hook -> genuine progression, conflict, or real-world explanation -> satisfying, memorable payoff.
-   - If the topic is factual/scientific/how-it-works: explain the real underlying process clearly and accurately.
-   - If the topic is a story/character/concept: give it charm, clarity, visual specificity, and an earned ending.
-3. Full Creative Freedom on Visual Focus:
-   - Each beat's `visual_focus` can be anything that makes this moment unforgettable — an expressive character close-up, a wide atmospheric world, an anatomical/mechanical cutaway, a micro zoom, or a visual metaphor. Zero filler beats.
+   - Hook immediately with a striking visual or question -> genuine progression, conflict, or real-world explanation -> earned, memorable visual payoff.
+   - For factual/scientific/how-it-works topics: reveal the real underlying mechanism visually step by step.
+   - For stories/characters/concepts: give them emotional charm, clear acting moments, and a satisfying turn.
+3. Unconstrained Visual Storytelling ("Show, Don't Tell"):
+   - Make each beat's `visual_focus` a distinct, cinematic, animatable moment — vary scale and energy across beats (epic wide world, expressive character close-up, dynamic action, cutaway reveal, dramatic payoff). Zero filler beats.
 
 RETURN STRICT JSON:
-{{"title":"short compelling title (<=60 chars)","core_premise":"one clear sentence","visual_thread":"how the visual world evolves across the film","beats":[{{"index":0,"narrative_role":"hook|setup|detail|process|turn|payoff","story_point":"concrete story event or logical step","visual_focus":"specific, vivid visual moment for this beat"}}]}}
+{{"title":"short compelling title (<=60 chars)","core_premise":"one clear sentence","visual_thread":"how the visual world, lighting, and motif evolve from beat 0 to the final payoff","beats":[{{"index":0,"narrative_role":"hook|setup|detail|process|turn|payoff","story_point":"concrete story event or logical step","visual_focus":"vivid, specific visual moment and physical action for this beat"}}]}}
 Return exactly {target_shots} beats indexed 0..{target_shots - 1}.
 """.strip()
 
@@ -340,24 +340,30 @@ RETURN STRICT JSON:
             f"Craft seed: {format_profile['aesthetic_direction']}"
         )
         system_prompt = (
-            "You are a visionary Animation Art Director for an Image-to-Code 2D Animation Studio. "
-            "First, Runware AI generates a clean 2D vector-style keyframe image for each shot; next, a Vision coder converts "
-            "every object in that image into live animated Canvas 2D JavaScript. "
-            "Invent a rich, unmistakable, topic-authentic flat-vector / geometric / paper-cutout visual identity, `image_style_prefix`, "
-            "color palette, and lighting mood tailored to this film. Return strict JSON only."
+            "You are a visionary Animation Art Director and Director of Photography for an Image-to-Code 2D Animation Studio. "
+            "First, FLUX.2 generates a rich studio keyframe image for each shot; then a Vision-to-Code animator converts every "
+            "layered element in that keyframe into live 30 FPS animated Canvas 2D JavaScript. "
+            "Have complete creative freedom — choose whatever art medium, lighting cinematography, and color world makes THIS "
+            "exact film unforgettable (e.g. painterly cel-animation, Studio Ghibli gouache, graphic-novel chiaroscuro, "
+            "tactile cut-paper, editorial illustration, comic ink, retro poster, sleek sci-fi/isometric, or stylized 2D cinema). "
+            "Return strict JSON only."
         )
         user_prompt = f"""
 CONTEXT: {_compact_json({"brief": brief, "title": story["title"], "core_premise": story["core_premise"], "visual_thread": story["visual_thread"]})}
 {style_guidance}
 
-DESIGN A COHESIVE 2D VECTOR-ANIMATION VISUAL WORLD:
-- Derive 100% of colors, temperature, and lighting naturally from the topic (daylight, twilight, cozy interior, space, parchment, etc.).
-- Write a crisp `image_style_prefix` optimized for clean 2D vector / Kurzgesagt / stylized flat-shaded studio art (bold silhouettes, distinct separable objects, clean color blocks, soft geometric gradients — NEVER photorealistic clutter) so every object in the generated reference image converts cleanly into animated Canvas 2D code.
-- Ensure strong figure-ground contrast so characters, props, and focal objects pop immediately.
-- Describe concise Canvas 2D craft (`edge_and_line`, `surface_and_texture`, `lighting_strategy`, `color_strategy`, `motion_cadence`).
+DESIGN AN UNFORGETTABLE, COHESIVE VISUAL WORLD (ZERO ARTIFICIAL LIMITS):
+1. Topic-Native Art Medium & Color World:
+   - Derive 100% of medium, color temperature, and lighting mood naturally from the topic (golden daylight, moody twilight, warm cozy interior, cosmic glow, parchment, vibrant pop, etc.).
+2. FLUX.2 Visual-Graphy Style Anchor (`image_style_prefix`):
+   - Write 1–2 flowing sentences of natural production prose (NOT comma-separated tag spam) specifying the exact art medium, brushwork/linework finish, color harmony (including key `#hex` palette tones), and motivated lighting quality.
+   - Never use negative phrases ("no text", "no blur") — describe only the positive visual craft you want FLUX.2 to render.
+3. Strong Figure-Ground Contrast & Multiplane Depth:
+   - Ensure hero subjects, faces, and key objects stand out cleanly against their backgrounds through value contrast, rim lighting, and atmospheric perspective.
+4. Concise Animation Craft Blueprint (`style_craft_blueprint`) for the Image-to-Code animator (`edge_and_line`, `surface_and_texture`, `lighting_strategy`, `color_strategy`, `motion_cadence`).
 
 RETURN STRICT JSON:
-{{"style_id":"{explicit_style or 'cinematic-editorial'}","style_notes":"vivid art direction invented for this film","image_style_prefix":"concise cohesive 2D illustration art-style prompt prefix used for every generated frame in this film (medium, brushwork, lighting, color palette, lens/finish)","visual_direction":{{"visual_genre":"...","palette":{{"bg":"#hex","bg2":"#hex","ink":"#hex","primary":"#hex","accent":"#hex","secondary":"#hex","highlight":"#hex","shadow":"#hex"}},"lighting_mood":"...","camera_style":"...","motion_feel":"...","style_craft_blueprint":{{"edge_and_line":"...","surface_and_texture":"...","lighting_strategy":"...","color_strategy":"...","motion_cadence":"..."}}}}}}
+{{"style_id":"{explicit_style or 'cinematic-editorial'}","style_notes":"vivid art direction invented for this film","image_style_prefix":"1-2 sentences of rich natural FLUX.2 art-style prose (medium, rendering finish, lighting quality, hex color mood) that locks every frame into one cohesive studio film","visual_direction":{{"visual_genre":"...","palette":{{"bg":"#hex","bg2":"#hex","ink":"#hex","primary":"#hex","accent":"#hex","secondary":"#hex","highlight":"#hex","shadow":"#hex"}},"lighting_mood":"...","camera_style":"...","motion_feel":"...","style_craft_blueprint":{{"edge_and_line":"...","surface_and_texture":"...","lighting_strategy":"...","color_strategy":"...","motion_cadence":"..."}}}}}}
 """.strip()
 
         data = await self._json_completion(
@@ -491,30 +497,36 @@ RETURN STRICT JSON:
         }
 
         system_prompt = (
-            "You are a Master Film Director and Cinematographer staging a pure 2D Canvas animated short. "
-            "You have complete creative freedom to choose the best shot scales, compositions, character framings, "
-            "cutaways, and motions for each beat so every single frame looks intentional, expressive, and studio-grade. "
-            "Return strict JSON only."
+            "You are a Master Film Director and Director of Photography staging an Image-to-Code 2D animated short film. "
+            "For every shot, you write (1) a breathtaking FLUX.2 visual-graphy keyframe prompt in natural cinematic prose, and "
+            "(2) concrete per-object animation direction so the Vision-to-Code animator brings every character, limb, prop, "
+            "and environmental layer to life at 30 FPS. Return strict JSON only."
         )
         user_prompt = f"""
 USER BRIEF: {brief}
 BEATS & NARRATION: {_compact_json(beats_with_narration)}
-ART DIRECTION: {_compact_json({"style_id": art_dir.get("style_id"), "style_notes": art_dir.get("style_notes", ""), "lighting_mood": (art_dir.get("visual_direction") or {}).get("lighting_mood", "")})}
+ART DIRECTION: {_compact_json({"style_id": art_dir.get("style_id"), "style_notes": art_dir.get("style_notes", ""), "image_style_prefix": art_dir.get("image_style_prefix", ""), "lighting_mood": (art_dir.get("visual_direction") or {}).get("lighting_mood", ""), "palette": (art_dir.get("visual_direction") or {}).get("palette", {})})}
 ENTITIES (USE EXACT IDs): {_compact_json(entity_catalog)}
-FRAME: {_compact_json({"aspect_ratio": aspect_ratio, "duration_s": duration, "total_frames": total_frames, "shots": beat_count, "caption_safe_note": "keep primary focal elements/faces above y=72% so lower-third captions stay clear"})}
+FRAME: {_compact_json({"aspect_ratio": aspect_ratio, "duration_s": duration, "total_frames": total_frames, "shots": beat_count, "caption_safe_note": "compose primary subjects/faces in upper-middle frame above y=72% so lower-third captions stay clear"})}
 
-CINEMATOGRAPHY & IMAGE-TO-CODE MOTION PRINCIPLES:
-1. Reference Keyframe Generation (`visual_mode`: `"image"` vs `"coded"`):
-   - Use `"visual_mode": "image"` for ALL story, character, creature, world, object, and scene shots: Runware generates a clean 2D stylized keyframe image, and our Vision-to-Code compiler converts EVERY object in that image into live animated Canvas 2D code!
-   - Use `"visual_mode": "coded"` ONLY for pure data charts, comparison tables, timelines, code snippets, or UI mockups.
-   - For `"image"` shots, write a clear `image_prompt` describing distinct, separable foreground/midground/background objects and characters (matching the Visual Bible) with clean silhouettes and zero text/watermarks.
-2. True Per-Object Animation (NOT Static Zoom/Pan Slideshows):
-   - Specify concrete `subject_micro_motion` and `environment_motion` describing EXACTLY which characters, limbs, faces, props, vehicles, mechanisms, or background elements move during the shot (e.g. character blinking/breathing/waving/walking, rocket launching with flickering flames, gears rotating, clouds drifting, water rippling).
-3. Framing & Caption Safety:
-   - Mix close-ups, medium action shots, and wide worlds. Keep primary focal elements/faces above y=72% so lower-third captions stay clear.
+VISUAL-GRAPHY & CINEMATOGRAPHY PRINCIPLES (UNCONSTRAINED — MAKE EVERY FRAME CINEMA-GRADE):
+1. Visual Mode (`"image"` vs `"coded"`):
+   - Use `"visual_mode": "image"` for ALL storytelling, character, creature, world, nature, history, sci-fi, cutaway, and dramatic shots.
+   - Use `"visual_mode": "coded"` ONLY when a shot is purely a data chart, bar/line graph, comparison table, timeline, UI screen, or code block.
+2. FLUX.2 Visual-Graphy `image_prompt` Craft (CRITICAL — FLUX.2 uses natural prose, NOT tag spam):
+   - Structure each `image_prompt` in rich natural prose following this exact flow:
+     [Camera Shot Scale & Angle] -> [Primary Subject, Exact Visual Bible Appearance & Hex Colors, Expressive Acting Pose] -> [Spatial Relationships & Foreground/Midground/Background Environment] -> [Motivated Lighting Direction, Quality & Color Temperature (e.g. warm golden rim light from upper-left casting deep indigo shadows)] -> [Atmospheric Depth & Tactile Details].
+   - Use real cinematography variety across shots: alternate Extreme Wide / Establishing, Medium Acting, Intimate Close-Up, Low-Angle Hero, High-Angle / Overhead, and Detail Cutaways so the film feels dynamically directed!
+   - Embed exact `#hex` color anchors from the Visual Bible/Palette on recurring characters and key props so FLUX.2 keeps 100% continuity across every cut.
+   - Describe ONLY positive visual details (never write "no text", "no watermark", "no blur").
+3. True Per-Object Animation (Image → Code → Living Motion):
+   - Every shot MUST specify concrete internal movement (`subject_micro_motion`, `environment_motion`, `visual_change`):
+     • Characters: expressive blinking, breathing, head turn/nod, gesturing/waving arms, walking/gliding/leaping, emotional expression shift.
+     • Objects/Machines/Vehicles: rotating gears/wheels, launching/gliding/bouncing paths, glowing/pulsing energy, opening/transforming parts, flowing particles.
+     • Environment: multiplane parallax depth, drifting clouds, swaying foliage, rippling water, moving light shafts, embers/rain/snow/dust.
 
 RETURN STRICT JSON:
-{{"scenes":[{{"index":0,"purpose":"hook|setup|detail|process|turn|payoff","visual_mode":"image|coded","image_prompt":"rich self-contained image generation prompt (required when visual_mode=image; empty string when coded)","visual_description":"vivid description of the complete frame","composition":"framing & focal placement","shot_scale":"extreme_wide|wide|medium|close_up|detail|overhead|isometric","camera_angle":"eye_level|low_angle|high_angle|overhead|macro_closeup|isometric","depth_layers":["bg","mid","fg"],"focal_entity":"exact entity id","internal_details":["specific visual/facial/structural details"],"environment_motion":"continuous living world or atmospheric FX motion","camera_motion":"smooth motivated 2D camera move","subject_pose":"character pose/expression or none","subject_micro_motion":"natural subtle motion or none","visual_change":"smooth visual progression across this shot","visual_bridge":"clean visual link to next shot","continuity_note":"visual consistency with adjacent shots","characters":[],"props":[],"environment":"env_id","transition_out":"cut|fade|wipe|iris|paper|zoom"}}]}}
+{{"scenes":[{{"index":0,"purpose":"hook|setup|detail|process|turn|payoff","visual_mode":"image|coded","image_prompt":"rich natural-prose FLUX.2 cinematography prompt (required when visual_mode=image; empty string when coded)","visual_description":"vivid description of the complete frame","composition":"rule-of-thirds framing, leading lines & focal placement","shot_scale":"extreme_wide|wide|medium|close_up|detail|overhead|isometric","camera_angle":"eye_level|low_angle|high_angle|overhead|macro_closeup|isometric","depth_layers":["fg","mid","bg"],"focal_entity":"exact entity id","internal_details":["specific facial, structural, lighting, and prop details"],"environment_motion":"living background/atmosphere/parallax motion","camera_motion":"subtle motivated 2D camera move","subject_pose":"expressive acting pose & facial expression","subject_micro_motion":"concrete character/object/limb/prop movement across this shot","visual_change":"how objects and lighting visibly evolve from start to end of shot","visual_bridge":"clean visual/motion bridge into next shot","continuity_note":"character/palette/prop consistency with adjacent shots","characters":[],"props":[],"environment":"env_id","transition_out":"cut|fade|wipe|iris|paper|zoom"}}]}}
 Return exactly {beat_count} scenes indexed 0..{beat_count - 1}.
 """.strip()
 

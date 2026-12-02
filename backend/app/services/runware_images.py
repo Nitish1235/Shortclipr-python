@@ -69,7 +69,7 @@ class RunwareImageGenerator:
         plan: dict[str, Any],
         aspect_ratio: str,
     ) -> str:
-        """Combine film-wide style anchor with shot-specific visual prompt."""
+        """Assemble a FLUX.2 natural-prose visual-graphy prompt (positive framing, no tag salad)."""
         shot_prompt = str(scene.get("image_prompt") or "").strip()
         if not shot_prompt:
             shot_prompt = str(scene.get("visual_description") or scene.get("purpose") or "").strip()
@@ -80,17 +80,22 @@ class RunwareImageGenerator:
             style_notes = str(bible.get("style_notes") or "").strip()
             vd = bible.get("visual_direction") if isinstance(bible.get("visual_direction"), dict) else {}
             mood = str(vd.get("lighting_mood") or "").strip()
-            style_prefix = ", ".join(part for part in (style_notes[:220], mood[:80]) if part)
+            style_prefix = ", ".join(part for part in (style_notes[:260], mood[:100]) if part)
 
+        # FLUX.2 [klein] uses a T5 encoder with no negative prompt channel; describe the desired
+        # positive visual state directly (avoid "no text / no watermark" which can backfire).
         framing_hint = (
-            "clean flat-vector 2D studio illustration, bold distinct silhouettes, crisp layered shapes, clear figure-ground separation, "
-            "vertical 9:16 composition, keep main subject and face in upper-middle frame, clean lower area"
+            "Vertical 9:16 full-bleed animation film keyframe with the primary subject and face composed in the "
+            "upper-middle frame, clear foreground-midground-background separation, uncluttered visual breathing room "
+            "in the lower third, and clean unbranded surfaces."
             if aspect_ratio == "9:16"
-            else "clean flat-vector 2D studio illustration, bold distinct silhouettes, crisp layered shapes, clear figure-ground separation"
+            else "Full-bleed cinematic animation film keyframe with strong focal hierarchy, clear "
+            "foreground-midground-background depth, and clean unbranded surfaces."
         )
 
-        parts = [p for p in (style_prefix, shot_prompt, framing_hint, "no photorealism, no text, no captions, no watermark") if p]
-        return ". ".join(parts)[:1800]
+        # Word order matters in FLUX.2: visual style/medium first, then concrete scene prose, then framing.
+        parts = [p.rstrip(". ") for p in (style_prefix, shot_prompt, framing_hint) if p and p.strip()]
+        return ". ".join(parts)[:2200]
 
     async def _post_inference(
         self,

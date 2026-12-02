@@ -40,7 +40,8 @@ class RunwareImageGeneratorTests(unittest.IsolatedAsyncioTestCase):
         prompt = RunwareImageGenerator.build_shot_prompt(scene, plan, "9:16")
         self.assertIn("Warm editorial gouache illustration", prompt)
         self.assertIn("sleepy scientist", prompt)
-        self.assertIn("no text", prompt.lower())
+        self.assertIn("clean unbranded surfaces", prompt.lower())
+        self.assertNotIn("no text", prompt.lower())
 
     async def test_generate_shot_images_filters_only_image_shots_and_falls_back_on_error(self):
         settings = Settings(RUNWARE_API_KEY="rw-test-key", RUNWARE_ENABLE_IMAGE_GEN=True)

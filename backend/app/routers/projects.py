@@ -33,10 +33,10 @@ def title_from_brief(brief: str) -> str:
 
 
 def enforce_plan_duration(plan: str, duration_seconds: int) -> None:
-    if plan == "free" and duration_seconds != FREE_PLAN_MONTHLY_SECONDS:
+    if plan == "free":
         raise HTTPException(
-            status_code=403,
-            detail="The Free plan includes one 10-second short each month. Upgrade to a paid plan for longer videos.",
+            status_code=402,
+            detail="Choose a Starter, Creator, or Studio plan to generate videos.",
         )
 
 
@@ -144,7 +144,7 @@ async def project_media(
 
 @router.post("/projects", response_model=ProjectResponse, status_code=status.HTTP_201_CREATED)
 async def create_project(payload: CreateProjectRequest, user: CurrentUser = Depends(current_user), pool: asyncpg.Pool = Depends(get_pool)):
-    if user.plan not in {"free", "starter", "creator", "studio"} or (user.plan != "free" and user.subscription_status != "active"):
+    if user.plan not in {"starter", "creator", "studio"} or user.subscription_status != "active":
         raise HTTPException(status_code=402, detail="Choose an active Starter, Creator, or Studio plan to continue")
     enforce_plan_duration(user.plan, payload.duration_seconds)
     credits = estimate_credits(payload.clip_type, payload.duration_seconds, payload.visual_style)
@@ -198,19 +198,12 @@ async def cancel_project(project_id: UUID, user: CurrentUser = Depends(current_u
 
 @router.get("/account/credits", response_model=CreditBalanceResponse)
 async def credit_balance(user: CurrentUser = Depends(current_user), pool: asyncpg.Pool = Depends(get_pool)):
-    if user.plan not in {"free", "starter", "creator", "studio"} or (user.plan != "free" and user.subscription_status != "active"):
+    if user.plan not in {"starter", "creator", "studio"} or user.subscription_status != "active":
         return {"total": 0, "used": 0, "remaining": 0, "cycle_ends_at": None}
-    if user.plan == "free":
-        await pool.execute(
-            """UPDATE credit_accounts SET total_credits=$2+reserved_credits,spent_credits=0,
-               cycle_started_at=date_trunc('month',now()),cycle_ends_at=date_trunc('month',now())+interval '1 month'
-               WHERE user_id=$1 AND cycle_ends_at<=now()""",
-            user.id, FREE_PLAN_MONTHLY_SECONDS,
-        )
     row = await pool.fetchrow("SELECT * FROM credit_accounts WHERE user_id=$1", user.id)
     if not row:
         raise HTTPException(status_code=404, detail="Credit account not found")
-    if user.plan != "free" and row["cycle_ends_at"] <= datetime.now(timezone.utc):
+    if row["cycle_ends_at"] <= datetime.now(timezone.utc):
         return {"total": 0, "used": 0, "remaining": 0, "cycle_ends_at": row["cycle_ends_at"]}
     used = row["spent_credits"] + row["reserved_credits"]
     return {"total":row["total_credits"],"used":used,"remaining":max(0,row["total_credits"]-used),"cycle_ends_at":row["cycle_ends_at"]}

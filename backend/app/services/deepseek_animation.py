@@ -78,19 +78,24 @@ AVAILABLE RUNTIME & VISUAL-FINISHING HELPERS (pre-loaded globals — never redef
 """.strip()
 
 _CRAFT_REFERENCE_SNIPPET = """
-IMAGE-TO-CODED-ANIMATION CRAFT PRINCIPLES (LIVE PER-OBJECT MOTION — NEVER STATIC SLIDESHOWS):
-1. CONVERT THE REFERENCE IMAGE INTO SEPARATE ANIMATABLE CODE OBJECTS:
-   - When a reference keyframe image is attached for a shot, inspect it carefully (exact composition, proportions, silhouettes, colors, lighting, characters, props, and background layers) and translate it into **clean, modular, volumetric Canvas 2D JavaScript** (`shadedShape`, `clayShape`, `paperLayer`, `smoothPath`, gradients).
-   - Decompose the image into **independent transformable layers/objects** (e.g. far sky/clouds, midground scenery, hero character with separate torso/head/eyes/mouth/arms, foreground props/vehicles/mechanisms, lighting & particles) — NEVER draw a static raster image (`drawShotImage` is FORBIDDEN).
-2. ANIMATE THE ACTUAL OBJECTS & CHARACTERS INSIDE THE SCENE (NOT JUST CAMERA ZOOM/PAN):
-   - Every shot MUST have rich, visible **internal object & character motion** driven by `t`:
-     • Characters/Creatures: breathing torso, blinking eyes (with pupils & white catchlights), head tilt/nod, gesturing/waving arms, expression changes, or smooth walk/glide/enter paths.
-     • Objects/Props/Vehicles/Machines: spinning wheels/gears, launching/gliding/bouncing trajectories, opening/closing doors/lids, flickering flames/glows, flowing liquids/signals along `pointOnPath`, spring pop-ins.
-     • World/Environment: drifting clouds, swaying foliage, rippling water, moving light beams, floating dust/sparks/rain.
-   - Camera motion (`cameraRig`) should only be a subtle secondary accent — the objects and characters themselves MUST visibly move!
-   - STRICTLY FORBIDDEN: lazy single-stroke stickmen (`moveTo/lineTo` stick figures) or empty single-fill blobs.
-3. Deterministic & 30 FPS CPU-Fast:
-   - Always pair `g.save()` / `g.restore()` (especially around `translate/rotate/scale`, `globalCompositeOperation`, `g.clip()`, and `cameraRig`). Use `Motion.rng` / `Motion.noise1` (never `Math.random`, `Date`, `performance`, `window`, `document`, `fetch`, `eval`, or `mix()`). Avoid `g.filter`, `getImageData`/`putImageData`, and `shadowBlur > 0` inside tight particle loops.
+STUDIO IMAGE-TO-CODE-TO-ANIMATION CRAFT (UNCONSTRAINED — MAKE EVERY FRAME COME ALIVE):
+1. FAITHFUL VISUAL-GRAPHY TRANSLATION FROM REFERENCE KEYFRAME TO SEPARATED CODE LAYERS:
+   - Study the attached FLUX.2 reference keyframe image like a Lead 2D Animator & Compositor: capture its exact composition, camera angle, focal silhouettes, character proportions & expressive face, outfits, props, motivated light direction, cast shadows, and color palette.
+   - Build rich, volumetric Canvas 2D artwork (`shadedShape`, `clayShape`, `paperLayer`, `smoothPath`, multi-stop linear/radial gradients, rim highlights, specular eye catchlights, atmospheric haze) — NEVER draw a static raster image (`drawShotImage` is FORBIDDEN) and NEVER reduce characters to stickmen or flat unfilled blobs.
+2. TRUE MULTIPLANE DEPTH & PER-OBJECT DECOMPOSITION:
+   - Decompose every scene into independent, transformable layers rendered back-to-front:
+     (1) Far Sky / Backdrop & Atmospheric Gradient (moves at 0.25x parallax)
+     (2) Midground Architecture / Terrain / World (moves at 0.6x parallax)
+     (3) Grounded Contact Shadows tracking the moving subject(s)
+     (4) Hero Character / Subject with SEPARATE articulated transforms (breathing torso, tilting/nodding head, naturally blinking eyes with catchlights, expressive mouth, gesturing/waving arms & limbs, overlapping hair/cape/accessories)
+     (5) Interactive Props / Vehicles / Mechanisms (spinning, gliding, launching, opening, pulsing, flowing along `pointOnPath`)
+     (6) Foreground Framing Silhouettes (1.2x parallax) + Motivated Light Shafts (`lightBeam`, `glow`) & Living Particles (`particles`, embers, dust, rain, ripples)
+3. 12 PRINCIPLES OF ANIMATION (NOT STATIC ZOOM/PAN SLIDESHOWS):
+   - Primary Action: Characters and objects MUST visibly act, react, transform, or travel across the shot using `t`, `Ease`, `Motion`, `ShortcliprStyles.spring`, `ShortcliprStyles.oscillate`, and `ShortcliprStyles.squash`.
+   - Secondary Motion & Follow-Through: Add subtle phase-delayed motion (`t - 0.12`) on hair, cloth, foliage, flames, smoke, reflections, and light flicker so nothing feels rigid.
+   - Motivated Camera: Use subtle camera drift/push-in only as a secondary accent — 90% of the motion MUST come from the living objects and characters inside the scene!
+4. Deterministic & 30 FPS CPU-Fast:
+   - Always pair `g.save()` / `g.restore()` around transforms, `globalCompositeOperation`, `g.clip()`, and `cameraRig`. Use `Motion.rng` / `Motion.noise1` (never `Math.random`, `Date`, `performance`, `window`, `document`, `fetch`, `eval`, or `mix()`). Avoid `g.filter`, `getImageData`/`putImageData`, and `shadowBlur > 0` inside tight particle loops.
 """.strip()
 
 
@@ -101,8 +106,8 @@ class DeepSeekAnimationCompiler:
         self.model = settings.DEEPSEEK_ANIMATION_MODEL
         self.max_output_tokens = settings.DEEPSEEK_MAX_OUTPUT_TOKENS
         self.max_parallel_shots = max(1, min(8, settings.DEEPSEEK_MAX_PARALLEL_SHOTS))
-        self.enable_thinking = getattr(settings, "DEEPSEEK_ENABLE_THINKING", True)
-        self.shared_reasoning_effort = getattr(settings, "DEEPSEEK_CODING_REASONING_EFFORT", "medium") or "medium"
+        self.enable_thinking = False
+        self.shared_reasoning_effort = "none"
         self.client = (
             AsyncOpenAI(
                 api_key=settings.DEEPSEEK_API_KEY,
@@ -880,20 +885,19 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
         image_bytes_map = shot_image_bytes or {}
         shared_prompt = f"""
 ROLE
-You are a senior Canvas 2D Animation Engineer writing a clean, reusable shared JavaScript kit
-for a {logical[0]}x{logical[1]} ({aspect}) animated film (`{style_id}` style).
+You are a Lead 2D Animation Engineer writing a clean, modular shared JavaScript foundation
+for a {logical[0]}x{logical[1]} ({aspect}) Image-to-Code animated film (`{style_id}` style).
 
-TASK (FOUNDATION FOR PER-SHOT IMAGE-TO-CODE ANIMATION)
-Define ONLY:
+TASK (REUSABLE STUDIO KIT FOR PARALLEL IMAGE-TO-CODE SHOTS)
+Define:
 1. `const PALETTE = ...;` (from `visual_direction.palette`) and `const STAGE = {{ ... }};` declaring shared horizon,
-   ground, and focal anchor coordinates for `W={logical[0]}, H={logical[1]}` so every shot aligns cleanly.
-2. **2–4 concise, reusable Canvas 2D shading, character-rigging, and atmosphere helpers** tailored to `{style_id}`
-   (e.g., volumetric shaded fill helper, blinking eye/face helper, ambient light/particle helper).
+   ground, safe-caption boundary, and focal anchor coordinates for `W={logical[0]}, H={logical[1]}`.
+2. Reusable style, lighting, shading, character-acting, and atmosphere helpers tailored to this film's art direction
+   (e.g., volumetric cel/gouache shape brush, blinking expressive eye/face helper, grounded shadow helper, motivated light & particle helper).
    Put a 1-line `//` comment above each function explaining its arguments.
-3. DO NOT write shot-specific scenes here — each shot is compiled in parallel next directly from its visual reference
-   image so every object and character in that shot is independently coded and animated.
-4. CODE BUDGET: Keep this shared foundation compact (**3,000–7,000 characters total**).
-5. Do NOT call `Motion.scene(...)` in this library. Return raw JavaScript only.
+3. Keep functions cleanly parameterized so each parallel Image-to-Code shot can compose its own unique keyframe world,
+   characters, props, and per-object animations on top of this shared visual language.
+4. Do NOT call `Motion.scene(...)` in this library. Return raw JavaScript only.
 
 {_TOOLKIT_REFERENCE}
 
@@ -950,7 +954,7 @@ OUTPUT CONTRACT
 Return ONLY executable JavaScript statements for the body of `drawShot_N(g, t, env, absoluteTime)`.
 - `t` is local shot time in seconds (starts at 0); `absoluteTime` is film time in seconds.
 - `env` has `{{ W: {logical[0]}, H: {logical[1]}, fps: 30, duration: {duration}, k }}`.
-- CODE BUDGET: Write rich, clean, modular Canvas 2D JavaScript (3,500–8,500 characters) that decomposes the attached reference keyframe image into separate, independently animated objects, characters, limbs, props, and background layers. NEVER call `drawShotImage` — convert the visual into 100% live moving code!
+- FULL CREATIVE FREEDOM (NO ARTIFICIAL CODE LIMITS): Write whatever clean, modular, richly layered Canvas 2D JavaScript is needed to faithfully translate the attached reference keyframe into separate, independently animated objects, characters, limbs, props, lighting, and multiplane depth layers. NEVER call `drawShotImage` — make the scene 100% live moving code!
 - Return raw JavaScript statements only (no outer function wrapper, no JSON, no explanation).
 
 AVAILABLE SHARED LIBRARY FUNCTIONS:
@@ -992,12 +996,15 @@ ART DIRECTION:
                     if va else ""
                 )
                 image_guidance = (
-                    "\nATTACHED REFERENCE KEYFRAME IMAGE (IMAGE-TO-CODED-ANIMATION TASK):\n"
-                    "1. Study the attached image carefully: match its exact composition, silhouettes, character/creature faces & outfits, "
-                    "props, lighting, and color palette in clean volumetric Canvas 2D code (`shadedShape`, `clayShape`, `paperLayer`, `smoothPath`, gradients).\n"
-                    "2. Decompose the scene into SEPARATE animated layers/objects (sky/clouds, midground, hero character with separate torso/head/blinking eyes/gesturing arms, moving props/vehicles/mechanisms, foreground particles/glow).\n"
-                    "3. ANIMATE THE OBJECTS INSIDE THE SCENE using `t` (breathing, blinking, waving/gesturing, walking/gliding/launching, rotating gears/wheels, swaying foliage, rippling water, rising smoke/sparks). "
-                    "Do NOT just zoom/pan a static drawing, and NEVER call `drawShotImage`!\n"
+                    "\nATTACHED FLUX.2 REFERENCE KEYFRAME (IMAGE → CODE → LIVE ANIMATION):\n"
+                    "1. Visual Fidelity: Faithfully translate the attached image's exact composition, camera angle, silhouettes, "
+                    "character face/expression/outfit, props, motivated lighting, cast shadows, and color harmony into rich volumetric "
+                    "Canvas 2D code (`shadedShape`, `clayShape`, `paperLayer`, `smoothPath`, multi-stop gradients, rim highlights).\n"
+                    "2. Multiplane Decomposition: Build the scene in separate depth planes & transformable objects "
+                    "(Far Sky/Backdrop -> Midground World -> Grounded Shadows -> Articulated Hero Character/Subject with separate torso/head/blinking eyes/mouth/arms -> Interactive Props/Vehicles/Mechanisms -> Foreground Silhouettes & Motivated Light/Particles).\n"
+                    "3. Living Animation (12 Principles): Drive genuine primary & secondary motion with `t` (breathing, natural eye blinks, "
+                    "head/arm acting, squash & stretch, spring entrances, phase-delayed cloth/foliage/smoke/flames, rotating/gliding/launching objects, "
+                    "multiplane parallax). Never settle for static zoom/pan, and NEVER call `drawShotImage`!\n"
                     + va_line
                 )
 
