@@ -78,22 +78,23 @@ AVAILABLE RUNTIME & VISUAL-FINISHING HELPERS (pre-loaded globals — never redef
 """.strip()
 
 _CRAFT_REFERENCE_SNIPPET = """
-STUDIO IMAGE-TO-CODE-TO-ANIMATION CRAFT (UNCONSTRAINED — MAKE EVERY FRAME COME ALIVE):
-1. FAITHFUL VISUAL-GRAPHY TRANSLATION FROM REFERENCE KEYFRAME TO SEPARATED CODE LAYERS:
-   - Study the attached FLUX.2 reference keyframe image like a Lead 2D Animator & Compositor: capture its exact composition, camera angle, focal silhouettes, character proportions & expressive face, outfits, props, motivated light direction, cast shadows, and color palette.
-   - Build rich, volumetric Canvas 2D artwork (`shadedShape`, `clayShape`, `paperLayer`, `smoothPath`, multi-stop linear/radial gradients, rim highlights, specular eye catchlights, atmospheric haze) — NEVER draw a static raster image (`drawShotImage` is FORBIDDEN) and NEVER reduce characters to stickmen or flat unfilled blobs.
-2. TRUE MULTIPLANE DEPTH & PER-OBJECT DECOMPOSITION:
-   - Decompose every scene into independent, transformable layers rendered back-to-front:
-     (1) Far Sky / Backdrop & Atmospheric Gradient (moves at 0.25x parallax)
-     (2) Midground Architecture / Terrain / World (moves at 0.6x parallax)
-     (3) Grounded Contact Shadows tracking the moving subject(s)
-     (4) Hero Character / Subject with SEPARATE articulated transforms (breathing torso, tilting/nodding head, naturally blinking eyes with catchlights, expressive mouth, gesturing/waving arms & limbs, overlapping hair/cape/accessories)
-     (5) Interactive Props / Vehicles / Mechanisms (spinning, gliding, launching, opening, pulsing, flowing along `pointOnPath`)
+STUDIO IMAGE-TO-CODE-TO-ANIMATION CRAFT (UNCONSTRAINED — SOLID COHESIVE ART + LIVING MOTION):
+1. FAITHFUL VISUAL-GRAPHY TRANSLATION FROM REFERENCE KEYFRAME TO CODE:
+   - Study the attached FLUX.2 reference keyframe image like a Lead 2D Animator & Compositor: capture its exact composition, camera angle, focal silhouettes, proportions, props, motivated light direction, cast shadows, and color palette.
+   - Build rich, volumetric Canvas 2D artwork (`shadedShape`, `clayShape`, `paperLayer`, `smoothPath`, multi-stop linear/radial gradients, rim highlights, atmospheric haze) — NEVER draw a static raster image (`drawShotImage` is FORBIDDEN) and NEVER reduce characters to stickmen or flat unfilled blobs.
+2. SOLID, UNIFIED CHARACTERS & FACES (CRITICAL — NEVER BREAK CHARACTERS INTO FLOATING PIECES):
+   - Whenever a shot includes a character or creature, ALWAYS draw the entire figure as **ONE connected, cohesive silhouette inside a SINGLE `g.save(); g.translate(cx, cy); ... g.restore()` coordinate space**!
+   - NEVER detach or separately translate/rotate body parts (head, eyes, mouth, arms, hair) out of alignment — every limb and neck MUST overlap solidly into the torso, and every facial feature (eyes, brows, nose, mouth, ears, hair) MUST stay locked at fixed local offsets inside the head!
+   - Animate characters cleanly as a unified whole: gentle whole-body breathing/bob, subtle grounded lean/tilt around the base, smooth glide/entrance, and optional in-place eye blink (scaling eye height vertically right at its fixed socket). Never break a character apart into disconnected pieces!
+3. TRUE MULTIPLANE DEPTH & PER-OBJECT SCENE MOTION (NOT STATIC ZOOM/PAN SLIDESHOWS):
+   - Render independent scene layers back-to-front with real motion:
+     (1) Far Sky / Backdrop & Drifting Clouds (0.25x parallax)
+     (2) Midground Architecture / Terrain / World (0.6x parallax)
+     (3) Grounded Contact Shadows tracking moving subjects/vehicles
+     (4) Unified Hero Subject / Character (moving smoothly as one solid connected figure)
+     (5) Independent Moving Props / Vehicles / Mechanisms (spinning wheels/gears, launching/gliding/bouncing paths, opening/pulsing parts, flowing streams along `pointOnPath`)
      (6) Foreground Framing Silhouettes (1.2x parallax) + Motivated Light Shafts (`lightBeam`, `glow`) & Living Particles (`particles`, embers, dust, rain, ripples)
-3. 12 PRINCIPLES OF ANIMATION (NOT STATIC ZOOM/PAN SLIDESHOWS):
-   - Primary Action: Characters and objects MUST visibly act, react, transform, or travel across the shot using `t`, `Ease`, `Motion`, `ShortcliprStyles.spring`, `ShortcliprStyles.oscillate`, and `ShortcliprStyles.squash`.
-   - Secondary Motion & Follow-Through: Add subtle phase-delayed motion (`t - 0.12`) on hair, cloth, foliage, flames, smoke, reflections, and light flicker so nothing feels rigid.
-   - Motivated Camera: Use subtle camera drift/push-in only as a secondary accent — 90% of the motion MUST come from the living objects and characters inside the scene!
+   - Use subtle camera drift/push-in only as a secondary accent — 90% of the motion MUST come from the living objects, environment, and cohesive subjects inside the scene!
 4. Deterministic & 30 FPS CPU-Fast:
    - Always pair `g.save()` / `g.restore()` around transforms, `globalCompositeOperation`, `g.clip()`, and `cameraRig`. Use `Motion.rng` / `Motion.noise1` (never `Math.random`, `Date`, `performance`, `window`, `document`, `fetch`, `eval`, or `mix()`). Avoid `g.filter`, `getImageData`/`putImageData`, and `shadowBlur > 0` inside tight particle loops.
 """.strip()
@@ -919,8 +920,8 @@ TASK (REUSABLE STUDIO KIT FOR PARALLEL IMAGE-TO-CODE SHOTS)
 Define:
 1. `const PALETTE = ...;` (from `visual_direction.palette`) and `const STAGE = {{ ... }};` declaring shared horizon,
    ground, safe-caption boundary, and focal anchor coordinates for `W={logical[0]}, H={logical[1]}`.
-2. Reusable style, lighting, shading, character-acting, and atmosphere helpers tailored to this film's art direction
-   (e.g., volumetric cel/gouache shape brush, blinking expressive eye/face helper, grounded shadow helper, motivated light & particle helper).
+2. Reusable style, lighting, shading, and atmosphere helpers tailored to this film's art direction
+   (e.g., volumetric cel/gouache shape brush, grounded shadow helper, motivated light & particle helper).
    Put a 1-line `//` comment above each function explaining its arguments.
 3. Keep functions cleanly parameterized so each parallel Image-to-Code shot can compose its own unique keyframe world,
    characters, props, and per-object animations on top of this shared visual language.
@@ -981,7 +982,7 @@ OUTPUT CONTRACT
 Return ONLY executable JavaScript statements for the body of `drawShot_N(g, t, env, absoluteTime)`.
 - `t` is local shot time in seconds (starts at 0); `absoluteTime` is film time in seconds.
 - `env` has `{{ W: {logical[0]}, H: {logical[1]}, fps: 30, duration: {duration}, k }}`.
-- FULL CREATIVE FREEDOM (NO ARTIFICIAL CODE LIMITS): Write whatever clean, modular, richly layered Canvas 2D JavaScript is needed to faithfully translate the attached reference keyframe into separate, independently animated objects, characters, limbs, props, lighting, and multiplane depth layers. NEVER call `drawShotImage` — make the scene 100% live moving code!
+- FULL CREATIVE FREEDOM (NO ARTIFICIAL CODE LIMITS): Write clean, modular, richly layered Canvas 2D JavaScript that faithfully translates the attached reference keyframe into multiplane depth layers and independently animated scene objects, props, vehicles, and lighting — while keeping every character/creature drawn as ONE solid, connected figure (never floating or detached body/face pieces!). NEVER call `drawShotImage`.
 - Return raw JavaScript statements only (no outer function wrapper, no JSON, no explanation).
 
 AVAILABLE SHARED LIBRARY FUNCTIONS:
@@ -1025,13 +1026,13 @@ ART DIRECTION:
                 image_guidance = (
                     "\nATTACHED FLUX.2 REFERENCE KEYFRAME (IMAGE → CODE → LIVE ANIMATION):\n"
                     "1. Visual Fidelity: Faithfully translate the attached image's exact composition, camera angle, silhouettes, "
-                    "character face/expression/outfit, props, motivated lighting, cast shadows, and color harmony into rich volumetric "
+                    "props, motivated lighting, cast shadows, and color harmony into rich volumetric "
                     "Canvas 2D code (`shadedShape`, `clayShape`, `paperLayer`, `smoothPath`, multi-stop gradients, rim highlights).\n"
-                    "2. Multiplane Decomposition: Build the scene in separate depth planes & transformable objects "
-                    "(Far Sky/Backdrop -> Midground World -> Grounded Shadows -> Articulated Hero Character/Subject with separate torso/head/blinking eyes/mouth/arms -> Interactive Props/Vehicles/Mechanisms -> Foreground Silhouettes & Motivated Light/Particles).\n"
-                    "3. Living Animation (12 Principles): Drive genuine primary & secondary motion with `t` (breathing, natural eye blinks, "
-                    "head/arm acting, squash & stretch, spring entrances, phase-delayed cloth/foliage/smoke/flames, rotating/gliding/launching objects, "
-                    "multiplane parallax). Never settle for static zoom/pan, and NEVER call `drawShotImage`!\n"
+                    "2. Unified Characters & Multiplane Layers: Keep any character or creature as ONE solid, connected figure inside a single transform "
+                    "(overlapping neck/shoulders/limbs and fixed facial features inside the head — NEVER detached floating pieces!). "
+                    "Separate the scene's depth planes & independent objects (Far Sky/Clouds -> Midground World -> Grounded Shadows -> Unified Hero Subject -> Moving Props/Vehicles/Mechanisms -> Foreground Silhouettes & Motivated Light/Particles).\n"
+                    "3. Living Scene Motion: Animate objects, props, vehicles, clouds, foliage, water, light beams, particles, and smooth whole-body subject breathing/gliding with `t`. "
+                    "Never settle for static zoom/pan, and NEVER call `drawShotImage`!\n"
                     + va_line
                 )
 

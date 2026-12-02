@@ -483,7 +483,7 @@ VISUAL-GRAPHY & CINEMATOGRAPHY PRINCIPLES (UNCONSTRAINED — MAKE EVERY FRAME CI
    - Describe ONLY positive visual details (never write "no text", "no watermark", "no blur").
 3. True Per-Object Animation (Image → Code → Living Motion):
    - Every shot MUST specify concrete internal movement (`subject_micro_motion`, `environment_motion`, `visual_change`):
-     • Characters: expressive blinking, breathing, head turn/nod, gesturing/waving arms, walking/gliding/leaping, emotional expression shift.
+     • Characters (when present): natural unified whole-body motion (gentle breathing/bob, grounded lean, smooth glide/entrance, in-place eye blink) — keep character bodies cohesive and grounded.
      • Objects/Machines/Vehicles: rotating gears/wheels, launching/gliding/bouncing paths, glowing/pulsing energy, opening/transforming parts, flowing particles.
      • Environment: multiplane parallax depth, drifting clouds, swaying foliage, rippling water, moving light shafts, embers/rain/snow/dust.
 
