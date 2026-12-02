@@ -104,19 +104,18 @@ class DeepSeekAnimationCompiler:
     """Compiles a Visual Bible + Storyboard into cohesive, pure Canvas 2D films."""
 
     def __init__(self, settings: Settings):
-        self.model = settings.DEEPSEEK_ANIMATION_MODEL
+        self.model = settings.OPENAI_LUNA_MODEL or "gpt-6-luna"
         self.max_output_tokens = settings.DEEPSEEK_MAX_OUTPUT_TOKENS
         self.max_parallel_shots = max(1, min(8, settings.DEEPSEEK_MAX_PARALLEL_SHOTS))
         self.enable_thinking = False
         self.shared_reasoning_effort = "none"
         self.client = (
             AsyncOpenAI(
-                api_key=settings.DEEPSEEK_API_KEY,
-                base_url="https://api.deepseek.com",
+                api_key=settings.OPENAI_API_KEY,
                 timeout=360.0,
                 max_retries=0,
             )
-            if settings.DEEPSEEK_API_KEY else None
+            if settings.OPENAI_API_KEY else None
         )
         self.node = os.getenv("NODE_BINARY", shutil.which("node") or "")
         self.validator_script = self._resolve_validator_script()
@@ -192,7 +191,7 @@ class DeepSeekAnimationCompiler:
     ) -> str:
         """Generate raw JavaScript (optionally multimodal Vision-to-Code); strips markdown fences cleanly."""
         if self.client is None:
-            raise RuntimeError("DEEPSEEK_API_KEY is not configured")
+            raise RuntimeError("OPENAI_API_KEY is not configured")
         request_started = asyncio.get_running_loop().time()
         user_content: Any = user_prompt
         if images:
@@ -214,26 +213,19 @@ class DeepSeekAnimationCompiler:
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_content},
             ],
-            "max_tokens": token_limit,
+            "max_completion_tokens": token_limit,
+            "reasoning_effort": (reasoning_effort or self.shared_reasoning_effort) if enable_thinking else "none",
         }
-        if enable_thinking:
-            kwargs["reasoning_effort"] = reasoning_effort or self.shared_reasoning_effort
-            kwargs["extra_body"] = {"thinking": {"type": "enabled"}}
-        else:
-            kwargs["reasoning_effort"] = "none"
-            kwargs["extra_body"] = {"thinking": {"type": "disabled"}}
 
         try:
             response = await self.client.chat.completions.create(**kwargs)
         except Exception as api_err:
-            # If the multimodal endpoint rejects thinking+image together, retry cleanly with thinking disabled.
-            if images and enable_thinking and "400" in str(api_err):
+            if "reasoning_effort" in str(api_err) and "reasoning_effort" in kwargs:
                 logger.warning(
-                    "deepseek.animation.vision_thinking_fallback",
+                    "openai.animation.reasoning_effort_fallback",
                     extra={"label": label, "error": str(api_err)[:300]},
                 )
-                kwargs["reasoning_effort"] = "none"
-                kwargs["extra_body"] = {"thinking": {"type": "disabled"}}
+                kwargs.pop("reasoning_effort", None)
                 response = await self.client.chat.completions.create(**kwargs)
             else:
                 raise
@@ -249,7 +241,7 @@ class DeepSeekAnimationCompiler:
             "model": self.model,
             "label": label,
             "thinking_enabled": enable_thinking,
-            "reasoning_effort": kwargs["reasoning_effort"],
+            "reasoning_effort": kwargs.get("reasoning_effort", "none"),
             "latency_ms": latency_ms,
             "finish_reason": finish_reason,
             "prompt_tokens": getattr(usage, "prompt_tokens", None),
@@ -1082,7 +1074,7 @@ STORYBOARD:
         shot_image_bytes: dict[int, tuple[bytes, str]] | None = None,
     ) -> dict[str, Any]:
         if self.client is None:
-            raise RuntimeError("DEEPSEEK_API_KEY is not configured")
+            raise RuntimeError("OPENAI_API_KEY is not configured")
         resolved_shot_assets: dict[str, dict[str, Any]] = {}
         raw_assets = shot_assets if shot_assets is not None else plan.get("shot_assets")
         if isinstance(raw_assets, dict):
@@ -1157,7 +1149,7 @@ STORYBOARD:
                     shot_assets=resolved_shot_assets,
                 )
             except (ValueError, RuntimeError) as single_pass_error:
-                if "DEEPSEEK_API_KEY" in str(single_pass_error):
+                if "OPENAI_API_KEY" in str(single_pass_error):
                     raise
                 logger.warning(
                     "deepseek.animation.single_pass_fallback",
@@ -1284,7 +1276,7 @@ STORYBOARD:
     ) -> dict[str, Any]:
         """Surgically fix a Chromium runtime_preflight error (e.g. TypeError/ReferenceError) using the stack trace."""
         if self.client is None:
-            raise RuntimeError("DEEPSEEK_API_KEY is not configured")
+            raise RuntimeError("OPENAI_API_KEY is not configured")
         if not isinstance(repair_bundle, dict):
             raise ValueError("Missing repair_bundle for runtime error repair")
         shared_js = repair_bundle.get("shared_js")
@@ -1325,7 +1317,7 @@ STORYBOARD:
     ) -> dict[str, Any]:
         """Repair identified shared drawing helpers from Vision QA findings."""
         if self.client is None:
-            raise RuntimeError("DEEPSEEK_API_KEY is not configured")
+            raise RuntimeError("OPENAI_API_KEY is not configured")
         if not isinstance(repair_bundle, dict) or repair_bundle.get("schema_version") not in {1, 2}:
             raise ValueError("Unsupported or missing shared-helper repair bundle")
         if not isinstance(helper_names, list) or not 1 <= len(helper_names) <= 3:
@@ -1400,7 +1392,7 @@ RULES:
     ) -> dict[str, Any]:
         """Regenerate one shot body from Vision QA findings while keeping all other code stable."""
         if self.client is None:
-            raise RuntimeError("DEEPSEEK_API_KEY is not configured")
+            raise RuntimeError("OPENAI_API_KEY is not configured")
         if not isinstance(repair_bundle, dict) or repair_bundle.get("schema_version") not in {1, 2}:
             raise ValueError("Unsupported or missing shot repair bundle")
         shots = repair_bundle.get("shots")

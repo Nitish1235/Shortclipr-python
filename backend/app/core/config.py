@@ -26,16 +26,22 @@ class Settings(BaseSettings):
     JWT_SECRET: str = "development-only-change-me"
     JWT_EXPIRY_DAYS: int = 7
 
+    OPENAI_API_KEY: str = ""
+    OPENAI_LUNA_MODEL: str = "gpt-6-luna"
+    OPENAI_TERRA_MODEL: str = "gpt-6.1-terra"
+    OPENAI_REASONING_EFFORT_LUNA: str = "none"
+    OPENAI_REASONING_EFFORT_TERRA: str = "medium"
+
     DEEPSEEK_API_KEY: str = ""
-    DEEPSEEK_STORY_MODEL: str = "deepseek-flash"
-    DEEPSEEK_ANIMATION_MODEL: str = "deepseek-flash"
-    DEEPSEEK_VISUAL_QA_MODEL: str = "deepseek-flash"
-    DEEPSEEK_IMAGE_ANALYZER_MODEL: str = "deepseek-flash"
+    DEEPSEEK_STORY_MODEL: str = "gpt-6-luna"
+    DEEPSEEK_ANIMATION_MODEL: str = "gpt-6-luna"
+    DEEPSEEK_VISUAL_QA_MODEL: str = "gpt-6-luna"
+    DEEPSEEK_IMAGE_ANALYZER_MODEL: str = "gpt-6-luna"
     DEEPSEEK_ENABLE_VISUAL_QA: bool = False
     DEEPSEEK_ENABLE_SHOT_REPAIR: bool = False
     DEEPSEEK_ENABLE_IMAGE_ANALYSIS: bool = True
     DEEPSEEK_ENABLE_THINKING: bool = False
-    DEEPSEEK_REASONING_EFFORT: str = "none"  # legacy fallback; stage policies below take precedence
+    DEEPSEEK_REASONING_EFFORT: str = "none"
     DEEPSEEK_PLANNING_REASONING_EFFORT: str = "none"
     DEEPSEEK_CODING_REASONING_EFFORT: str = "none"
     DEEPSEEK_PLAN_MAX_OUTPUT_TOKENS: int = 32768
@@ -50,10 +56,6 @@ class Settings(BaseSettings):
     RUNWARE_IMAGE_STEPS: int = 4
     RUNWARE_CFG_SCALE: float = 1.0
     RUNWARE_MAX_PARALLEL_IMAGES: int = 4
-    OPENAI_LUNA_MODEL: str = "gpt-6-luna"
-    OPENAI_TERRA_MODEL: str = "gpt-6.1-terra"
-    OPENAI_REASONING_EFFORT_LUNA: str = "low"
-    OPENAI_REASONING_EFFORT_TERRA: str = "medium"
 
     UNREALSPEECH_API_KEY: str = ""
     UNREALSPEECH_API_BASE: str = "https://api.v8.unrealspeech.com"
@@ -126,7 +128,7 @@ class Settings(BaseSettings):
             },
             "api-worker": {
                 "SUPABASE_DB_URL": self.SUPABASE_DB_URL,
-                "DEEPSEEK_API_KEY": self.DEEPSEEK_API_KEY,
+                "OPENAI_API_KEY": self.OPENAI_API_KEY,
                 "UNREALSPEECH_API_KEY": self.UNREALSPEECH_API_KEY,
                 "GCS_BUCKET_NAME": self.GCS_BUCKET_NAME,
                 "INTERNAL_TASK_SECRET": self.INTERNAL_TASK_SECRET,
@@ -158,8 +160,8 @@ class Settings(BaseSettings):
                 missing.append("GOOGLE_CLIENT_ID (must be a Google Web client ID)")
         if self.DB_POOL_MIN_SIZE < 1 or self.DB_POOL_MAX_SIZE < self.DB_POOL_MIN_SIZE:
             missing.append("DB pool sizing")
-        if self.SERVICE_ROLE == "ffmpeg-worker" and self.DEEPSEEK_ENABLE_SHOT_REPAIR and not self.DEEPSEEK_API_KEY:
-            missing.append("DEEPSEEK_API_KEY (required when shot repair is enabled)")
+        if self.SERVICE_ROLE == "ffmpeg-worker" and self.DEEPSEEK_ENABLE_SHOT_REPAIR and not self.OPENAI_API_KEY:
+            missing.append("OPENAI_API_KEY (required when shot repair is enabled)")
         if self.SERVICE_ROLE == "ffmpeg-worker" and self.DEEPSEEK_ENABLE_SHOT_REPAIR and not self.DEEPSEEK_ENABLE_VISUAL_QA:
             missing.append("DEEPSEEK_ENABLE_VISUAL_QA (must be true when shot repair is enabled)")
         if self.MAX_LANDING_MEDIA_BYTES < 1:

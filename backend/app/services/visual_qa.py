@@ -29,16 +29,15 @@ class VisualQualityReviewer:
     """Compare sampled rendered frames with the supplied visual bible and storyboard."""
 
     def __init__(self, settings: Settings):
-        self.model = settings.DEEPSEEK_VISUAL_QA_MODEL
+        self.model = getattr(settings, "OPENAI_LUNA_MODEL", "gpt-6-luna") or "gpt-6-luna"
         self.enabled = getattr(settings, "DEEPSEEK_ENABLE_VISUAL_QA", True)
         self.client = (
             AsyncOpenAI(
-                api_key=settings.DEEPSEEK_API_KEY,
-                base_url="https://api.deepseek.com",
+                api_key=settings.OPENAI_API_KEY,
                 timeout=75.0,
                 max_retries=0,
             )
-            if settings.DEEPSEEK_API_KEY else None
+            if settings.OPENAI_API_KEY else None
         )
 
     @staticmethod
@@ -308,7 +307,7 @@ class VisualQualityReviewer:
         if not self.enabled:
             return {"status": "skipped", "reason": "visual_qa_disabled", "repair_policy": "report_only"}
         if self.client is None:
-            return {"status": "skipped", "reason": "deepseek_api_key_not_configured", "repair_policy": "report_only"}
+            return {"status": "skipped", "reason": "openai_api_key_not_configured", "repair_policy": "report_only"}
         if not contact_sheet_path.is_file():
             return {"status": "skipped", "reason": "contact_sheet_missing", "repair_policy": "report_only"}
         size = contact_sheet_path.stat().st_size
@@ -490,9 +489,9 @@ SAMPLE INDEX / SHOT / TIME MAPPING:
 
 Review the supplied frames now. Be candid, concise and evidence-specific.""".strip()
         encoded = base64.b64encode(contact_sheet_path.read_bytes()).decode("ascii")
-        response = await self.client.chat.completions.create(
-            model=self.model,
-            messages=[
+        req_kwargs: dict[str, Any] = {
+            "model": self.model,
+            "messages": [
                 {
                     "role": "system",
                     "content": "You are a rigorous visual QA reviewer for deterministic 2D animated explainers. Return JSON only.",
@@ -511,11 +510,18 @@ Review the supplied frames now. Be candid, concise and evidence-specific.""".str
                     ],
                 },
             ],
-            response_format={"type": "json_object"},
-            max_tokens=5000,
-            reasoning_effort="none",
-            extra_body={"thinking": {"type": "disabled"}},
-        )
+            "response_format": {"type": "json_object"},
+            "max_completion_tokens": 5000,
+            "reasoning_effort": "none",
+        }
+        try:
+            response = await self.client.chat.completions.create(**req_kwargs)
+        except Exception as api_err:
+            if "reasoning_effort" in str(api_err) and "reasoning_effort" in req_kwargs:
+                req_kwargs.pop("reasoning_effort", None)
+                response = await self.client.chat.completions.create(**req_kwargs)
+            else:
+                raise
         message = response.choices[0].message if response.choices else None
         raw = (message.content or "").strip() if message else ""
         if not raw:

@@ -119,23 +119,22 @@ def validate_visual_analysis(raw: Any, scene: dict[str, Any] | None = None) -> d
 
 
 class ShotImageAnalyzer:
-    """Analyzes generated Runware shot images using DeepSeek Vision."""
+    """Analyzes generated Runware shot images using OpenAI Vision (gpt-6-luna)."""
 
     def __init__(self, settings: Settings):
-        self.model = getattr(settings, "DEEPSEEK_IMAGE_ANALYZER_MODEL", "deepseek-flash")
+        self.model = getattr(settings, "OPENAI_LUNA_MODEL", "gpt-6-luna") or "gpt-6-luna"
         self.enabled = bool(
-            settings.DEEPSEEK_API_KEY
+            settings.OPENAI_API_KEY
             and getattr(settings, "DEEPSEEK_ENABLE_IMAGE_ANALYSIS", True)
         )
         self.max_parallel = max(1, min(6, int(getattr(settings, "RUNWARE_MAX_PARALLEL_IMAGES", 4))))
         self.client = (
             AsyncOpenAI(
-                api_key=settings.DEEPSEEK_API_KEY,
-                base_url="https://api.deepseek.com",
+                api_key=settings.OPENAI_API_KEY,
                 timeout=60.0,
                 max_retries=0,
             )
-            if settings.DEEPSEEK_API_KEY else None
+            if settings.OPENAI_API_KEY else None
         )
 
     async def analyze_image(
@@ -177,9 +176,9 @@ RULES:
 """.strip()
 
         try:
-            response = await self.client.chat.completions.create(
-                model=self.model,
-                messages=[
+            req_kwargs: dict[str, Any] = {
+                "model": self.model,
+                "messages": [
                     {
                         "role": "system",
                         "content": "You are a precise cinematography vision analyzer. Return valid JSON only.",
@@ -198,11 +197,18 @@ RULES:
                         ],
                     },
                 ],
-                response_format={"type": "json_object"},
-                max_tokens=600,
-                reasoning_effort="none",
-                extra_body={"thinking": {"type": "disabled"}},
-            )
+                "response_format": {"type": "json_object"},
+                "max_completion_tokens": 600,
+                "reasoning_effort": "none",
+            }
+            try:
+                response = await self.client.chat.completions.create(**req_kwargs)
+            except Exception as api_err:
+                if "reasoning_effort" in str(api_err) and "reasoning_effort" in req_kwargs:
+                    req_kwargs.pop("reasoning_effort", None)
+                    response = await self.client.chat.completions.create(**req_kwargs)
+                else:
+                    raise
             message = response.choices[0].message if response.choices else None
             raw = (message.content or "").strip() if message else ""
             if not raw:

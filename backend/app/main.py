@@ -81,7 +81,7 @@ async def lifespan(app: FastAPI):
         )
         app.state.runtime_repairer=(
             app.state.shot_repairer
-            or (DeepSeekAnimationCompiler(settings) if settings.DEEPSEEK_API_KEY else None)
+            or (DeepSeekAnimationCompiler(settings) if settings.OPENAI_API_KEY else None)
         )
         if settings.APP_ENV.lower() == "production":
             await app.state.renderer.preflight()

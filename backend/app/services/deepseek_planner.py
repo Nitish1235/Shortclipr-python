@@ -111,18 +111,17 @@ class DeepSeekStoryPlanner:
     """
 
     def __init__(self, settings: Settings):
-        self.model = settings.DEEPSEEK_STORY_MODEL
+        self.model = settings.OPENAI_LUNA_MODEL or "gpt-6-luna"
         self.enable_thinking = False
         self.reasoning_effort = "none"
         self.max_output_tokens = settings.DEEPSEEK_PLAN_MAX_OUTPUT_TOKENS
         self.client = (
             AsyncOpenAI(
-                api_key=settings.DEEPSEEK_API_KEY,
-                base_url="https://api.deepseek.com",
+                api_key=settings.OPENAI_API_KEY,
                 timeout=240.0,
                 max_retries=0,
             )
-            if settings.DEEPSEEK_API_KEY else None
+            if settings.OPENAI_API_KEY else None
         )
 
     async def _json_completion(
@@ -134,7 +133,7 @@ class DeepSeekStoryPlanner:
         max_tokens: int,
     ) -> dict[str, Any]:
         if self.client is None:
-            raise RuntimeError("DEEPSEEK_API_KEY is not configured")
+            raise RuntimeError("OPENAI_API_KEY is not configured")
 
         kwargs: dict[str, Any] = {
             "model": self.model,
@@ -143,18 +142,20 @@ class DeepSeekStoryPlanner:
                 {"role": "user", "content": user_prompt},
             ],
             "response_format": {"type": "json_object"},
-            "max_tokens": min(self.max_output_tokens, max_tokens),
+            "max_completion_tokens": min(self.max_output_tokens, max_tokens),
+            "reasoning_effort": self.reasoning_effort,
         }
-        if self.enable_thinking:
-            kwargs["reasoning_effort"] = self.reasoning_effort
-            kwargs["extra_body"] = {"thinking": {"type": "enabled"}}
-        else:
-            kwargs["reasoning_effort"] = "none"
-            kwargs["extra_body"] = {"thinking": {"type": "disabled"}}
 
         last_error: Exception | None = None
         for attempt in range(2):
-            response = await self.client.chat.completions.create(**kwargs)
+            try:
+                response = await self.client.chat.completions.create(**kwargs)
+            except Exception as api_err:
+                if "reasoning_effort" in str(api_err) and "reasoning_effort" in kwargs:
+                    kwargs.pop("reasoning_effort", None)
+                    response = await self.client.chat.completions.create(**kwargs)
+                else:
+                    raise
             choice = response.choices[0] if response.choices else None
             message = choice.message if choice else None
             raw = (message.content or "").strip() if message else ""
@@ -520,7 +521,7 @@ Return exactly {beat_count} scenes indexed 0..{beat_count - 1}.
         on_stage_progress: Callable[[int], Awaitable[None]] | None = None,
     ) -> dict[str, Any]:
         if self.client is None:
-            raise RuntimeError("DEEPSEEK_API_KEY is not configured")
+            raise RuntimeError("OPENAI_API_KEY is not configured")
 
         async def _report(pct: int) -> None:
             if on_stage_progress is not None:

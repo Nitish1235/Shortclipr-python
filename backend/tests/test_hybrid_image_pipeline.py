@@ -105,8 +105,9 @@ class ShotImageAnalyzerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(cleaned["recommended_fx"], ["sunbeams", "rain"])
 
     async def test_analyzer_parses_mocked_vision_response(self):
-        settings = Settings(DEEPSEEK_API_KEY="ds-test-key", DEEPSEEK_ENABLE_IMAGE_ANALYSIS=True)
+        settings = Settings(OPENAI_API_KEY="sk-test-key", DEEPSEEK_ENABLE_IMAGE_ANALYSIS=True)
         analyzer = ShotImageAnalyzer(settings)
+        self.assertEqual(analyzer.model, "gpt-6-luna")
         payload = {
             "visual_summary": "Astronaut floating above Earth.",
             "focal_point": {"x": 0.48, "y": 0.38},
@@ -143,7 +144,7 @@ class ShotImageAnalyzerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["recommended_camera"], "drift_focus")
 
     async def test_analyzer_returns_fallback_when_disabled(self):
-        settings = Settings(DEEPSEEK_API_KEY="", DEEPSEEK_ENABLE_IMAGE_ANALYSIS=False)
+        settings = Settings(OPENAI_API_KEY="", DEEPSEEK_ENABLE_IMAGE_ANALYSIS=False)
         analyzer = ShotImageAnalyzer(settings)
         img = GeneratedShotImage(
             shot_index=0, image_bytes=b"123", mime_type="image/jpeg",
@@ -168,8 +169,9 @@ class HybridCompilerAndEngineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(validated[2]["visual_mode"], "coded")
 
     async def test_assembled_hybrid_film_passes_node_ast_linker_and_vm_preflight(self):
-        settings = Settings(DEEPSEEK_API_KEY="ds-test-key")
+        settings = Settings(OPENAI_API_KEY="sk-test-key")
         compiler = DeepSeekAnimationCompiler(settings)
+        self.assertEqual(compiler.model, "gpt-6-luna")
         shared_js = "const PALETTE = { bg: '#0d1526', primary: '#38bdf8', accent: '#facc15' };"
         shots = [
             {
@@ -249,14 +251,15 @@ class HybridCompilerAndEngineTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(proc.returncode, 0, f"Hybrid scene failed Node VM execution: {stderr.decode(errors='replace')}")
 
     async def test_multimodal_vision_code_completion_sends_image_url_and_handles_thinking_fallback(self):
-        settings = Settings(DEEPSEEK_API_KEY="ds-test-key")
+        settings = Settings(OPENAI_API_KEY="sk-test-key")
         compiler = DeepSeekAnimationCompiler(settings)
+        self.assertEqual(compiler.model, "gpt-6-luna")
         calls = []
 
         async def fake_create(**kwargs):
             calls.append(kwargs)
-            if len(calls) == 1 and kwargs.get("extra_body", {}).get("thinking", {}).get("type") == "enabled":
-                raise RuntimeError("Error code: 400 - thinking is not supported with image inputs")
+            if len(calls) == 1 and "reasoning_effort" in kwargs:
+                raise RuntimeError("Error code: 400 - unsupported parameter reasoning_effort")
             return SimpleNamespace(
                 choices=[SimpleNamespace(message=SimpleNamespace(content="g.fillStyle = PALETTE.bg; g.fillRect(0, 0, env.W, env.H);"), finish_reason="stop")],
                 usage=None,
@@ -270,16 +273,18 @@ class HybridCompilerAndEngineTests(unittest.IsolatedAsyncioTestCase):
             "Convert attached image into animated Canvas 2D",
             4096,
             label="Shot 1 (image-to-code)",
-            enable_thinking=True,
+            enable_thinking=False,
             images=[(b"\xff\xd8\xff\xe0" + b"\x00" * 100, "image/jpeg")],
         )
         self.assertIn("g.fillRect", code)
         self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0]["model"], "gpt-6-luna")
+        self.assertEqual(calls[0]["max_completion_tokens"], 4096)
         user_msg = calls[0]["messages"][1]["content"]
         self.assertIsInstance(user_msg, list)
         self.assertEqual(user_msg[1]["type"], "image_url")
         self.assertTrue(user_msg[1]["image_url"]["url"].startswith("data:image/jpeg;base64,"))
-        self.assertEqual(calls[1]["extra_body"], {"thinking": {"type": "disabled"}})
+        self.assertNotIn("reasoning_effort", calls[1])
 
     def test_planner_json_recovery_handles_missing_eof_brace_and_trailing_comma(self):
         # Exact failure mode from production logs: valid JSON missing final '}' at EOF.
@@ -289,7 +294,7 @@ class HybridCompilerAndEngineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(parsed["visual_direction"]["palette"]["bg"], "#0d1526")
 
     async def test_code_completion_strips_stray_markdown_fences_and_syntax_finder_pinpoints_unclosed_backtick(self):
-        settings = Settings(DEEPSEEK_API_KEY="ds-test-key")
+        settings = Settings(OPENAI_API_KEY="sk-test-key")
         compiler = DeepSeekAnimationCompiler(settings)
         compiler.client = SimpleNamespace(
             chat=SimpleNamespace(
