@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock
 from app.core.config import Settings
 from app.services.animation_contracts import validate_scene_plan
 from app.services.deepseek_animation import DeepSeekAnimationCompiler
+from app.services.deepseek_planner import _parse_json_object
 from app.services.image_analyzer import (
     ShotImageAnalyzer,
     default_visual_analysis,
@@ -278,6 +279,13 @@ class HybridCompilerAndEngineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(user_msg[1]["type"], "image_url")
         self.assertTrue(user_msg[1]["image_url"]["url"].startswith("data:image/jpeg;base64,"))
         self.assertEqual(calls[1]["extra_body"], {"thinking": {"type": "disabled"}})
+
+    def test_planner_json_recovery_handles_missing_eof_brace_and_trailing_comma(self):
+        # Exact failure mode from production logs: valid JSON missing final '}' at EOF.
+        truncated = '{"style_id":"cinematic-editorial","style_notes":"bold 2D","visual_direction":{"palette":{"bg":"#0d1526",}}'
+        parsed = _parse_json_object(truncated)
+        self.assertEqual(parsed["style_id"], "cinematic-editorial")
+        self.assertEqual(parsed["visual_direction"]["palette"]["bg"], "#0d1526")
 
 
 if __name__ == "__main__":

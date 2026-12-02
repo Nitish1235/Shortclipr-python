@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from typing import Any, Awaitable, Callable
 
 from openai import AsyncOpenAI
@@ -19,6 +20,83 @@ logger = logging.getLogger(__name__)
 
 def _compact_json(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def _close_truncated_json(text: str) -> str:
+    """Close unclosed quotes/brackets/braces when a model stops 1–2 delimiters short at EOF."""
+    s = text.strip()
+    in_string = False
+    escape = False
+    stack: list[str] = []
+    for ch in s:
+        if in_string:
+            if escape:
+                escape = False
+            elif ch == "\\":
+                escape = True
+            elif ch == '"':
+                in_string = False
+            continue
+        if ch == '"':
+            in_string = True
+        elif ch == "{":
+            stack.append("}")
+        elif ch == "[":
+            stack.append("]")
+        elif ch in ("}", "]") and stack and stack[-1] == ch:
+            stack.pop()
+    if in_string:
+        s += '"'
+    s = re.sub(r",\s*$", "", s)
+    if stack:
+        s += "".join(reversed(stack))
+    return s
+
+
+def _parse_json_object(raw: str) -> dict[str, Any]:
+    """Parse a JSON object robustly, recovering from markdown fences, trailing commas, or missing EOF braces."""
+    text = raw.strip()
+    fenced = re.search(r"```(?:json)?\s*\n([\s\S]*?)\n```", text, re.IGNORECASE)
+    if fenced:
+        text = fenced.group(1).strip()
+    elif text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
+        text = re.sub(r"\s*```$", "", text).strip()
+
+    candidates = [text]
+    first_brace = text.find("{")
+    if first_brace > 0:
+        candidates.append(text[first_brace:])
+
+    last_err: Exception | None = None
+    for candidate in candidates:
+        for attempt_text in (
+            candidate,
+            re.sub(r",(\s*[}\]])", r"\1", candidate),
+            _close_truncated_json(re.sub(r",(\s*[}\]])", r"\1", candidate)),
+        ):
+            try:
+                parsed = json.loads(attempt_text)
+                if isinstance(parsed, dict):
+                    return parsed
+            except json.JSONDecodeError as exc:
+                last_err = exc
+    if last_err is not None:
+        raise last_err
+    raise ValueError("DeepSeek stage must return a JSON object")
+
+
+async def _gather_cancel_siblings(*coroutines):
+    """Cancel sibling planner stages immediately if one fails so no stray TTS starts."""
+    tasks = [asyncio.create_task(coro) for coro in coroutines]
+    try:
+        return await asyncio.gather(*tasks)
+    except BaseException:
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        raise
 
 
 class DeepSeekStoryPlanner:
@@ -74,43 +152,56 @@ class DeepSeekStoryPlanner:
             kwargs["reasoning_effort"] = "none"
             kwargs["extra_body"] = {"thinking": {"type": "disabled"}}
 
-        response = await self.client.chat.completions.create(**kwargs)
-        choice = response.choices[0] if response.choices else None
-        message = choice.message if choice else None
-        raw = (message.content or "").strip() if message else ""
-        usage = response.usage
-        usage_info = {
-            "prompt_tokens": getattr(usage, "prompt_tokens", None),
-            "completion_tokens": getattr(usage, "completion_tokens", None),
-            "reasoning_tokens": getattr(getattr(usage, "completion_tokens_details", None), "reasoning_tokens", None),
-        }
-        logger.info(
-            "deepseek.story.stage_response",
-            extra={
-                "stage": stage,
-                "model": self.model,
-                "thinking_enabled": self.enable_thinking,
-                "reasoning_effort": self.reasoning_effort if self.enable_thinking else "none",
-                "finish_reason": getattr(choice, "finish_reason", None),
-                **usage_info,
-            },
-        )
-        if not raw:
-            finish_reason = getattr(choice, "finish_reason", None)
-            raise RuntimeError(
-                f"DeepSeek returned empty JSON for stage '{stage}' "
-                f"(finish_reason={finish_reason}, usage={usage_info}, response_id={getattr(response, 'id', None)})"
+        last_error: Exception | None = None
+        for attempt in range(2):
+            response = await self.client.chat.completions.create(**kwargs)
+            choice = response.choices[0] if response.choices else None
+            message = choice.message if choice else None
+            raw = (message.content or "").strip() if message else ""
+            usage = response.usage
+            usage_info = {
+                "prompt_tokens": getattr(usage, "prompt_tokens", None),
+                "completion_tokens": getattr(usage, "completion_tokens", None),
+                "reasoning_tokens": getattr(getattr(usage, "completion_tokens_details", None), "reasoning_tokens", None),
+            }
+            logger.info(
+                "deepseek.story.stage_response",
+                extra={
+                    "stage": stage,
+                    "attempt": attempt + 1,
+                    "model": self.model,
+                    "thinking_enabled": self.enable_thinking,
+                    "reasoning_effort": self.reasoning_effort if self.enable_thinking else "none",
+                    "finish_reason": getattr(choice, "finish_reason", None),
+                    **usage_info,
+                },
             )
-        try:
-            parsed = json.loads(raw)
-        except json.JSONDecodeError as exc:
-            raise RuntimeError(
-                f"DeepSeek returned invalid JSON for stage '{stage}' "
-                f"(finish_reason={getattr(choice, 'finish_reason', None)}, content_chars={len(raw)}, usage={usage_info})"
-            ) from exc
-        if not isinstance(parsed, dict):
-            raise RuntimeError(f"DeepSeek stage '{stage}' must return a JSON object")
-        return parsed
+            if not raw:
+                finish_reason = getattr(choice, "finish_reason", None)
+                last_error = RuntimeError(
+                    f"DeepSeek returned empty JSON for stage '{stage}' "
+                    f"(finish_reason={finish_reason}, usage={usage_info}, response_id={getattr(response, 'id', None)})"
+                )
+                if attempt == 0:
+                    logger.warning("deepseek.story.stage_retry", extra={"stage": stage, "reason": "empty_json"})
+                    continue
+                raise last_error
+            try:
+                return _parse_json_object(raw)
+            except (json.JSONDecodeError, ValueError) as exc:
+                last_error = RuntimeError(
+                    f"DeepSeek returned invalid JSON for stage '{stage}' "
+                    f"(finish_reason={getattr(choice, 'finish_reason', None)}, content_chars={len(raw)}, usage={usage_info})"
+                )
+                if attempt == 0:
+                    logger.warning(
+                        "deepseek.story.stage_retry",
+                        extra={"stage": stage, "reason": f"invalid_json: {exc}"[:240], "content_chars": len(raw)},
+                    )
+                    continue
+                raise last_error from exc
+        assert last_error is not None
+        raise last_error
 
     # ------------------------------------------------------------------
     # Stage 1: Story Blueprint (Pure Substance, Faithful to User Brief)
@@ -521,7 +612,7 @@ Return exactly {beat_count} scenes indexed 0..{beat_count - 1}.
                     logger.warning("deepseek.story.on_narration_ready_failed", exc_info=True)
             return result
 
-        narration_data, art_dir_raw = await asyncio.gather(
+        narration_data, art_dir_raw = await _gather_cancel_siblings(
             _run_narration_and_notify(),
             self._plan_art_direction(
                 brief=brief,
