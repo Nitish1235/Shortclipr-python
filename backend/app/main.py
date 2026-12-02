@@ -58,6 +58,13 @@ async def lifespan(app: FastAPI):
     app.state.storage=ObjectStorage(settings)
     if settings.SERVICE_ROLE == "api":
         app.state.voices=VoiceCatalogue(settings)
+        if app.state.db:
+            try:
+                await app.state.db.execute(
+                    "ALTER TABLE landing_media_slots DROP CONSTRAINT IF EXISTS landing_thumbnail_image_only"
+                )
+            except Exception:
+                logger.warning("startup.drop_landing_thumbnail_image_only_skipped", exc_info=True)
     elif settings.SERVICE_ROLE == "api-worker":
         app.state.planner=DeepSeekStoryPlanner(settings)
         app.state.scene_compiler=DeepSeekAnimationCompiler(settings)
