@@ -269,19 +269,19 @@ async def assign_project_to_landing_media(
                 if previous:
                     await connection.execute(
                         """
-                        INSERT INTO landing_media_revisions(slot,title,caption,media_kind,media_object,media_url,archived_by)
+                        INSERT INTO landing_media_revisions(slot,title,caption,media_kind,media_object,media_url,created_by)
                         VALUES($1,$2,$3,$4,$5,$6,$7)
                         """,
                         previous["slot"], previous["title"], previous["caption"], previous["media_kind"],
-                        previous["media_object"], previous["media_url"], user.id,
+                        previous["media_object"], previous["media_url"], previous["created_by"],
                     )
                 row = await connection.fetchrow(
                     """
-                    INSERT INTO landing_media_slots(slot,title,caption,media_kind,media_object,media_url,updated_by)
+                    INSERT INTO landing_media_slots(slot,title,caption,media_kind,media_object,media_url,created_by)
                     VALUES($1,$2,$3,$4,$5,$6,$7)
                     ON CONFLICT(slot) DO UPDATE SET title=EXCLUDED.title,caption=EXCLUDED.caption,
                         media_kind=EXCLUDED.media_kind,media_object=EXCLUDED.media_object,media_url=EXCLUDED.media_url,
-                        updated_by=EXCLUDED.updated_by,updated_at=now()
+                        created_by=EXCLUDED.created_by,updated_at=now()
                     RETURNING *
                     """,
                     slot,
