@@ -459,6 +459,71 @@ class HybridCompilerAndEngineTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("function drawHero()", p3_user)
         self.assertEqual(shot_assets["0"]["visual_analysis"]["status"], "analyzed")
 
+    async def test_recurring_character_compiled_once_and_new_characters_signaled_without_rejection(self):
+        settings = Settings(OPENAI_API_KEY="sk-test-key", DEEPSEEK_ENABLE_IMAGE_ANALYSIS=False)
+        compiler = DeepSeekAnimationCompiler(settings)
+        calls: list[dict] = []
+
+        async def fake_create(**kwargs):
+            calls.append(kwargs)
+            idx = len(calls)
+            if idx == 1:
+                content = "const PALETTE = { bg: '#0d1526', accent: '#38bdf8' };"
+            elif idx == 2:
+                content = "// Reusable master character\nfunction drawChar_hero(g, x, y, acting = {}) { g.save(); g.translate(x, y); g.restore(); }"
+            else:
+                content = "drawChar_hero(g, 450, 900, { expr: 'shock' });"
+            return SimpleNamespace(
+                choices=[SimpleNamespace(message=SimpleNamespace(content=content), finish_reason="stop")],
+                usage=None,
+            )
+
+        compiler.client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=AsyncMock(side_effect=fake_create))))
+        fake_img = (b"\xff\xd8\xff\xe0" + b"\x00" * 120, "image/jpeg")
+        shared_js, compiled = await compiler._compile_two_stage(
+            scenes=[
+                {"index": 0, "start_frame": 0, "end_frame": 90, "purpose": "hook", "characters": ["hero"]},
+                {"index": 1, "start_frame": 90, "end_frame": 180, "purpose": "turn", "characters": ["hero", "villain"]},
+            ],
+            visual_bible={
+                "style_id": "comic",
+                "style_notes": "bold comic",
+                "characters": [{"id": "hero", "name": "Hero"}, {"id": "villain", "name": "Villain"}],
+            },
+            art_direction_instructions="Bold comic.",
+            duration=6,
+            logical=[900, 1600],
+            aspect="9:16",
+            style_id="comic",
+            visual_direction={"palette": {"bg": "#0d1526"}},
+            shot_assets={"0": {"object_name": "s0.jpg"}, "1": {"object_name": "s1.jpg"}},
+            shot_image_bytes={0: fake_img, 1: fake_img},
+            image_analyzer=None,
+        )
+
+        # Master drawChar_hero compiled ONCE into shared_js
+        self.assertIn("function drawChar_hero(", shared_js)
+        self.assertEqual(len(compiled), 2)
+        # Verify Shot 1 prompt signals BOTH reusing drawChar_hero AND drawing new character 'villain'
+        shot1_prompts = [
+            (c["messages"][1]["content"][0]["text"] if isinstance(c["messages"][1]["content"], list) else c["messages"][1]["content"])
+            for c in calls[2:]
+        ]
+        self.assertTrue(any("REUSE_EXISTING_CHARACTERS: drawChar_hero" in p and "NEW_CHARACTERS_TO_DRAW: villain" in p for p in shot1_prompts))
+
+    def test_pass3_auto_restores_missing_pass1_helper_definitions(self):
+        static_body = (
+            "function drawBgSky() { g.fillStyle = '#112233'; g.fillRect(0, 0, env.W, env.H); }\n"
+            "function drawBruno() { g.fillStyle = '#ffaa00'; g.fillRect(100, 200, 80, 120); }\n"
+            "drawBgSky();\ndrawBruno();"
+        )
+        # Simulate Pass 3 returning only animated calls without repeating Pass 1 function definitions
+        lazy_pass3 = "g.save(); g.translate(t * 10, 0); drawBgSky(); g.restore();\ndrawBruno();"
+        fixed = DeepSeekAnimationCompiler._ensure_pass1_helpers_preserved(static_body, lazy_pass3)
+        self.assertIn("function drawBgSky()", fixed)
+        self.assertIn("function drawBruno()", fixed)
+        self.assertTrue(fixed.endswith(lazy_pass3))
+
 
 if __name__ == "__main__":
     unittest.main()

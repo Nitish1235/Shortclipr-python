@@ -493,9 +493,9 @@ VISUAL-GRAPHY & CINEMATOGRAPHY PRINCIPLES (UNCONSTRAINED — MAKE EVERY FRAME CI
    - Use real cinematography variety across shots: alternate Extreme Wide / Establishing, Medium Acting, Intimate Close-Up, Low-Angle Hero, High-Angle / Overhead, and Detail Cutaways so the film feels dynamically directed!
    - Embed exact `#hex` color anchors from the Visual Bible/Palette on recurring characters and key props so FLUX.2 keeps 100% continuity across every cut.
    - Describe ONLY positive visual details (never write "no text", "no watermark", "no blur").
-3. True Per-Object Animation (Image → Code → Living Motion):
-   - Every shot MUST specify concrete internal movement (`subject_micro_motion`, `environment_motion`, `visual_change`):
-     • Characters (when present): natural unified whole-body motion (gentle breathing/bob, grounded lean, smooth glide/entrance, in-place eye blink) — keep character bodies cohesive and grounded.
+3. True Per-Object & Full Physical Character Animation (Image → Code → Living Motion):
+   - Every shot MUST specify concrete physical movement (`subject_micro_motion`, `environment_motion`, `visual_change`):
+     • Characters (when present): REAL physical acting & natural body mechanics — arm gestures (waving, pointing, pounding, grabbing props, hands flying up in panic), walking/running strides or weight shifts, crouch anticipation & jumps/recoils, head nods/shakes/tilts, talking mouth movement, dynamic facial acting (brow slams, wide shock eyes, jaw drops, grins), and hair/clothing follow-through. NEVER settle for static characters that only blink!
      • Objects/Machines/Vehicles: rotating gears/wheels, launching/gliding/bouncing paths, glowing/pulsing energy, opening/transforming parts, flowing particles.
      • Environment: multiplane parallax depth, drifting clouds, swaying foliage, rippling water, moving light shafts, embers/rain/snow/dust.
 

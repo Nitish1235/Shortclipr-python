@@ -85,11 +85,14 @@ STUDIO 2.5D SPATIAL ANIMATION CRAFT (IMAGE → PURE CANVAS 2D CODE → LIVING MO
 1. FAITHFUL VISUAL-GRAPHY TRANSLATION FROM REFERENCE KEYFRAME + VISION SPATIAL TELEMETRY:
    - Study both the attached FLUX.2 reference keyframe AND its `visual_analysis` JSON (`subject_boxes`, `background_regions`, `characters`, `objects`, `depth_estimates`, `occlusion_relationships`, `animation_anchors`, `light_source`, `horizon_y`).
    - Build rich, volumetric Canvas 2D artwork (`shadedShape`, `clayShape`, `paperLayer`, custom Bezier paths, multi-stop linear/radial gradients, rim highlights, atmospheric haze) — NEVER draw a static raster image (`drawShotImage` is FORBIDDEN) and NEVER reduce characters to stickmen or flat unfilled blobs.
-2. SOLID, UNIFIED CHARACTERS & CROSS-SHOT CONTINUITY (CRITICAL — NEVER BREAK CHARACTERS INTO FLOATING PIECES):
-   - Place every character at the exact normalized `position` and `scale` from `visual_analysis.characters` (converted to logical `W, H`) so character size and proportions stay rock-solid across shots!
-   - ALWAYS draw each character/creature as **ONE connected, cohesive silhouette inside a SINGLE `g.save(); g.translate(ax, ay); ... g.restore()` coordinate space anchored at `character.anchor` / `ground_contact`**!
-   - NEVER detach or separately translate/rotate body parts (head, eyes, mouth, arms, hair) out of alignment — every limb and neck MUST overlap solidly into the torso, and every facial feature MUST stay locked at fixed local offsets inside the head!
-   - Animate characters cleanly as a unified whole around their anchor: gentle whole-body breathing/bob, subtle grounded lean/tilt around the base, smooth glide/entrance, and optional in-place eye blink.
+2. FULL PHYSICAL CHARACTER ANIMATION VIA HIERARCHICAL NESTED PIVOTS (NEVER STIFF BLINKING STATUES, NEVER DETACHED PIECES):
+   - Place every character at its exact normalized `position` and `scale` from `visual_analysis.characters` anchored at `character.anchor` (grounded feet/base).
+   - Build EVERY character with a **strict parent-child nested transform hierarchy** so limbs/head/face move physically and naturally while remaining 100% connected at every joint (ZERO floating pieces!):
+     • Root (`g.translate(ax, ay); g.scale(sx, sy); g.rotate(torsoLean)`): whole-body squash/stretch, crouch, jump arc, weight shift, and walking/running bounce.
+     • Legs nested at hip pivots (`g.translate(hipX, hipY); g.rotate(legAngle)`): natural stride cycles, knee bends, and grounded foot planting.
+     • Arms/Forearms nested at shoulder & elbow pivots (`g.translate(shX, shY); g.rotate(armAngle)`): expressive gesturing, waving, pointing, punching, reaching, holding props, or flailing in panic — always overlap the shoulder/elbow sockets so limbs never detach!
+     • Head nested at neck pivot (`g.translate(0, neckY); g.rotate(headTilt)`): nods, turns, recoils, hair/hat secondary follow-through, and **live facial acting inside head-local coords** (talking/screaming mouth open-close, jaw drops, bulging/squinting eyes, darting pupils, tilting brows, blinks).
+   - NEVER leave a character standing frozen and only blinking! Every character shot MUST show clear physical acting across `t` (Setup Pose → Anticipation → Action/Reaction Pose) matching the narration beat!
 3. TRUE 2.5D DEPTH, PARALLAX, OCCLUSION ORDER & INDEPENDENT OBJECT MOTION:
    - Strictly obey `visual_analysis.depth_estimates.layers` (`depth_z`, `parallax_speed`) and `visual_analysis.background_regions` (`y_min`, `y_max`, `parallax_factor`) so far layers move slowly (0.2x–0.4x), midground moves medium (0.6x–0.85x), and foreground moves faster (1.15x–1.4x) for genuine 2.5D camera depth!
    - Strictly obey `visual_analysis.occlusion_relationships`: EVERY `back_id` MUST be drawn BEFORE its `front_id` so objects, vehicles, and props NEVER clip or appear through one another!
@@ -889,6 +892,67 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
         return self._split_single_pass_film(raw_js, scenes, visual_bible)
 
     @staticmethod
+    def _extract_top_level_js_functions(source: str) -> dict[str, str]:
+        """Extract brace-balanced `function name(...) { ... }` definitions from a JS shot body."""
+        found: dict[str, str] = {}
+        if not source:
+            return found
+        for match in re.finditer(r"(?:^|\n)[ \t]*(function\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\([^)]*\)\s*\{)", source):
+            name = match.group(2)
+            start = match.start(1)
+            brace_pos = source.find("{", match.start(1))
+            if brace_pos < 0:
+                continue
+            depth = 0
+            in_str: str | None = None
+            escaped = False
+            end = -1
+            for i in range(brace_pos, len(source)):
+                ch = source[i]
+                if in_str is not None:
+                    if escaped:
+                        escaped = False
+                    elif ch == "\\":
+                        escaped = True
+                    elif ch == in_str:
+                        in_str = None
+                    continue
+                if ch in ("'", '"', "`"):
+                    in_str = ch
+                elif ch == "{":
+                    depth += 1
+                elif ch == "}":
+                    depth -= 1
+                    if depth == 0:
+                        end = i + 1
+                        break
+            if end > start:
+                found[name] = source[start:end].strip()
+        return found
+
+    @classmethod
+    def _ensure_pass1_helpers_preserved(cls, static_body: str, animated_body: str) -> str:
+        """If Pass 3 called Pass 1 local helper functions without re-declaring them, restore them deterministically."""
+        if not static_body or not animated_body:
+            return animated_body
+        pass1_fns = cls._extract_top_level_js_functions(static_body)
+        if not pass1_fns:
+            return animated_body
+        missing_blocks: list[str] = []
+        for fn_name, fn_src in pass1_fns.items():
+            called = bool(re.search(rf"\b{re.escape(fn_name)}\s*\(", animated_body))
+            declared = bool(re.search(rf"(?:\bfunction\s+{re.escape(fn_name)}\b|\b(?:const|let|var)\s+{re.escape(fn_name)}\s*=)", animated_body))
+            if called and not declared:
+                missing_blocks.append(fn_src)
+        if not missing_blocks:
+            return animated_body
+        logger.warning(
+            "deepseek.animation.pass3_restored_missing_pass1_helpers",
+            extra={"restored_count": len(missing_blocks)},
+        )
+        return "\n\n".join(missing_blocks) + "\n\n" + animated_body
+
+    @staticmethod
     def _compact_scene_for_prompt(scene: dict[str, Any]) -> dict[str, Any]:
         """Strip empty/redundant fields from scene dicts to minimize prompt tokens."""
         drop = {"image_prompt", "start_frame", "end_frame", "visual_mode", "index"}
@@ -946,6 +1010,102 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
         if not isinstance(shared_js, str) or len(shared_js) > MAX_SHARED_SOURCE:
             raise ValueError("Shared visual kit source length is outside allowed bounds")
 
+        # ── Reusable Master Character Rig Compilation (Code-Driven Character Consistency) ──
+        # For every recurring character (appearing in 2+ shots), compile ONE high-craft, unified
+        # Canvas 2D function `drawChar_<id>(g, x, y, acting)` from its FIRST appearance Runware image
+        # into `shared_js`. Proceeding scenes adapt their new Runware backgrounds/angles/props and
+        # place this exact character into the scene, while any NEW characters are drawn fresh at full quality.
+        def _safe_char_fn(cid: str) -> str:
+            cleaned = re.sub(r"[^a-zA-Z0-9_]+", "_", cid.strip()).strip("_") or "hero"
+            return f"drawChar_{cleaned[:28]}"
+
+        char_appearances: dict[str, list[int]] = {}
+        for sc in scenes:
+            s_idx = int(sc["index"])
+            for raw_cid in sc.get("characters") or []:
+                cid = str(raw_cid or "").strip()
+                if cid:
+                    char_appearances.setdefault(cid, []).append(s_idx)
+
+        bible_chars_by_id: dict[str, dict[str, Any]] = {}
+        for c in visual_bible.get("characters") or []:
+            if isinstance(c, dict):
+                cid = str(c.get("id") or "").strip()
+                if cid:
+                    bible_chars_by_id[cid] = c
+
+        recurring_cast: dict[str, dict[str, Any]] = {}
+        for cid, shot_list in char_appearances.items():
+            if len(shot_list) < 2:
+                continue
+            first_img_shot = next((idx for idx in shot_list if idx in image_bytes_map), None)
+            if first_img_shot is None:
+                continue
+            recurring_cast[cid] = {
+                "id": cid,
+                "fn_name": _safe_char_fn(cid),
+                "first_shot": first_img_shot,
+                "shots": shot_list,
+                "spec": bible_chars_by_id.get(cid, {"id": cid, "name": cid}),
+            }
+            if len(recurring_cast) >= 3:
+                break
+
+        semaphore = asyncio.Semaphore(self.max_parallel_shots)
+
+        if recurring_cast:
+            char_system_prompt = (
+                f"ROLE: Lead 2D Character Animator writing ONE reusable, studio-grade Canvas 2D character function for a `{style_id}` film.\n"
+                f"STYLE & MOTION DIRECTION:\n{art_direction_instructions}\n\n"
+                "CHARACTER RIG CONTRACT (CRITICAL — MAXIMUM ART QUALITY + ZERO DETACHED PIECES):\n"
+                "1. Define ONE top-level function: `function drawChar_<id>(g, x, y, acting = {}) { ... }` where `(x, y)` is the character's grounded base/foot anchor.\n"
+                "2. Replicate the character from the attached reference image at FULL STUDIO QUALITY (exact face, hair, eyes, outfit, proportions, ink outlines, shading, and `#hex` colors).\n"
+                "3. HIERARCHICAL NESTED RIG (FULL PHYSICAL MOTION + ZERO DETACHED PIECES): Anchor root at grounded base `g.save(); g.translate(x, y); ... g.restore()`. Nest legs at hip pivots, arms & forearms at shoulder/elbow pivots (overlapping sockets!), and `drawHead(g, face)` at the neck pivot inside the torso transform so eyes, pupils, brows, cheeks, hair, and talking/screaming jaw live in head-local coordinates — IMPOSSIBLE to detach yet 100% articulated!\n"
+                "4. Support full physical & facial `acting` fields with safe defaults: `{ scale=1, facing=1, lean=0, crouch=0, jumpY=0, squash=0, stride=0, armL=0, armR=0, elbowL=0, elbowR=0, headTilt=0, lookX=0, expr='neutral', eyeScale=1, pupilScale=1, blink=0, browTilt=0, jawDrop=0, mouthOpen=0 }` so every shot can drive real walking/gesturing/pointing/jumping/recoiling, talking mouths, and wild-take expressions cleanly.\n"
+                "5. Put a 1-line `//` comment above the function. NEVER call `Motion.scene`, `drawShotImage`, `Math.random`, or `g.filter`. Return raw executable JS only.\n\n"
+                f"{_TOOLKIT_REFERENCE}"
+            )
+
+            async def _compile_master_char(entry: dict[str, Any]) -> str:
+                ref_img = image_bytes_map[entry["first_shot"]]
+                char_user = (
+                    f"Write `function {entry['fn_name']}(g, x, y, acting = {{}})` replicating character `{entry['id']}` "
+                    f"from the attached reference image (first seen in Shot {entry['first_shot'] + 1}).\n"
+                    f"CHARACTER SPEC: {json.dumps(entry['spec'], ensure_ascii=False, separators=(',', ':'))}"
+                )
+                async with semaphore:
+                    code = await self._code_completion(
+                        char_system_prompt,
+                        char_user,
+                        min(self.max_output_tokens, 6144),
+                        label=f"Master character {entry['fn_name']}",
+                        enable_thinking=self.enable_thinking,
+                        images=[ref_img],
+                        image_detail="high",
+                    )
+                code = self._strip_motion_scene_call(code)
+                if f"function {entry['fn_name']}" not in code:
+                    logger.warning(
+                        "deepseek.animation.master_char_missing_fn",
+                        extra={"expected_fn": entry["fn_name"]},
+                    )
+                    return ""
+                return code
+
+            master_char_blocks = await _gather_cancel_on_error(
+                *(_compile_master_char(entry) for entry in recurring_cast.values())
+            )
+            valid_blocks: list[str] = []
+            for (cid, entry), block in zip(list(recurring_cast.items()), master_char_blocks, strict=True):
+                if block and block.strip():
+                    valid_blocks.append(block.strip())
+                else:
+                    recurring_cast.pop(cid, None)
+            if valid_blocks:
+                combined_shared = shared_js + "\n\n// ── Master Reusable Cast Functions ──\n" + "\n\n".join(valid_blocks)
+                if len(combined_shared) <= MAX_SHARED_SOURCE:
+                    shared_js = combined_shared
+
         shared_signatures = extract_shared_function_signatures(shared_js)
         shared_api_doc = "\n".join(
             f"- {item['signature']}" + (f" // {item['doc']}" if item["doc"] else "")
@@ -959,12 +1119,13 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
         # Pass 1 (screenshot-to-code): 100% static prompt across all shots for OpenAI prompt caching!
         replicate_system_prompt = (
             f"ROLE: Expert screenshot-to-code Canvas 2D engineer replicating a reference keyframe onto a {logical[0]}x{logical[1]} canvas.\n"
-            "GOAL (PASS 1 — STATIC VISUAL REPLICATION ONLY, NO ANIMATION YET):\n"
-            "1. Faithfully replicate the attached image's exact composition, silhouettes, proportions, colors, gradients, lighting, and shadows in clean Canvas 2D JS.\n"
-            "2. Structure the body into named semantic local helper functions called in back-to-front order (e.g., `drawBgSky()`, `drawMidground()`, `drawHero()`, `drawProps()`, `drawLighting()`).\n"
-            "3. SOLID UNIFIED CHARACTERS: Draw every character/creature as ONE connected figure inside a single `g.save(); g.translate(ax, ay); ... g.restore()` — overlapping neck/shoulders/limbs and fixed facial features inside the head. NEVER detached floating pieces.\n"
-            "4. Keep code concise (~100-180 lines, no verbose comments), deterministic (use `Motion.rng`), and CPU-fast. NEVER call `drawShotImage`, `Math.random`, `g.filter`, or `Motion.scene`.\n"
-            "5. Return ONLY raw JavaScript statements for the body of `drawShot_N(g, t, env, absoluteTime)` (no wrapper, no markdown).\n\n"
+            "GOAL (PASS 1 — STATIC VISUAL REPLICATION + CHARACTER CONTINUITY, NO ANIMATION YET):\n"
+            "1. Faithfully replicate the attached image's exact scene, background, camera framing, props, lighting, and shadows in clean Canvas 2D JS.\n"
+            "2. Structure the body into named semantic local helper functions called in back-to-front order (e.g., `drawBgSky()`, `drawMidground()`, `drawCharacters()`, `drawProps()`, `drawLighting()`).\n"
+            "3. CHARACTER CONTINUITY SIGNAL (CRITICAL): If `REUSE_EXISTING_CHARACTERS` lists shared `drawChar_<id>(g, x, y, acting)` function(s), DO NOT redraw those returning characters from scratch — PLACE the shared `drawChar_<id>(...)` directly into this shot's scene at the exact position, scale, facing, and expression shown in the reference image so the character stays 100% identical across scenes!\n"
+            "4. NEW CHARACTERS: If `NEW_CHARACTERS_TO_DRAW` lists any new character(s) (or when no shared `drawChar_*` applies), draw them at FULL STUDIO QUALITY directly from the attached image as ONE unified connected figure with nested head/face (NEVER detached floating pieces).\n"
+            "5. Keep code concise (~100-180 lines, no verbose comments), deterministic (use `Motion.rng`), and CPU-fast. NEVER call `drawShotImage`, `Math.random`, `g.filter`, or `Motion.scene`.\n"
+            "6. Return ONLY raw JavaScript statements for the body of `drawShot_N(g, t, env, absoluteTime)` (no wrapper, no markdown).\n\n"
             f"SHARED HELPERS:\n{shared_api_doc}{constants_block}\n{_TOOLKIT_REFERENCE}"
         )
 
@@ -972,11 +1133,11 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
         animate_system_prompt = (
             f"ROLE: Senior 2D Motion Director animating faithful static Canvas 2D shot code on a {logical[0]}x{logical[1]} canvas (30 FPS).\n"
             "GOAL (PASS 3 — SURGICAL ANIMATION ON TOP OF PASS 1 CODE):\n"
-            "1. PRESERVE 100% of Pass 1's visual artwork, colors, silhouettes, and named layer functions — only apply `visual_fixes` if listed.\n"
+            "1. SELF-CONTAINED COMPLETE OUTPUT (CRITICAL): Your output COMPLETELY REPLACES Pass 1 inside `drawShot_N`. You MUST include EVERY local helper function definition (`function drawBgSky() { ... }`, etc.) from Pass 1 in full inside your returned code — NEVER omit function bodies or assume Pass 1 functions exist outside your output! Preserve 100% of Pass 1's visual artwork, colors, silhouettes, and shared `drawChar_<id>` calls (only apply `visual_fixes` if listed).\n"
             "2. 2.5D PARALLAX: Offset/scale background vs midground vs foreground layer functions using `depth_estimates.layers` (`parallax_speed`) and `background_regions` (`parallax_factor`) driven by `t`.\n"
             "3. STRICT OCCLUSION: Keep draw call order faithful to `occlusion_relationships` (`back_id` ALWAYS before `front_id`).\n"
-            "4. UNIFIED CHARACTERS: Keep each character in `characters[]` as ONE solid connected figure anchored at `character.anchor` (whole-body breathing, gentle lean/glide, optional in-place blink — NEVER detach body/face pieces!).\n"
-            "5. INDEPENDENT OBJECTS & ANCHORS: Animate every movable entry in `objects[]` around its exact `pivot` with `motion_type`/`motion_vector`, and originate light beams/particles from `animation_anchors[]` & `light_source` (or `ShortcliprStyles.drawImageAtmosphere`).\n"
+            "4. FULL PHYSICAL CHARACTER ACTING (NO STIFF BLINKING STATUES!): For shared `drawChar_<id>(g, x, y, acting)` calls, actively animate physical body mechanics AND facial acting across `t` (`armL`, `armR`, `elbowL`, `elbowR` gestures/pointing/waving, `stride`/`crouch`/`jumpY`/`squash` weight & locomotion, `headTilt`, `lookX`, `mouthOpen` talking rhythm, `jawDrop`, `eyeScale`, `pupilScale`, `browTilt`, `expr`) with clear Setup → Anticipation → Action/Reaction beats! For any new custom characters, use nested parent-child transforms (shoulder→arm→forearm, neck→head→face) so limbs and faces move naturally with ZERO detached pieces!\n"
+            "5. INDEPENDENT OBJECTS & ANCHORS: Animate every movable entry in `objects[]` around its exact `pivot` with `motion_type`/`motion_vector`, and originate light beams/particles from `animation_anchors[]` & `light_source`.\n"
             f"6. Keep primary subjects/faces above y={safe_caption_y}. Pair every `g.save()`/`g.restore()`. NEVER call `drawShotImage`, `Math.random`, `g.filter`, or `mix()`.\n"
             "7. Return ONLY raw JavaScript statements for the body of `drawShot_N(g, t, env, absoluteTime)` (no wrapper, no markdown).\n\n"
             f"STYLE & MOTION DIRECTION:\n{art_direction_instructions}\n\n"
@@ -988,12 +1149,10 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             f"ROLE: Senior Canvas 2D Motion Director writing ONE pure-vector shot ({logical[0]}x{logical[1]}, 30 FPS, `{style_id}`).\n"
             f"VISUAL DIRECTION: {vd_json}\n"
             f"STYLE & MOTION DIRECTION:\n{art_direction_instructions}\n"
-            f"Keep subjects/faces above y={safe_caption_y}. Draw any character as ONE solid connected figure (never floating pieces). "
+            f"Keep subjects/faces above y={safe_caption_y}. Reuse shared `drawChar_<id>` functions for returning characters; draw any new character as ONE solid connected figure (never floating pieces). "
             "Return ONLY raw executable JS statements for the body of `drawShot_N(g, t, env, absoluteTime)` (no wrapper, no markdown).\n\n"
             f"SHARED HELPERS:\n{shared_api_doc}{constants_block}\n{_TOOLKIT_REFERENCE}\n\n{_CRAFT_REFERENCE_SNIPPET}"
         )
-
-        semaphore = asyncio.Semaphore(self.max_parallel_shots)
 
         async def compile_one(scene: dict[str, Any]) -> dict[str, Any]:
             start_s = scene["start_frame"] / 30
@@ -1011,13 +1170,31 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             shot_idx = int(scene["index"])
             ref_image = image_bytes_map.get(shot_idx)
 
+            # Build explicit per-shot Character Signal: which characters to REUSE via shared code vs draw NEW!
+            shot_char_ids = [str(c).strip() for c in (scene.get("characters") or []) if str(c).strip()]
+            reuse_calls = [
+                f"{recurring_cast[cid]['fn_name']}(g, x, y, acting) [for character '{cid}']"
+                for cid in shot_char_ids
+                if cid in recurring_cast
+            ]
+            new_char_ids = [cid for cid in shot_char_ids if cid not in recurring_cast]
+            char_signal_lines: list[str] = []
+            if reuse_calls:
+                char_signal_lines.append("REUSE_EXISTING_CHARACTERS: " + "; ".join(reuse_calls))
+            if new_char_ids:
+                char_signal_lines.append(
+                    "NEW_CHARACTERS_TO_DRAW: " + ", ".join(new_char_ids) + " (draw fresh at full quality from this shot's image)"
+                )
+            char_signal_block = ("\n" + "\n".join(char_signal_lines) + "\n") if char_signal_lines else ""
+
             async with semaphore:
                 if ref_image is not None:
                     # PASS 1: Pure screenshot-to-code static layered Canvas 2D replication (detail="high")
                     pass1_user = (
-                        f"Replicate this reference image faithfully as static layered Canvas 2D code for `drawShot_{shot_idx}` "
+                        f"Replicate this reference image's scene faithfully as static layered Canvas 2D code for `drawShot_{shot_idx}` "
                         f"({logical[0]}x{logical[1]}, keep hero above y={safe_caption_y}).\n"
-                        f"Purpose: {scene.get('purpose', '')} | Characters: {json.dumps(scene.get('characters', []), ensure_ascii=False)}"
+                        f"Purpose: {scene.get('purpose', '')} | Pose/Expr: {scene.get('subject_pose', '')}"
+                        f"{char_signal_block}"
                     )
                     static_body = await self._code_completion(
                         replicate_system_prompt,
@@ -1050,8 +1227,8 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
                     pass3_user = (
                         f"Animate `drawShot_{shot_idx}` ({start_s:.2f}s–{end_s:.2f}s, local duration {shot_dur:.2f}s).\n"
                         f"Beat: {scene.get('narration_beat', '')} | Camera: {scene.get('camera_motion', scene.get('camera', ''))} | "
-                        f"Visual change: {scene.get('visual_change', '')}\n"
-                        f"{mechanism_rules}"
+                        f"Visual change: {scene.get('visual_change', '')}"
+                        f"{char_signal_block}{mechanism_rules}\n"
                         f"IMAGE+CODE ANALYSIS BLUEPRINT:\n{va_json}\n\n"
                         f"PASS 1 STATIC CANVAS 2D CODE TO ANIMATE:\n```js\n{static_body}\n```"
                     )
@@ -1064,11 +1241,12 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
                         images=None,
                     )
                     body = self._unwrap_shot_body(body, shot_idx)
+                    body = self._ensure_pass1_helpers_preserved(static_body, body)
                 else:
                     # Pure coded Canvas 2D shot (no reference image)
                     shot_user_prompt = (
-                        f"Write `drawShot_{shot_idx}` ({start_s:.2f}s–{end_s:.2f}s, dur {shot_dur:.2f}s).\n"
-                        f"{mechanism_rules}"
+                        f"Write `drawShot_{shot_idx}` ({start_s:.2f}s–{end_s:.2f}s, dur {shot_dur:.2f}s)."
+                        f"{char_signal_block}{mechanism_rules}\n"
                         f"REFS: {json.dumps(shot_visual_context, ensure_ascii=False, separators=(',', ':'))}\n"
                         f"SHOT: {json.dumps(compact_scene, ensure_ascii=False, separators=(',', ':'))}"
                     )
