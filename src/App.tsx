@@ -181,48 +181,112 @@ function VoicePicker({voices,value,onChange}:{voices:Voice[];value:string;onChan
   return <fieldset className="voice-picker-field"><legend>Narration voice</legend><div className={`voice-picker ${open?'open':''}`} ref={rootRef}><div className="voice-picker-control"><button type="button" className="voice-picker-trigger" aria-haspopup="listbox" aria-expanded={open} onClick={()=>setOpen(current=>!current)}><span><b>{selected?.name??'Choose a voice'}</b><small>{selected?.description??selected?.language??'Select from the voice library'}</small></span><i aria-hidden="true">⌄</i></button>{selected?.previewUrl&&<button type="button" className={`voice-selected-play ${playingId===selected.id?'playing':''}`} onClick={()=>togglePreview(selected)} aria-label={`${playingId===selected.id?'Stop':'Preview'} ${selected.name}`}>{playingId===selected.id?'■':'▶'}</button>}</div>{open&&<div className="voice-options" role="listbox" aria-label="Narration voices">{voices.map(voice=><div className={`voice-option ${voice.id===selected?.id?'selected':''}`} role="option" aria-selected={voice.id===selected?.id} key={voice.id}><button type="button" className="voice-option-select" onClick={()=>{onChange(voice.id);setOpen(false)}}><b>{voice.name}</b><small>{voice.description||voice.language}</small></button><button type="button" className={`voice-option-play ${playingId===voice.id?'playing':''}`} onClick={()=>togglePreview(voice)} disabled={!voice.previewUrl} aria-label={voice.previewUrl?`${playingId===voice.id?'Stop':'Preview'} ${voice.name}`:`Preview unavailable for ${voice.name}`} title={voice.previewUrl?'Play voice preview':'Preview not generated yet'}>{voice.previewUrl?(playingId===voice.id?'■':'▶'):'—'}</button></div>)}</div>}</div></fieldset>
 }
 
+const GENRE_PLACEHOLDERS: Record<StyleCategoryId, string> = {
+  ai_auto: 'Example: Explain how our kidneys filter blood non-stop, or tell a witty story about why people procrastinate.',
+  comic: 'Example: A dramatic toaster has a full meltdown when someone puts a cold bagel inside it at 7 AM.',
+  anime_more: 'Example: A lone courier dashes across rain-soaked rooftops in 1988 Neo-Tokyo to deliver a mysterious cassette tape.',
+  educational: 'Example: Explain how GPS satellites use Einstein’s relativity so your phone map never drifts by kilometers.',
+  documentary: 'Example: The true unsolved mystery of the lighthouse keepers who vanished without leaving a single clue.'
+}
+
 function CreatePage({voices,credits,user,onCreated}:{voices:Voice[];credits:CreditBalance;user:User;onCreated:(project:Project)=>void}){
-  const [brief,setBrief]=useState(()=>new URLSearchParams(location.search).get('prompt')??sessionStorage.getItem('shortclipr.pendingBrief')??'');const [category,setCategory]=useState<StyleCategoryId>('ai_auto');const [animeSubgroup,setAnimeSubgroup]=useState<AnimeMoreSubgroupId>('all');const [clipType,setClipType]=useState(clipTypes[0].name);const [modifiers,setModifiers]=useState<Record<'expr'|'move'|'bg'|'tone',string>>({expr:'auto',move:'auto',bg:'auto',tone:'auto'});const [captionStyle,setCaptionStyle]=useState<string>('hormozi_gold');const [language,setLanguage]=useState('English (US)');const [voiceId,setVoiceId]=useState('scarlett');const [duration,setDuration]=useState(30);const [aspect,setAspect]=useState<AspectRatio>('9:16');const [busy,setBusy]=useState(false);const [error,setError]=useState('')
-  const categoryStyles=clipTypes.filter(type=>type.category===category&&(category!=='anime_more'||animeSubgroup==='all'||type.subgroup===animeSubgroup))
-  const selectedFormat=clipTypes.find(type=>type.name===clipType)??clipTypes[0];const department:Department=selectedFormat.department;const style=buildVisualStyleString(selectedFormat.name,captionStyle,category!=='ai_auto'?modifiers:undefined)
+  const [brief,setBrief]=useState(()=>new URLSearchParams(location.search).get('prompt')??sessionStorage.getItem('shortclipr.pendingBrief')??'');const [category,setCategory]=useState<StyleCategoryId|null>(null);const [animeSubgroup,setAnimeSubgroup]=useState<AnimeMoreSubgroupId>('all');const [clipType,setClipType]=useState(clipTypes[0].name);const [modifiers,setModifiers]=useState<Record<'expr'|'move'|'bg'|'tone',string>>({expr:'auto',move:'auto',bg:'auto',tone:'auto'});const [captionStyle,setCaptionStyle]=useState<string>('hormozi_gold');const [language,setLanguage]=useState('English (US)');const [voiceId,setVoiceId]=useState('scarlett');const [duration,setDuration]=useState(30);const [aspect,setAspect]=useState<AspectRatio>('9:16');const [busy,setBusy]=useState(false);const [error,setError]=useState('')
+  const activeCategoryMeta=category?styleCategories.find(c=>c.id===category):undefined
+  const categoryStyles=category?clipTypes.filter(type=>type.category===category&&(category!=='anime_more'||animeSubgroup==='all'||type.subgroup===animeSubgroup)):[]
+  const selectedFormat=clipTypes.find(type=>type.name===clipType)??clipTypes[0];const department:Department=selectedFormat.department;const style=buildVisualStyleString(selectedFormat.name,captionStyle,category&&category!=='ai_auto'?modifiers:undefined)
   function selectCategory(nextCat:StyleCategoryId){
     setCategory(nextCat)
+    setAnimeSubgroup('all')
     if(nextCat==='ai_auto'){setClipType('AI Auto');return}
     const matching=clipTypes.filter(t=>t.category===nextCat)
     if(!matching.some(s=>s.name===clipType)&&matching[0])setClipType(matching[0].name)
+    window.scrollTo({top:0,behavior:'smooth'})
   }
   const isFreePlan=user.plan.toLowerCase()==='free';const durationOptions=[15,30,45,60];const cost=estimateCredits(clipType,duration,style);const visibleVoices=voices.filter(voice=>voice.language===language);const languages=[...new Set(voices.map(voice=>voice.language))]
   useEffect(()=>{if(!visibleVoices.some(voice=>voice.id===voiceId)&&visibleVoices[0])setVoiceId(visibleVoices[0].id)},[language,voiceId,visibleVoices])
   const needsUpgrade=isFreePlan||(user.subscriptionStatus!==undefined&&user.subscriptionStatus!=='active')||credits.remaining<cost
   async function submit(event:FormEvent){event.preventDefault();setError('');if(needsUpgrade){sessionStorage.setItem('shortclipr.pendingBrief',brief);go('/studio/credits?intent=create');return}setBusy(true);try{const input:CreateProjectInput={brief,clipType,department,language,voiceId,visualStyle:style,durationSeconds:duration,aspectRatio:aspect};const project=await api.createProject(input);sessionStorage.removeItem('shortclipr.pendingBrief');track('CreateProject',{clipType,duration,aspect});onCreated(project);go(`/studio/projects/${project.id}`)}catch(reason){if(reason instanceof Error&&/(credits|render time|plan|402)/i.test(reason.message)){sessionStorage.setItem('shortclipr.pendingBrief',brief);go('/studio/credits?intent=create')}else setError(reason instanceof Error?reason.message:'Could not start production')}finally{setBusy(false)}}
+
+  if(category===null){
+    return (
+      <section className="studio-page create-page genre-landing-page">
+        <div className="page-intro create-intro">
+          <div><p className="kicker">02 / THE CREATION DESK</p><h1>CHOOSE YOUR<br/><em>ANIMATION WORLD.</em></h1></div>
+          <p>Select one of the 5 genres below to open its dedicated visual styles, animation controls, and production brief.</p>
+        </div>
+        <div className="genre-chooser-grid">
+          {styleCategories.map((cat,index)=>(
+            <button type="button" key={cat.id} className="type-card genre-card genre-entry-card" onClick={()=>selectCategory(cat.id)}>
+              <img className="clip-type-art" src={cat.image} alt="" aria-hidden="true" loading="lazy"/>
+              <span>{String(index+1).padStart(2,'0')} / {cat.tag}</span>
+              <b>{cat.name}</b>
+              <small>{cat.description}</small>
+              <em className="genre-enter-cta">{cat.id==='ai_auto'?'Start with AI Auto →':'Open styles →'}</em>
+            </button>
+          ))}
+        </div>
+      </section>
+    )
+  }
+
   return (
     <section className="studio-page create-page">
-      <div className="page-intro create-intro"><div><p className="kicker">02 / THE CREATION DESK</p><h1>ONE BRIEF.<br/><em>ONE FINISHED FILM.</em></h1></div><p>No storyboards to approve. No timeline to edit. Choose the visual format and receive the final output.</p></div>
+      <div className="create-genre-bar">
+        <button type="button" className="topbar-back genre-back-btn" onClick={()=>setCategory(null)}>← All 5 genres</button>
+        <div className="active-genre-chip">
+          <span>ACTIVE GENRE</span>
+          <b>{activeCategoryMeta?.name}</b>
+        </div>
+      </div>
+      <div className="page-intro create-intro"><div><p className="kicker">02 / {activeCategoryMeta?.name.toUpperCase()}</p><h1>ONE BRIEF.<br/><em>ONE FINISHED FILM.</em></h1></div><p>{activeCategoryMeta?.description}</p></div>
       {error&&<div className="error-banner">{error}</div>}
       <form className="creation-form" onSubmit={submit}>
-        <section className="brief-panel numbered-panel"><span className="panel-number">01</span><div className="form-heading"><p className="kicker">THE SPARK</p><h2>WHAT SHOULD<br/>THE FILM SAY?</h2></div><label className="brief-field"><span>Topic or creative brief</span><textarea required maxLength={1600} value={brief} onChange={event=>setBrief(event.target.value)} placeholder="Example: Explain how our kidneys filter blood non-stop, or tell a witty stickman story about why people procrastinate."/><small>{brief.length.toLocaleString()} / 1,600</small></label></section>
+        <section className="brief-panel numbered-panel"><span className="panel-number">01</span><div className="form-heading"><p className="kicker">THE SPARK</p><h2>WHAT SHOULD<br/>THE FILM SAY?</h2></div><label className="brief-field"><span>Topic or creative brief</span><textarea required maxLength={1600} value={brief} onChange={event=>setBrief(event.target.value)} placeholder={GENRE_PLACEHOLDERS[category]}/><small>{brief.length.toLocaleString()} / 1,600</small></label></section>
         <section className="library-panel numbered-panel">
           <span className="panel-number">02</span>
-          <div className="form-heading"><p className="kicker">THE VISUAL GENRE</p><h2>WHAT KIND OF<br/>ANIMATION?</h2><p>Pick AI Auto for automatic direction, or open a genre below to choose a dedicated animation style &amp; controls.</p></div>
-          <div className="genre-grid">
-            {styleCategories.map((cat,index)=><button type="button" key={cat.id} className={`type-card genre-card ${category===cat.id?'selected':''}`} onClick={()=>selectCategory(cat.id)}><img className="clip-type-art" src={cat.image} alt="" aria-hidden="true" loading="lazy"/><span>{String(index+1).padStart(2,'0')} / {cat.tag}</span><b>{cat.name}</b><small>{cat.description}</small></button>)}
+          <div className="form-heading">
+            <p className="kicker">{category==='ai_auto'?'SMART DIRECTOR':`${activeCategoryMeta?.name.toUpperCase()} · ${activeCategoryMeta?.tag}`}</p>
+            <h2>{category==='ai_auto'?'AUTOMATIC VISUAL\nDIRECTION':'CHOOSE YOUR\nVISUAL STYLE.'}</h2>
+            <p>{category==='ai_auto'?'AI Auto reads your brief and chooses the best visual craft, lighting, palette, and animation style automatically.':'Every card uses a dedicated art prompt and bespoke Canvas 2D motion direction tailored to your brief.'}</p>
           </div>
-          {category!=='ai_auto'&&(
-            <div className="substyle-drawer">
+          {category==='ai_auto'?(
+            <div className="ai-auto-active-card">
+              <img src="/clip-types/ai-auto-director.jpg" alt="" aria-hidden="true"/>
+              <div>
+                <span>✦ AI AUTO DIRECTOR ACTIVE</span>
+                <b>Smart Visual Selection</b>
+                <p>Analyzes your topic and automatically crafts the best visual style, lighting, palette, and motion choreography.</p>
+              </div>
+              <button type="button" className="choice" onClick={()=>setCategory(null)}>Switch genre</button>
+            </div>
+          ):(
+            <div className="substyle-section">
               <div className="substyle-header">
-                <div>
-                  <p className="kicker">{styleCategories.find(c=>c.id===category)?.name.toUpperCase()} · {styleCategories.find(c=>c.id===category)?.tag}</p>
-                  <h3>CHOOSE YOUR VISUAL STYLE</h3>
-                </div>
-                <span className="substyle-selected-pill">Selected: <b>{selectedFormat.name}</b></span>
+                <span className="substyle-selected-pill">Selected style: <b>{selectedFormat.name}</b></span>
+                <span className="substyle-count">{categoryStyles.length} style{categoryStyles.length===1?'':'s'}</span>
               </div>
               {category==='anime_more'&&(
                 <div className="choice-row subgroup-filter-row" role="tablist" aria-label="Filter visual style sub-categories">
                   {animeMoreSubgroups.map(sg=><button type="button" key={sg.id} role="tab" aria-selected={animeSubgroup===sg.id} className={`choice ${animeSubgroup===sg.id?'active':''}`} onClick={()=>setAnimeSubgroup(sg.id)}>{sg.label}</button>)}
                 </div>
               )}
-              <div className="type-grid">
-                {categoryStyles.map((type,index)=><button type="button" key={type.name} className={`type-card ${clipType===type.name?'selected':''}`} onClick={()=>setClipType(type.name)}><img className="clip-type-art" src={type.image} alt="" aria-hidden="true" loading="lazy"/><span>{String(index+1).padStart(2,'0')} / {type.tag}</span><b>{type.name}</b><small>{type.description}</small></button>)}
+              <div className="substyle-grid">
+                {categoryStyles.map((type,index)=>{
+                  const isSelected=clipType===type.name
+                  return (
+                    <button type="button" key={type.name} className={`substyle-card ${isSelected?'selected':''}`} onClick={()=>setClipType(type.name)}>
+                      <div className="substyle-media">
+                        <img src={type.image} alt={type.name} loading="lazy"/>
+                        <span className="substyle-tag">{String(index+1).padStart(2,'0')} · {type.tag}</span>
+                        {isSelected&&<span className="substyle-check">SELECTED ✓</span>}
+                      </div>
+                      <div className="substyle-body">
+                        <b>{type.name}</b>
+                        <p>{type.description}</p>
+                      </div>
+                    </button>
+                  )
+                })}
               </div>
               <div className="comic-modifiers-panel">
                 <div className="substyle-header">
