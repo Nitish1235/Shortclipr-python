@@ -39,7 +39,7 @@ class Settings(BaseSettings):
     DEEPSEEK_IMAGE_ANALYZER_MODEL: str = "gpt-6-luna"
     DEEPSEEK_ENABLE_VISUAL_QA: bool = False
     DEEPSEEK_ENABLE_SHOT_REPAIR: bool = False
-    DEEPSEEK_ENABLE_IMAGE_ANALYSIS: bool = True
+    DEEPSEEK_ENABLE_IMAGE_ANALYSIS: bool = False
     DEEPSEEK_ENABLE_THINKING: bool = False
     DEEPSEEK_REASONING_EFFORT: str = "none"
     DEEPSEEK_PLANNING_REASONING_EFFORT: str = "none"
@@ -52,7 +52,7 @@ class Settings(BaseSettings):
     RUNWARE_API_KEY: str = ""
     RUNWARE_API_URL: str = "https://api.runware.ai/v1"
     RUNWARE_IMAGE_MODEL: str = "runware:400@6"
-    RUNWARE_ENABLE_IMAGE_GEN: bool = True
+    RUNWARE_ENABLE_IMAGE_GEN: bool = False
     RUNWARE_IMAGE_STEPS: int = 4
     RUNWARE_CFG_SCALE: float = 1.0
     RUNWARE_MAX_PARALLEL_IMAGES: int = 4

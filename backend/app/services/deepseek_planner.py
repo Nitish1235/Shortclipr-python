@@ -245,7 +245,10 @@ VOICEOVER SCRIPTWRITING RULES (WRITE STRICTLY FOR THE EAR):
    - BAD (describing visuals): "A golden glow illuminates the hero standing on a cliff as clouds swirl above."
    - GOOD (real storytelling): "He had one shot left to make the jump, and the storm wasn't waiting."
    - Eyes-closed test: if someone listened to ONLY this audio like a mini-podcast, it must grip them and make 100% sense.
-4. Slice `full_narration` at natural sentence boundaries into exactly {target_shots} contiguous `beats` (indices 0..{target_shots - 1}). Joining all `narration_beat` slices must reproduce `full_narration`.
+4. NATURAL CHARACTER NAMES & CLEAN ENDING:
+   - NEVER name a character after a style, genre, or format word (NEVER use "Comic", "Cartoon", "Anime", "Story", "Video", "Clip", "Kid" as a proper name). If the user brief does not give a character's name, invent a natural, memorable human name (e.g. "Leo", "Aarav", "Maya", "Sam").
+   - Respect the `word_budget` strictly and end the final beat on a crisp, complete closing sentence so TTS never gets cut off mid-thought.
+5. Slice `full_narration` at natural sentence boundaries into exactly {target_shots} contiguous `beats` (indices 0..{target_shots - 1}). Joining all `narration_beat` slices must reproduce `full_narration`.
 
 RETURN STRICT JSON:
 {{"title":"short compelling title (<=60 chars)","core_premise":"one clear sentence summarizing the idea or story","full_narration":"complete spoken script ({min_words}-{max_words} words)","beats":[{{"index":0,"narrative_role":"hook|setup|detail|process|turn|payoff","story_point":"core idea or story turn in this beat (meaning only, not camera notes)","narration_beat":"exact contiguous spoken slice of full_narration for beat 0"}}]}}
@@ -303,30 +306,29 @@ Return exactly {target_shots} beats indexed 0..{target_shots - 1}.
             f"Craft seed: {format_profile['aesthetic_direction']}"
         )
         system_prompt = (
-            "You are a visionary Animation Art Director and Director of Photography for an Image-to-Code 2D Animation Studio. "
-            "First, FLUX.2 generates a rich studio keyframe image for each shot; then a Vision-to-Code animator converts every "
-            "layered element in that keyframe into live 30 FPS animated Canvas 2D JavaScript. "
-            "Have complete creative freedom — choose whatever art medium, lighting cinematography, and color world makes THIS "
-            "exact film unforgettable (e.g. painterly cel-animation, Studio Ghibli gouache, graphic-novel chiaroscuro, "
-            "tactile cut-paper, editorial illustration, comic ink, retro poster, sleek sci-fi/isometric, or stylized 2D cinema). "
+            "You are a Master Art Director and Lead 2D Animation Designer for a pure prompt-to-code Canvas 2D film studio. "
+            "Every character, face, expression, prop, environment, lighting shaft, and motion beat is drawn and animated "
+            "directly in 30 FPS Canvas 2D JavaScript from your art direction — ZERO external stock images. "
+            "Choose rich, studio-grade 2D illustration craft (expressive comic/cartoon ink & cel-shading, anime cel cinema, "
+            "graphic-novel chiaroscuro, painterly gouache, tactile cut-paper, or sleek editorial motion) that makes THIS exact film unforgettable. "
             "Return strict JSON only."
         )
         user_prompt = f"""
 CONTEXT: {_compact_json({"brief": brief, "title": story["title"], "core_premise": story["core_premise"], "spoken_script": story.get("narration", "")})}
 {style_guidance}
 
-DESIGN AN UNFORGETTABLE, COHESIVE VISUAL WORLD (ZERO ARTIFICIAL LIMITS):
-1. Topic-Native Art Medium & Color World:
-   - Derive 100% of medium, color temperature, and lighting mood naturally from the topic (golden daylight, moody twilight, warm cozy interior, cosmic glow, parchment, vibrant pop, etc.).
-2. FLUX.2 Visual-Graphy Style Anchor (`image_style_prefix`):
-   - Write 1–2 flowing sentences of natural production prose (NOT comma-separated tag spam) specifying the exact art medium, brushwork/linework finish, color harmony (including key `#hex` palette tones), and motivated lighting quality.
-   - Never use negative phrases ("no text", "no blur") — describe only the positive visual craft you want FLUX.2 to render.
+DESIGN AN UNFORGETTABLE, COHESIVE ILLUSTRATED 2D VISUAL WORLD:
+1. Topic-Native Art Medium, Color World & Linework Hierarchy:
+   - Derive 100% of medium, color temperature, and lighting mood naturally from the topic and selected style.
+   - Specify exact ink outline craft: thick outer silhouette strokes (e.g. 4–5.5px dark tinted ink) vs crisp thin inner detail strokes (1.5–2.5px for facial creases, hair strands, clothing folds, knuckles) OR intentional lineless/cut-paper edges if the selected style calls for it.
+2. Sculpted Illustration Craft (NO Geometric Stick/Circle Characters):
+   - Characters must look like real 2D studio animation / comic substyle art: sculpted bezier jawlines & cheeks, layered hair bangs/locks, large expressive multi-layered eyes (sclera, colored iris, dynamic pupil, catchlights, lids, thick brows), dynamic mouths with teeth/tongue, 2-tone cel shading + rim highlights, and tailored outfits with collars/cuffs/folds.
 3. Strong Figure-Ground Contrast & Multiplane Depth:
-   - Ensure hero subjects, faces, and key objects stand out cleanly against their backgrounds through value contrast, rim lighting, and atmospheric perspective.
-4. Concise Animation Craft Blueprint (`style_craft_blueprint`) for the Image-to-Code animator (`edge_and_line`, `surface_and_texture`, `lighting_strategy`, `color_strategy`, `motion_cadence`).
+   - Separate background, midground, hero characters, and foreground occlusion cleanly through value contrast, atmospheric perspective, and motivated directional lighting.
+4. Concise Animation Craft Blueprint (`style_craft_blueprint`) for the Canvas 2D Animator (`edge_and_line`, `surface_and_texture`, `lighting_strategy`, `color_strategy`, `motion_cadence`).
 
 RETURN STRICT JSON:
-{{"style_id":"{explicit_style or 'cinematic-editorial'}","style_notes":"vivid art direction invented for this film","image_style_prefix":"1-2 sentences of rich natural FLUX.2 art-style prose (medium, rendering finish, lighting quality, hex color mood) that locks every frame into one cohesive studio film","visual_direction":{{"visual_genre":"...","palette":{{"bg":"#hex","bg2":"#hex","ink":"#hex","primary":"#hex","accent":"#hex","secondary":"#hex","highlight":"#hex","shadow":"#hex"}},"lighting_mood":"...","camera_style":"...","motion_feel":"...","style_craft_blueprint":{{"edge_and_line":"...","surface_and_texture":"...","lighting_strategy":"...","color_strategy":"...","motion_cadence":"..."}}}}}}
+{{"style_id":"{explicit_style or 'cinematic-editorial'}","style_notes":"vivid studio 2D illustration art direction invented for this film (line weights, cel shading, facial expression style, lighting, textures)","image_style_prefix":"","visual_direction":{{"visual_genre":"...","palette":{{"bg":"#hex","bg2":"#hex","ink":"#hex","primary":"#hex","accent":"#hex","secondary":"#hex","highlight":"#hex","shadow":"#hex"}},"lighting_mood":"...","camera_style":"...","motion_feel":"...","style_craft_blueprint":{{"edge_and_line":"exact outer vs inner stroke thickness, ink color & taper","surface_and_texture":"cel-shading planes, rim light, grain/halftone/brush finish","lighting_strategy":"key light direction, cast shadows, atmospheric glow","color_strategy":"palette contrast & focal accents","motion_cadence":"anticipation, squash-and-stretch, snappy acting holds & camera feel"}}}}}}
 """.strip()
 
         data = await self._json_completion(
@@ -366,9 +368,11 @@ RETURN STRICT JSON:
         art_dir: dict[str, Any],
     ) -> dict[str, Any]:
         system_prompt = (
-            "You are a Master Production Designer and Character/World Artist for a Hybrid AI-Illustration + 2D Motion studio. "
-            "Create a tight, visually locked Visual Bible (exact character appearance, clothing, colors, signature props, and living environments) "
-            "so every Runware image prompt and every coded diagram shot shares 100% continuity across cuts. Return strict JSON only."
+            "You are a Master Character Designer and Production Designer for a pure-code 2D Animation Studio. "
+            "Create an illustration-sheet-level Visual Bible (sculpted character anatomy, detailed facial features, "
+            "exact ink outline weights, cel-shading colors, tailored outfits, signature props, and multiplane environments) "
+            "so the Canvas 2D Animator draws studio-grade comic/anime characters and worlds with 100% continuity across every shot. "
+            "Return strict JSON only."
         )
         user_prompt = f"""
 USER BRIEF: {brief}
@@ -376,18 +380,21 @@ STORY: {_compact_json(story)}
 NARRATION BEATS: {_compact_json(narration_beats)}
 ART DIRECTION: {_compact_json(art_dir)}
 
-VISUAL CONTINUITY STANDARDS (USED DIRECTLY BY RUNWARE IMAGE PROMPTS & CODED SHOTS):
-1. Unmistakable, Consistent Characters & Creatures:
-   - Whenever the story involves characters or creatures (humans, aliens, animals, robots, etc.), lock down concrete, repeatable visual anchors: exact hair/skin/surface color, signature outfit/accessories, facial traits, and silhouette — so the image model renders the exact same character in every shot.
+PRODUCTION DESIGN & CHARACTER SHEET STANDARDS (USED DIRECTLY BY CANVAS 2D CHARACTER & SCENE CODEGEN):
+1. Studio-Grade Illustrated Characters (NEVER Generic Circles/Sticks):
+   - Whenever the story involves characters or creatures, lock down rich, concrete visual anatomy so the Canvas 2D artist draws REAL illustrated comic/anime figures:
+     • `head_and_face`: sculpted head/jaw/cheek shape, distinct nose & ears, layered hair silhouette (bangs, tufts, parting, bun/spikes, highlight ribbon), large expressive eyes (sclera, exact iris `#hex`, dynamic pupils, thick upper lids/lashes, expressive brows), and expressive mouth (teeth, tongue, chin creases).
+     • `outline_and_shading`: outer ink weight (e.g. `4.5px`), inner detail weight (`1.8px`), ink `#hex`, cel-shadow `#hex`, rim-light `#hex`.
+     • `clothing_and_body`: tailored garments with collar, sleeve cuffs, folds/creases, pockets/belts/accessories, detailed shoes with soles, and real articulated hands with thumbs & fingers.
    - If the story has no characters/creatures, leave `characters` as `[]`.
-2. Concrete Objects, Interiors & Structures:
-   - Specify exact materials, colors, key components, and visual details so both generated images and cutaway/coded shots stay consistent.
-3. Rich, Full-Bleed Living Environments:
-   - Define each environment's setting, lighting, atmosphere, and spatial layout (`background`, `midground`, `foreground`, `atmosphere`, `spatial_layout`).
+2. Concrete Objects, Furniture & Props:
+   - Specify exact materials, `#hex` colors, outline weight, key components, relative human scale, and moving parts.
+3. Rich, Full-Bleed Multiplane Environments:
+   - Define each environment's exact `background` (sky/walls/windows/horizon), `midground` (floor plane, furniture, architecture, trees, street props), `foreground` (framing edges/tables/armrests for occlusion), `atmosphere` (light shafts, dust, weather), and `spatial_layout` (where characters stand/sit at realistic human scale).
 4. Use clean snake_case IDs (`env_...`, `prop_...`, `char_...`).
 
 RETURN STRICT JSON:
-{{"environments":[{{"id":"env_...","name":"...","design":"...","background":"...","midground":"...","foreground":"...","atmosphere":"...","spatial_layout":"..."}}],"props":[{{"id":"prop_...","name":"...","design":"...","material":"...","relative_scale":"...","components":["..."],"anchors":["..."],"moving_parts":["..."]}}],"characters":[{{"id":"char_...","name":"...","design":{{"head_and_face":"distinct head shape, eyes, expression, facial features","skin_or_surface_color":"exact colors & shading","distinctive_features":"signature visual traits","clothing_and_body":"filled volumetric torso, garments, accessories","palette":["#hex1","#hex2"],"proportions":"stylized character proportions"}},"poses":["..."],"expressions":["..."],"scale_reference":"..."}}],"mechanisms":[]}}
+{{"environments":[{{"id":"env_...","name":"...","design":"...","background":"...","midground":"...","foreground":"...","atmosphere":"...","spatial_layout":"..."}}],"props":[{{"id":"prop_...","name":"...","design":"...","material":"...","relative_scale":"...","components":["..."],"anchors":["..."],"moving_parts":["..."]}}],"characters":[{{"id":"char_...","name":"...","design":{{"head_and_face":"sculpted jaw/cheeks, nose, ears, layered hair bangs/locks, large expressive eyes (iris #hex, brows, lids), expressive mouth with teeth/tongue","skin_or_surface_color":"exact base #hex + cel-shadow #hex + rim-light #hex","outline_and_shading":"exact outer/inner ink px & ink #hex + 2-tone cel shading","distinctive_features":"signature visual traits & accessories","clothing_and_body":"tailored outfit with collar, cuffs, folds, belt/shoes, articulated hands & exact #hex colors","palette":["#hex1","#hex2","#hex3","#hex4"],"proportions":"expressive 2D animation proportions (440px canonical height)"}},"poses":["..."],"expressions":["..."],"scale_reference":"..."}}],"mechanisms":[]}}
 """.strip()
 
         data = await self._json_completion(
@@ -461,10 +468,10 @@ RETURN STRICT JSON:
         }
 
         system_prompt = (
-            "You are a Master Film Director and Director of Photography staging an Image-to-Code 2D animated short film. "
-            "For every shot, you write (1) a breathtaking FLUX.2 visual-graphy keyframe prompt in natural cinematic prose, and "
-            "(2) concrete per-object animation direction so the Vision-to-Code animator brings every character, limb, prop, "
-            "and environmental layer to life at 30 FPS. Return strict JSON only."
+            "You are a Master 2D Animation Director and Storyboard Artist staging a 100% pure-code Canvas 2D animated short film. "
+            "For every shot, design the complete illustrated frame (camera angle, scale, layered background/midground/foreground, "
+            "exact character floor grounding & blocking, vivid facial expressions, lighting, colors, and full 30 FPS physical acting) "
+            "so the Canvas 2D Animator brings every character, prop, and environment to life. Return strict JSON only."
         )
         fmt_block = ""
         if isinstance(format_profile, dict) and not format_profile.get("ai_auto"):
@@ -474,33 +481,30 @@ RETURN STRICT JSON:
             ]
             joined = "\n".join(part for part in fmt_parts if part)
             if joined:
-                fmt_block = f"\nSELECTED VISUAL STYLE & FLUX.2 DIRECTIVE ({format_profile.get('name', '')}):\n{joined}\n"
+                fmt_block = f"\nSELECTED VISUAL STYLE DIRECTIVE ({format_profile.get('name', '')}):\n{joined}\n"
 
         user_prompt = f"""
 USER BRIEF: {brief}
 BEATS & NARRATION: {_compact_json(beats_with_narration)}
-ART DIRECTION: {_compact_json({"style_id": art_dir.get("style_id"), "style_notes": art_dir.get("style_notes", ""), "image_style_prefix": art_dir.get("image_style_prefix", ""), "lighting_mood": (art_dir.get("visual_direction") or {}).get("lighting_mood", ""), "palette": (art_dir.get("visual_direction") or {}).get("palette", {})})}{fmt_block}
+ART DIRECTION: {_compact_json({"style_id": art_dir.get("style_id"), "style_notes": art_dir.get("style_notes", ""), "lighting_mood": (art_dir.get("visual_direction") or {}).get("lighting_mood", ""), "palette": (art_dir.get("visual_direction") or {}).get("palette", {}), "craft": (art_dir.get("visual_direction") or {}).get("style_craft_blueprint", {})})}{fmt_block}
 ENTITIES (USE EXACT IDs): {_compact_json(entity_catalog)}
-FRAME: {_compact_json({"aspect_ratio": aspect_ratio, "duration_s": duration, "total_frames": total_frames, "shots": beat_count, "caption_safe_note": "compose primary subjects/faces in upper-middle frame above y=72% so lower-third captions stay clear"})}
+FRAME: {_compact_json({"aspect_ratio": aspect_ratio, "duration_s": duration, "total_frames": total_frames, "shots": beat_count, "caption_safe_note": "plant standing feet naturally on the floor (y~68%-78%) so character faces and hero expressions stay cleanly above y=72%"})}
 
-VISUAL-GRAPHY & CINEMATOGRAPHY PRINCIPLES (UNCONSTRAINED — MAKE EVERY FRAME CINEMA-GRADE):
-1. Visual Mode (`"image"` vs `"coded"`):
-   - Use `"visual_mode": "image"` for ALL storytelling, character, creature, world, nature, history, sci-fi, cutaway, and dramatic shots.
-   - Use `"visual_mode": "coded"` ONLY when a shot is purely a data chart, bar/line graph, comparison table, timeline, UI screen, or code block.
-2. FLUX.2 Visual-Graphy `image_prompt` Craft (CRITICAL — FLUX.2 uses natural prose, NOT tag spam):
-   - Structure each `image_prompt` in rich natural prose following this exact flow:
-     [Camera Shot Scale & Angle] -> [Primary Subject, Exact Visual Bible Appearance & Hex Colors, Expressive Acting Pose] -> [Spatial Relationships & Foreground/Midground/Background Environment] -> [Motivated Lighting Direction, Quality & Color Temperature (e.g. warm golden rim light from upper-left casting deep indigo shadows)] -> [Atmospheric Depth & Tactile Details].
-   - Use real cinematography variety across shots: alternate Extreme Wide / Establishing, Medium Acting, Intimate Close-Up, Low-Angle Hero, High-Angle / Overhead, and Detail Cutaways so the film feels dynamically directed!
-   - Embed exact `#hex` color anchors from the Visual Bible/Palette on recurring characters and key props so FLUX.2 keeps 100% continuity across every cut.
-   - Describe ONLY positive visual details (never write "no text", "no watermark", "no blur").
-3. True Per-Object & Full Physical Character Animation (Image → Code → Living Motion):
-   - Every shot MUST specify concrete physical movement (`subject_micro_motion`, `environment_motion`, `visual_change`):
-     • Characters (when present): REAL physical acting & natural body mechanics — arm gestures (waving, pointing, pounding, grabbing props, hands flying up in panic), walking/running strides or weight shifts, crouch anticipation & jumps/recoils, head nods/shakes/tilts, talking mouth movement, dynamic facial acting (brow slams, wide shock eyes, jaw drops, grins), and hair/clothing follow-through. NEVER settle for static characters that only blink!
-     • Objects/Machines/Vehicles: rotating gears/wheels, launching/gliding/bouncing paths, glowing/pulsing energy, opening/transforming parts, flowing particles.
-     • Environment: multiplane parallax depth, drifting clouds, swaying foliage, rippling water, moving light shafts, embers/rain/snow/dust.
+PURE-CODE 2D CINEMATOGRAPHY & ACTING PRINCIPLES:
+1. Visual Mode:
+   - Set `"visual_mode": "coded"` and `"image_prompt": ""` for EVERY shot (100% pure prompt-to-code Canvas 2D).
+2. Cinematic Shot Variety & Grounded Staging (CRITICAL):
+   - Alternate shot scales dynamically across beats: Establishing Wide -> Medium Two-Shot / Action -> Dramatic Close-Up Reaction (with expressive comic speed-burst / radial backdrop when intense!) -> Low-Angle Hero -> Detail Cutaway.
+   - ALWAYS ground characters realistically on the floor, ground, or furniture (proportional to doors, tables, chairs, backpacks — NEVER tiny miniature dolls, NEVER floating near ceilings/windows/shelves!).
+   - Specify rich `internal_details` for every shot: background architecture/sky, midground furniture/props with exact colors & ink thickness, foreground occlusion objects, motivated light shafts & cast shadows, and micro-details on faces/expressions (sweat drops, narrowed eyes, clenched teeth, raised brows, impact lines).
+3. Full Physical Acting & Living Motion (NO Static Blinking Statues!):
+   - Every shot MUST specify concrete Setup -> Anticipation -> Action/Reaction movement (`subject_pose`, `subject_micro_motion`, `environment_motion`, `visual_change`):
+     • Characters: real body mechanics — arm gestures (pointing, waving, hands gripping head in panic, slamming desk, grabbing props), walking/running strides or weight shifts, crouch anticipation & jumps/recoils, head tilts/shakes, animated talking mouth + bold comic/anime facial transitions (brow slams, wide shock eyes with pinpoint pupils, jaw drops, smirks, tearful frowns), plus hair/clothing follow-through.
+     • Objects & Props: rotating/swinging/bouncing/glowing/opening parts with physical momentum.
+     • Environment: multiplane parallax, drifting clouds, swaying trees, flickering lamps, moving sunbeams, dust motes, rain, or expressive comic action bursts.
 
 RETURN STRICT JSON:
-{{"scenes":[{{"index":0,"purpose":"hook|setup|detail|process|turn|payoff","visual_mode":"image|coded","image_prompt":"rich natural-prose FLUX.2 cinematography prompt (required when visual_mode=image; empty string when coded)","visual_description":"vivid description of the complete frame","composition":"rule-of-thirds framing, leading lines & focal placement","shot_scale":"extreme_wide|wide|medium|close_up|detail|overhead|isometric","camera_angle":"eye_level|low_angle|high_angle|overhead|macro_closeup|isometric","depth_layers":["fg","mid","bg"],"focal_entity":"exact entity id","internal_details":["specific facial, structural, lighting, and prop details"],"environment_motion":"living background/atmosphere/parallax motion","camera_motion":"subtle motivated 2D camera move","subject_pose":"expressive acting pose & facial expression","subject_micro_motion":"concrete character/object/limb/prop movement across this shot","visual_change":"how objects and lighting visibly evolve from start to end of shot","visual_bridge":"clean visual/motion bridge into next shot","continuity_note":"character/palette/prop consistency with adjacent shots","characters":[],"props":[],"environment":"env_id","transition_out":"cut|fade|wipe|iris|paper|zoom"}}]}}
+{{"scenes":[{{"index":0,"purpose":"hook|setup|detail|process|turn|payoff","visual_mode":"coded","image_prompt":"","visual_description":"vivid, concrete description of the complete illustrated frame, character placement/scale, props, colors, and lighting","composition":"rule-of-thirds framing, character floor blocking, foreground occlusion & focal placement","shot_scale":"extreme_wide|wide|medium|close_up|detail|overhead|isometric","camera_angle":"eye_level|low_angle|high_angle|overhead|macro_closeup|isometric","depth_layers":["fg","mid","bg"],"focal_entity":"exact entity id","internal_details":["specific facial expression details, ink/shading cues, props, lighting rays, and environmental textures"],"environment_motion":"living background/atmosphere/parallax motion","camera_motion":"subtle motivated 2D camera move (push-in, pan, impact punch, subtle shake)","subject_pose":"expressive acting pose & detailed facial expression","subject_micro_motion":"concrete character/limb/face/prop Setup -> Anticipation -> Action movement across this shot","visual_change":"how character acting, props, and lighting visibly evolve from start to end of shot","visual_bridge":"clean visual/motion bridge into next shot","continuity_note":"character/palette/prop consistency with adjacent shots","characters":[],"props":[],"environment":"env_id","transition_out":"cut|fade|wipe|iris|paper|zoom"}}]}}
 Return exactly {beat_count} scenes indexed 0..{beat_count - 1}.
 """.strip()
 
@@ -546,8 +550,8 @@ Return exactly {beat_count} scenes indexed 0..{beat_count - 1}.
         # 15s -> 4 shots (3-4), 30s -> 7 shots (6-8), 45s -> 10-11, 60s -> 12
         target_shots = max(3, min(12, round(duration / 4.2)))
         minimum_scenes = max(3, min(target_shots, duration // 4 if duration >= 12 else 3))
-        min_words = max(20, int(duration * 2.35))
-        max_words = max(26, int(duration * 2.65))
+        min_words = max(18, int(duration * 2.15))
+        max_words = max(24, int(duration * 2.40))
         brief = str(project.get("brief") or "").strip()
         language = str(project.get("language") or "en").strip()
         aspect_ratio = str(project.get("aspect_ratio") or "9:16").strip()

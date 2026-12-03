@@ -1039,50 +1039,77 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             if len(shot_list) < 2:
                 continue
             first_img_shot = next((idx for idx in shot_list if idx in image_bytes_map), None)
-            if first_img_shot is None:
-                continue
             recurring_cast[cid] = {
                 "id": cid,
                 "fn_name": _safe_char_fn(cid),
-                "first_shot": first_img_shot,
+                "first_shot": first_img_shot if first_img_shot is not None else shot_list[0],
+                "has_ref_image": first_img_shot is not None,
                 "shots": shot_list,
                 "spec": bible_chars_by_id.get(cid, {"id": cid, "name": cid}),
             }
-            if len(recurring_cast) >= 3:
+            if len(recurring_cast) >= 4:
                 break
 
         semaphore = asyncio.Semaphore(self.max_parallel_shots)
 
         if recurring_cast:
             char_system_prompt = (
-                f"ROLE: Lead 2D Character Animator writing ONE reusable, studio-grade Canvas 2D character function for a `{style_id}` film.\n"
+                f"ROLE: Lead 2D Comic & Anime Character Illustrator writing ONE reusable, broadcast-studio-grade Canvas 2D character rig for a `{style_id}` film.\n"
                 f"STYLE & MOTION DIRECTION:\n{art_direction_instructions}\n\n"
-                "CHARACTER RIG CONTRACT (CRITICAL — MAXIMUM ART QUALITY + ZERO DETACHED PIECES):\n"
-                "1. Define ONE top-level function: `function drawChar_<id>(g, x, y, acting = {}) { ... }` where `(x, y)` is the character's grounded base/foot anchor.\n"
-                "2. Replicate the character from the attached reference image at FULL STUDIO QUALITY (exact face, hair, eyes, outfit, proportions, ink outlines, shading, and `#hex` colors).\n"
-                "3. HIERARCHICAL NESTED RIG (FULL PHYSICAL MOTION + ZERO DETACHED PIECES): Anchor root at grounded base `g.save(); g.translate(x, y); ... g.restore()`. Nest legs at hip pivots, arms & forearms at shoulder/elbow pivots (overlapping sockets!), and `drawHead(g, face)` at the neck pivot inside the torso transform so eyes, pupils, brows, cheeks, hair, and talking/screaming jaw live in head-local coordinates — IMPOSSIBLE to detach yet 100% articulated!\n"
-                "4. Support full physical & facial `acting` fields with safe defaults: `{ scale=1, facing=1, lean=0, crouch=0, jumpY=0, squash=0, stride=0, armL=0, armR=0, elbowL=0, elbowR=0, headTilt=0, lookX=0, expr='neutral', eyeScale=1, pupilScale=1, blink=0, browTilt=0, jawDrop=0, mouthOpen=0 }` so every shot can drive real walking/gesturing/pointing/jumping/recoiling, talking mouths, and wild-take expressions cleanly.\n"
-                "5. Put a 1-line `//` comment above the function. NEVER call `Motion.scene`, `drawShotImage`, `Math.random`, or `g.filter`. Return raw executable JS only.\n\n"
+                "ILLUSTRATION-GRADE CHARACTER ART CRAFT (CRITICAL — REAL COMIC/ANIME ILLUSTRATION, ZERO CRUDE GEOMETRIC SHAPES!):\n"
+                "1. BAN PRIMITIVE SHAPE CHARACTERS: NEVER draw a raw `g.arc` circle head, sausage-oval torso, rectangle limbs, stick arms, dot eyes, or single-line U-mouth! Every silhouette MUST be hand-sculpted with organic `beginPath()` + `bezierCurveTo()` / `quadraticCurveTo()` contours matching professional 2D cartoon / graphic-novel / anime studio art.\n"
+                "2. VARIABLE-WEIGHT INK OUTLINES & CEL SHADING:\n"
+                "   - Use confident dark-tinted ink contours (`lineCap='round'`, `lineJoin='round'`, thick `4.2–5.5px` outer silhouette strokes, crisp `1.6–2.4px` inner detail lines for facial creases, hair strands, collar seams, sleeve folds, and knuckles).\n"
+                "   - Apply 2-tone cel shading clipped cleanly inside silhouettes (`g.save(); g.clip(); ... g.restore()`) plus directional rim highlights and blush/stress accents so characters feel volumetric and alive!\n"
+                "3. ULTRA-DETAILED EXPRESSIVE FACE (`drawHead`):\n"
+                "   - Sculpted organic jawline, cheekbones, chin, distinct nose (bridge + tip shadow), and ears with inner fold.\n"
+                "   - Layered Hair: draw back hair volume BEHIND the head, then sculpted front bangs/tufts/locks with pointed bezier tips OVER the forehead, plus a cel-shadow band and specular hair highlight ribbon.\n"
+                "   - Expressive Studio Eyes: large sculpted sclera with subtle upper-lid shadow, colored iris with outer ring, dynamic pupil (`pupilScale` shrinks to pinpoint in shock/panic, dilates in wonder), bright specular catchlights, thick upper lash/eyelid curve, optional stress lines/blush, and thick sculpted eyebrows (`browTilt`) that slam down in rage, arch high in shock, or pinch up in worry.\n"
+                "   - Dynamic Sculpted Mouth & Jaw (`expr`, `mouthOpen`, `jawDrop`): closed smirk/frown/grit-teeth, talking syllable shapes (dark oral cavity + upper tooth ridge + wavy pink tongue + chin crease), and huge comic wild-take scream/shock jaw drop!\n"
+                "4. REAL ARTICULATED HANDS & TAILORED CLOTHING:\n"
+                "   - Draw real hands with palm, thumb, and curved fingers (open gesture, pointing, clenched fist) — NEVER circle mittens.\n"
+                "   - Draw tailored outfits with collar/neckband, sleeve cuffs, torso/elbow/knee folds, belt/pockets/straps, and detailed shoes with soles.\n"
+                "5. CANONICAL CHARACTER GEOMETRY & RIG CONTRACT (PROPER PROPORTIONS + ZERO FLOATING + FULL ACTING):\n"
+                "   - Define ONE top-level function: `function drawChar_<id>(g, x, y, acting = {}) { ... }` where `(x, y)` is the EXACT GROUND CONTACT POINT at the bottom of the character's feet.\n"
+                "   - MANDATORY CANONICAL SIZE (AT `scale = 1.0`): **440 logical pixels tall** from feet (`y = 0`) to top of head (`y = -440`):\n"
+                "     • Grounded contact shadow ellipse drawn RIGHT AT local `(0, 0)` so the character NEVER floats above its shadow.\n"
+                "     • Legs/feet: `y = 0` up to hips `y = -155` (hinged at hip & knee pivots for real walking `stride` & `crouch` bends).\n"
+                "     • Torso/outfit: `y = -150` up to shoulders `y = -295` (solid connected body, ~130px wide).\n"
+                "     • Arms & Forearms: nested at shoulder pivots `(±62, -280)` and elbow pivots `(0, 72)` with overlapping joints so `armL`, `armR`, `elbowL`, `elbowR` drive natural waving, pointing, gesturing, hands-on-head panic, and prop holding.\n"
+                "     • Head & Face: nested at neck pivot `(0, -300)` spanning `y = -300` to `-440` (~140px tall head!).\n"
+                "   - Support full physical & facial `acting` fields with safe defaults: `{ scale=1, facing=1, lean=0, crouch=0, jumpY=0, squash=0, stride=0, armL=0, armR=0, elbowL=0, elbowR=0, headTilt=0, lookX=0, expr='neutral', eyeScale=1, pupilScale=1, blink=0, browTilt=0, jawDrop=0, mouthOpen=0 }`.\n"
+                "6. Keep the function clean (~140-220 lines, clean bezier helpers, no verbose comments) and put a 1-line `//` comment above the function. NEVER call `Motion.scene`, `drawShotImage`, `Math.random`, or `g.filter`. Return raw executable JS only.\n\n"
                 f"{_TOOLKIT_REFERENCE}"
             )
 
             async def _compile_master_char(entry: dict[str, Any]) -> str:
-                ref_img = image_bytes_map[entry["first_shot"]]
+                ref_img = image_bytes_map.get(entry["first_shot"]) if entry.get("has_ref_image") else None
                 char_user = (
-                    f"Write `function {entry['fn_name']}(g, x, y, acting = {{}})` replicating character `{entry['id']}` "
-                    f"from the attached reference image (first seen in Shot {entry['first_shot'] + 1}).\n"
+                    f"Write `function {entry['fn_name']}(g, x, y, acting = {{}})` for character `{entry['id']}` "
+                    f"(appearing in shots {', '.join(str(s + 1) for s in entry['shots'])}).\n"
+                    "Draw this character at FULL comic/anime studio illustration quality — sculpted bezier head/jaw/hair/face/eyes/mouth/hands/clothes, "
+                    "variable-weight ink outlines, and 2-tone cel shading + rim highlights matching the spec below.\n"
                     f"CHARACTER SPEC: {json.dumps(entry['spec'], ensure_ascii=False, separators=(',', ':'))}"
                 )
                 async with semaphore:
-                    code = await self._code_completion(
-                        char_system_prompt,
-                        char_user,
-                        min(self.max_output_tokens, 6144),
-                        label=f"Master character {entry['fn_name']}",
-                        enable_thinking=self.enable_thinking,
-                        images=[ref_img],
-                        image_detail="high",
-                    )
+                    try:
+                        code = await self._code_completion(
+                            char_system_prompt,
+                            char_user,
+                            min(self.max_output_tokens, 12288),
+                            label=f"Master character {entry['fn_name']}",
+                            enable_thinking=self.enable_thinking,
+                            images=[ref_img] if ref_img is not None else None,
+                            image_detail="high" if ref_img is not None else "low",
+                        )
+                    except Exception as char_err:
+                        if "OPENAI_API_KEY" in str(char_err):
+                            raise
+                        logger.warning(
+                            "deepseek.animation.master_char_failed_fallback_to_per_shot",
+                            extra={"expected_fn": entry["fn_name"], "error": str(char_err)[:300]},
+                        )
+                        return ""
                 code = self._strip_motion_scene_call(code)
                 if f"function {entry['fn_name']}" not in code:
                     logger.warning(
@@ -1119,13 +1146,17 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
         # Pass 1 (screenshot-to-code): 100% static prompt across all shots for OpenAI prompt caching!
         replicate_system_prompt = (
             f"ROLE: Expert screenshot-to-code Canvas 2D engineer replicating a reference keyframe onto a {logical[0]}x{logical[1]} canvas.\n"
-            "GOAL (PASS 1 — STATIC VISUAL REPLICATION + CHARACTER CONTINUITY, NO ANIMATION YET):\n"
-            "1. Faithfully replicate the attached image's exact scene, background, camera framing, props, lighting, and shadows in clean Canvas 2D JS.\n"
-            "2. Structure the body into named semantic local helper functions called in back-to-front order (e.g., `drawBgSky()`, `drawMidground()`, `drawCharacters()`, `drawProps()`, `drawLighting()`).\n"
-            "3. CHARACTER CONTINUITY SIGNAL (CRITICAL): If `REUSE_EXISTING_CHARACTERS` lists shared `drawChar_<id>(g, x, y, acting)` function(s), DO NOT redraw those returning characters from scratch — PLACE the shared `drawChar_<id>(...)` directly into this shot's scene at the exact position, scale, facing, and expression shown in the reference image so the character stays 100% identical across scenes!\n"
-            "4. NEW CHARACTERS: If `NEW_CHARACTERS_TO_DRAW` lists any new character(s) (or when no shared `drawChar_*` applies), draw them at FULL STUDIO QUALITY directly from the attached image as ONE unified connected figure with nested head/face (NEVER detached floating pieces).\n"
-            "5. Keep code concise (~100-180 lines, no verbose comments), deterministic (use `Motion.rng`), and CPU-fast. NEVER call `drawShotImage`, `Math.random`, `g.filter`, or `Motion.scene`.\n"
-            "6. Return ONLY raw JavaScript statements for the body of `drawShot_N(g, t, env, absoluteTime)` (no wrapper, no markdown).\n\n"
+            "GOAL (PASS 1 — STATIC VISUAL REPLICATION + REALISTIC CHARACTER PLACEMENT & SCALE, NO ANIMATION YET):\n"
+            "1. Faithfully replicate the attached image's exact scene, background, camera framing, furniture, props, lighting, and shadows in clean Canvas 2D JS.\n"
+            "2. Structure the body into named semantic local helper functions called in back-to-front order (e.g., `drawBgSky()`, `drawMidground()`, `drawCharacters()`, `drawForegroundProps()`, `drawLighting()`).\n"
+            "3. CHARACTER CONTINUITY, GROUNDING & REALISTIC SCALE (CRITICAL — NEVER TINY OR FLOATING!):\n"
+            "   - Every shared `drawChar_<id>(g, x, y, acting)` is **440px tall at `scale: 1.0`** with `(x, y)` at the **bottom of their feet**.\n"
+            f"   - ALWAYS plant standing characters ON the actual floor/rug/ground plane (`y` around `{round(logical[1]*0.68)}`–`{round(logical[1]*0.78)}`, `scale: 0.95`–`1.35` for medium/full shots; `scale: 1.5`–`2.1` with base `y` around `{round(logical[1]*0.82)}`–`{round(logical[1]*0.92)}` for close-up reaction shots!).\n"
+            "   - Characters MUST be proportional to the room & furniture (a standing person is taller than a backpack, table, or armchair — NEVER draw tiny miniature dolls, NEVER float characters near the ceiling, NEVER place characters inside a TV screen, on a window sill, or floating on walls/bookshelves!).\n"
+            "   - When sitting on a couch/bed or standing behind a table, paint the foreground table/armrest AFTER the character's lower body for true occlusion.\n"
+            "   - If `REUSE_EXISTING_CHARACTERS` lists shared `drawChar_<id>(...)`, PLACE those exact shared functions with matching `scale`, `facing`, `expr`, and pose! If `NEW_CHARACTERS_TO_DRAW` lists new character(s), draw them at the same full 440px-proportional studio quality with nested pivots.\n"
+            "4. Keep code concise (~100-180 lines, no verbose comments), deterministic (use `Motion.rng`), and CPU-fast. NEVER call `drawShotImage`, `Math.random`, `g.filter`, or `Motion.scene`.\n"
+            "5. Return ONLY raw JavaScript statements for the body of `drawShot_N(g, t, env, absoluteTime)` (no wrapper, no markdown).\n\n"
             f"SHARED HELPERS:\n{shared_api_doc}{constants_block}\n{_TOOLKIT_REFERENCE}"
         )
 
@@ -1135,22 +1166,36 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             "GOAL (PASS 3 — SURGICAL ANIMATION ON TOP OF PASS 1 CODE):\n"
             "1. SELF-CONTAINED COMPLETE OUTPUT (CRITICAL): Your output COMPLETELY REPLACES Pass 1 inside `drawShot_N`. You MUST include EVERY local helper function definition (`function drawBgSky() { ... }`, etc.) from Pass 1 in full inside your returned code — NEVER omit function bodies or assume Pass 1 functions exist outside your output! Preserve 100% of Pass 1's visual artwork, colors, silhouettes, and shared `drawChar_<id>` calls (only apply `visual_fixes` if listed).\n"
             "2. 2.5D PARALLAX: Offset/scale background vs midground vs foreground layer functions using `depth_estimates.layers` (`parallax_speed`) and `background_regions` (`parallax_factor`) driven by `t`.\n"
-            "3. STRICT OCCLUSION: Keep draw call order faithful to `occlusion_relationships` (`back_id` ALWAYS before `front_id`).\n"
-            "4. FULL PHYSICAL CHARACTER ACTING (NO STIFF BLINKING STATUES!): For shared `drawChar_<id>(g, x, y, acting)` calls, actively animate physical body mechanics AND facial acting across `t` (`armL`, `armR`, `elbowL`, `elbowR` gestures/pointing/waving, `stride`/`crouch`/`jumpY`/`squash` weight & locomotion, `headTilt`, `lookX`, `mouthOpen` talking rhythm, `jawDrop`, `eyeScale`, `pupilScale`, `browTilt`, `expr`) with clear Setup → Anticipation → Action/Reaction beats! For any new custom characters, use nested parent-child transforms (shoulder→arm→forearm, neck→head→face) so limbs and faces move naturally with ZERO detached pieces!\n"
+            "3. STRICT GROUNDING, SCALE & OCCLUSION: Verify every `drawChar_<id>(g, x, y, acting)` has realistic scale (`>= 0.9` for standing/medium, `>= 1.4` for close-ups) and grounded feet `(x, y)` on a real floor/surface (NEVER floating near the ceiling, NEVER tiny dolls, NEVER inside TVs/walls!). Keep draw call order faithful to `occlusion_relationships` (`back_id` ALWAYS before `front_id`).\n"
+            "4. FULL PHYSICAL CHARACTER ACTING & EXPRESSIONS (NO STIFF BLINKING STATUES!): Actively animate EVERY character's limbs, body, and face across `t` using Setup → Anticipation → Action/Reaction beats: swing/raise/point arms (`armL`, `armR`, `elbowL`, `elbowR`), walk/shift weight/recoil (`stride`, `lean`, `crouch`, `jumpY`, `squash`), tilt/nod head (`headTilt`, `lookX`), animate speaking/reacting mouth (`mouthOpen`, `jawDrop`), and push bold cartoon/anime expressions (`expr`, `browTilt`, `eyeScale`, `pupilScale`) matching the narration beat!\n"
             "5. INDEPENDENT OBJECTS & ANCHORS: Animate every movable entry in `objects[]` around its exact `pivot` with `motion_type`/`motion_vector`, and originate light beams/particles from `animation_anchors[]` & `light_source`.\n"
-            f"6. Keep primary subjects/faces above y={safe_caption_y}. Pair every `g.save()`/`g.restore()`. NEVER call `drawShotImage`, `Math.random`, `g.filter`, or `mix()`.\n"
+            f"6. Keep characters' faces cleanly above y={safe_caption_y} while their feet rest naturally on the ground/floor. Pair every `g.save()`/`g.restore()`. NEVER call `drawShotImage`, `Math.random`, `g.filter`, or `mix()`.\n"
             "7. Return ONLY raw JavaScript statements for the body of `drawShot_N(g, t, env, absoluteTime)` (no wrapper, no markdown).\n\n"
             f"STYLE & MOTION DIRECTION:\n{art_direction_instructions}\n\n"
             f"SHARED HELPERS:\n{shared_api_doc}{constants_block}\n{_TOOLKIT_REFERENCE}"
         )
 
-        # Pure coded shots (no reference image)
+        # Pure coded shots (100% prompt-to-code studio 2D animation)
         coded_system_prompt = (
-            f"ROLE: Senior Canvas 2D Motion Director writing ONE pure-vector shot ({logical[0]}x{logical[1]}, 30 FPS, `{style_id}`).\n"
+            f"ROLE: Lead 2D Animation Director & Illustrator writing ONE complete, broadcast-quality Canvas 2D shot ({logical[0]}x{logical[1]}, 30 FPS, `{style_id}`).\n"
             f"VISUAL DIRECTION: {vd_json}\n"
-            f"STYLE & MOTION DIRECTION:\n{art_direction_instructions}\n"
-            f"Keep subjects/faces above y={safe_caption_y}. Reuse shared `drawChar_<id>` functions for returning characters; draw any new character as ONE solid connected figure (never floating pieces). "
-            "Return ONLY raw executable JS statements for the body of `drawShot_N(g, t, env, absoluteTime)` (no wrapper, no markdown).\n\n"
+            f"STYLE & MOTION DIRECTION:\n{art_direction_instructions}\n\n"
+            "PURE-CODE STUDIO 2D ILLUSTRATION & ANIMATION RULES (CRITICAL):\n"
+            "1. LAYERED BACK-TO-FRONT ARCHITECTURE: Organize the shot into clean local helpers called in order:\n"
+            "   `drawBackground()` (rich full-bleed sky/walls/windows/architecture or radial comic action burst for intense close-ups, with 2.5D parallax) ->\n"
+            "   `drawMidground()` (detailed perspective floor/ground plane, furniture, trees, doors, props with matching ink line weights `3–4.5px` outer / `1.5–2px` inner, cel shading & cast shadows) ->\n"
+            "   `drawCharacters()` (shared `drawChar_<id>` + any shot-only new characters drawn with the SAME sculpted bezier comic/anime anatomy, detailed faces, hands, and cel shading — NEVER crude circle/stick figures!) ->\n"
+            "   `drawForegroundOcclusion()` (tables, armrests, doorways, foliage painted AFTER characters for true depth) ->\n"
+            "   `drawLightingAndFX()` (motivated key-light shafts, rim glow, dust/rain/embers, or expressive comic sweat drops / speed lines / impact bursts).\n"
+            "2. STRICT CHARACTER GROUNDING & REALISTIC SCALE (NEVER TINY OR FLOATING!):\n"
+            "   - Every shared `drawChar_<id>(g, x, y, acting)` is **440px tall at `scale: 1.0`** with `(x, y)` at the **bottom of their feet**.\n"
+            f"   - ALWAYS plant standing characters ON the actual floor/ground (`y` around `{round(logical[1]*0.68)}`–`{round(logical[1]*0.78)}`, `scale: 0.95`–`1.35` for medium/full shots; `scale: 1.55`–`2.2` with base `y` around `{round(logical[1]*0.84)}`–`{round(logical[1]*0.95)}` for dramatic close-ups so faces fill the upper-middle frame cleanly above y={safe_caption_y}!).\n"
+            "   - Match real human-to-furniture proportions (a standing person is taller than a chair, table, or backpack — NEVER tiny miniature dolls, NEVER floating near ceilings, windows, TV screens, or shelves!).\n"
+            "3. FULL PHYSICAL ACTING & EXPRESSIONS (NO STATIC BLINKING STATUES!):\n"
+            "   - Animate EVERY character across `t` with a clear Setup -> Anticipation -> Action/Reaction arc: drive arms/hands (`armL`, `armR`, `elbowL`, `elbowR`), stride/weight shift/recoil (`stride`, `lean`, `crouch`, `jumpY`, `squash`), head motion (`headTilt`, `lookX`), speaking/reacting mouth (`mouthOpen`, `jawDrop`), and bold facial expressions (`expr`, `browTilt`, `eyeScale`, `pupilScale`, `blink`) synced to the story beat!\n"
+            "   - Apply subtle motivated camera work (push-in, pan, impact shake on big beats) and 2.5D multiplane parallax.\n"
+            "4. Pair every `g.save()`/`g.restore()`. Use deterministic `Motion.rng` (NEVER `Math.random`, `g.filter`, `drawShotImage`, `mix()`, or `Motion.scene`).\n"
+            "5. Return ONLY raw executable JS statements for the body of `drawShot_N(g, t, env, absoluteTime)` (no wrapper, no markdown).\n\n"
             f"SHARED HELPERS:\n{shared_api_doc}{constants_block}\n{_TOOLKIT_REFERENCE}\n\n{_CRAFT_REFERENCE_SNIPPET}"
         )
 
@@ -1183,7 +1228,7 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
                 char_signal_lines.append("REUSE_EXISTING_CHARACTERS: " + "; ".join(reuse_calls))
             if new_char_ids:
                 char_signal_lines.append(
-                    "NEW_CHARACTERS_TO_DRAW: " + ", ".join(new_char_ids) + " (draw fresh at full quality from this shot's image)"
+                    "NEW_CHARACTERS_TO_DRAW: " + ", ".join(new_char_ids) + " (draw fresh at full sculpted comic/anime studio illustration quality from the character spec — never geometric shapes)"
                 )
             char_signal_block = ("\n" + "\n".join(char_signal_lines) + "\n") if char_signal_lines else ""
 
@@ -1192,7 +1237,8 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
                     # PASS 1: Pure screenshot-to-code static layered Canvas 2D replication (detail="high")
                     pass1_user = (
                         f"Replicate this reference image's scene faithfully as static layered Canvas 2D code for `drawShot_{shot_idx}` "
-                        f"({logical[0]}x{logical[1]}, keep hero above y={safe_caption_y}).\n"
+                        f"({logical[0]}x{logical[1]}). Plant standing characters' feet on the floor/ground (`y` ~ 1080–1240, `scale` 0.95–1.35 for medium/full or 1.5–2.1 for close-ups) "
+                        f"so their faces stay cleanly above y={safe_caption_y} — NEVER shrink characters or float them near the ceiling, windows, TV screens, or shelves.\n"
                         f"Purpose: {scene.get('purpose', '')} | Pose/Expr: {scene.get('subject_pose', '')}"
                         f"{char_signal_block}"
                     )
@@ -1243,7 +1289,7 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
                     body = self._unwrap_shot_body(body, shot_idx)
                     body = self._ensure_pass1_helpers_preserved(static_body, body)
                 else:
-                    # Pure coded Canvas 2D shot (no reference image)
+                    # Pure coded Canvas 2D shot (100% prompt-to-code)
                     shot_user_prompt = (
                         f"Write `drawShot_{shot_idx}` ({start_s:.2f}s–{end_s:.2f}s, dur {shot_dur:.2f}s)."
                         f"{char_signal_block}{mechanism_rules}\n"
@@ -1253,7 +1299,7 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
                     body = await self._code_completion(
                         coded_system_prompt,
                         shot_user_prompt,
-                        min(self.max_output_tokens, 8192),
+                        min(self.max_output_tokens, 12288),
                         label=f"Shot {shot_idx + 1} (coded)",
                         enable_thinking=self.enable_thinking,
                     )
@@ -1342,47 +1388,22 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             + coder_addon
         )
 
-        # When Runware reference keyframe images are present, always run parallel multimodal
-        # Image-to-Coded-Animation compilation so each shot sees its exact reference image and
-        # converts every object/character into live animated Canvas 2D code.
-        compiled: list[dict[str, Any]] | None = None
-        shared_js = ""
-        if not shot_image_bytes and len(scenes) <= 6:
-            try:
-                shared_js, compiled = await self._compile_single_pass(
-                    scenes=scenes,
-                    visual_bible=visual_bible,
-                    art_direction_instructions=art_direction_instructions,
-                    duration=duration,
-                    logical=logical,
-                    aspect=aspect,
-                    style_id=style_id,
-                    visual_direction=visual_direction,
-                    shot_assets=resolved_shot_assets,
-                )
-            except (ValueError, RuntimeError) as single_pass_error:
-                if "OPENAI_API_KEY" in str(single_pass_error):
-                    raise
-                logger.warning(
-                    "deepseek.animation.single_pass_fallback",
-                    extra={"reason": str(single_pass_error)[:500], "shot_count": len(scenes)},
-                )
-                compiled = None
-
-        if compiled is None:
-            shared_js, compiled = await self._compile_two_stage(
-                scenes=scenes,
-                visual_bible=visual_bible,
-                art_direction_instructions=art_direction_instructions,
-                duration=duration,
-                logical=logical,
-                aspect=aspect,
-                style_id=style_id,
-                visual_direction=visual_direction,
-                shot_assets=resolved_shot_assets,
-                shot_image_bytes=shot_image_bytes,
-                image_analyzer=image_analyzer,
-            )
+        # Always use the two-stage compiler (Shared Visual Kit + Dedicated Master Character Rigs +
+        # Parallel Per-Shot Codegen) so every character and every shot gets its own full token budget
+        # for studio-grade sculpted comic/anime illustration craft and rich layered environments.
+        shared_js, compiled = await self._compile_two_stage(
+            scenes=scenes,
+            visual_bible=visual_bible,
+            art_direction_instructions=art_direction_instructions,
+            duration=duration,
+            logical=logical,
+            aspect=aspect,
+            style_id=style_id,
+            visual_direction=visual_direction,
+            shot_assets=resolved_shot_assets,
+            shot_image_bytes=shot_image_bytes,
+            image_analyzer=image_analyzer,
+        )
 
         # Stage 3: Assemble + Syntax / AST Linker / VM-Preflight Auto-Repair Loop
         max_auto_repairs = 3

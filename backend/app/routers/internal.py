@@ -530,7 +530,7 @@ async def run_planning(
                 await asyncio.gather(early_tts_task, return_exceptions=True)
             raise
 
-        # ── Stage 2: audio-first narration TTS + hybrid Runware images + Vision + animation codegen ──
+        # ── Stage 2: audio-first narration TTS + pure prompt-to-code animation codegen ──
         async with timed(logger, "planning.deepseek_animation_and_tts") as ctx:
             async def synthesize_narration() -> tuple[str, str, bytes]:
                 if early_tts_task is not None:
@@ -553,85 +553,7 @@ async def run_planning(
                     return cached_audio, cached_timestamps, cached_ts_bytes
                 return await _synthesize_and_upload_narration(plan["narration"])
 
-            async def generate_and_analyze_shot_assets() -> tuple[dict[str, dict[str, Any]], dict[int, tuple[bytes, str]]]:
-                existing_assets = plan.get("shot_assets")
-                if isinstance(existing_assets, dict) and existing_assets:
-                    logger.info(
-                        "planning.artifact_reused",
-                        extra={"artifact": "shot_assets", "image_count": len(existing_assets)},
-                    )
-                    cached_bytes: dict[int, tuple[bytes, str]] = {}
-                    if not artifacts.get("animation_program") and hasattr(storage, "download_private"):
-                        tmp_dir = Path(tempfile.mkdtemp(prefix="shortclipr-plan-ref-"))
-                        try:
-                            for raw_k, meta in existing_assets.items():
-                                if not isinstance(meta, dict) or not meta.get("object_name"):
-                                    continue
-                                try:
-                                    idx = int(raw_k)
-                                except (TypeError, ValueError):
-                                    continue
-                                dest = tmp_dir / f"shot_{idx}.img"
-                                await storage.download_private(meta["object_name"], dest)
-                                if dest.is_file():
-                                    cached_bytes[idx] = (dest.read_bytes(), str(meta.get("mime_type") or "image/jpeg"))
-                        except Exception:
-                            logger.warning("planning.cached_shot_assets_download_failed", exc_info=True)
-                        finally:
-                            shutil.rmtree(tmp_dir, ignore_errors=True)
-                    return existing_assets, cached_bytes
-                if image_generator is None or not image_generator.enabled:
-                    return {}, {}
-                async with timed(logger, "planning.runware_images") as stage:
-                    generated = await image_generator.generate_shot_images(plan, project["aspect_ratio"])
-                    await assert_worker_lease(pool, project_id, attempt_id, lease_token, "api")
-                    if not generated:
-                        stage["image_count"] = 0
-                        return {}, {}
-
-                    asset_prefix = f"projects/{project['user_id']}/{project_id}/shot-assets"
-                    items = list(generated.items())
-                    uploaded = await gather_cancel_on_error(*(
-                        storage.upload_bytes_private(
-                            img.image_bytes, img.mime_type, asset_prefix, img.extension,
-                        )
-                        for _, img in items
-                    ))
-                    uploaded_objects = {idx: obj for (idx, _), obj in zip(items, uploaded, strict=True)}
-                    shot_assets: dict[str, dict[str, Any]] = {}
-                    shot_image_bytes: dict[int, tuple[bytes, str]] = {}
-                    for idx, img in generated.items():
-                        shot_assets[str(idx)] = {
-                            "object_name": uploaded_objects[idx],
-                            "mime_type": img.mime_type,
-                            "extension": img.extension,
-                            "width": img.width,
-                            "height": img.height,
-                            "model": img.model,
-                            "seed": img.seed,
-                            "prompt": img.prompt,
-                            "visual_analysis": {},
-                        }
-                        shot_image_bytes[idx] = (img.image_bytes, img.mime_type)
-                    plan["shot_assets"] = shot_assets
-                    try:
-                        await save_pipeline_artifacts(
-                            pool, project_id, attempt_id, lease_token,
-                            story_plan=json.dumps(plan),
-                        )
-                    except BaseException:
-                        await asyncio.gather(
-                            *(storage.delete(obj) for obj in uploaded_objects.values()),
-                            return_exceptions=True,
-                        )
-                        raise
-                    stage["image_count"] = len(shot_assets)
-                    return shot_assets, shot_image_bytes
-
-            async def compile_animation(
-                shot_assets: dict[str, dict[str, Any]],
-                shot_image_bytes: dict[int, tuple[bytes, str]],
-            ):
+            async def compile_animation():
                 cached = artifacts.get("animation_program")
                 if isinstance(cached, str):
                     cached = json.loads(cached)
@@ -661,13 +583,10 @@ async def run_planning(
                         dict(project),
                         plan,
                         format_overrides=format_overrides,
-                        shot_assets=shot_assets,
-                        shot_image_bytes=shot_image_bytes,
-                        image_analyzer=image_analyzer,
                     )
                     await assert_worker_lease(pool, project_id, attempt_id, lease_token, "api")
                     stage["shot_count"] = result.get("shot_count")
-                    stage["image_shot_count"] = result.get("image_shot_count", 0)
+                    stage["image_shot_count"] = 0
                     stage["source_chars"] = len(result.get("scene_js", ""))
                 await save_pipeline_artifacts(
                     pool, project_id, attempt_id, lease_token,
@@ -680,22 +599,19 @@ async def run_planning(
                         "scene_js_sha256": hashlib.sha256(result["scene_js"].encode("utf-8")).hexdigest(),
                         "repair_bundle_schema_version": (result.get("repair_bundle") or {}).get("schema_version"),
                         "shot_count": result.get("shot_count"),
-                        "image_shot_count": result.get("image_shot_count", 0),
+                        "image_shot_count": 0,
                     },
                 )
                 return result
 
-            (audio_object, timestamps_object, timestamp_bytes), (shot_assets, shot_image_bytes) = await gather_cancel_on_error(
-                synthesize_narration(),
-                generate_and_analyze_shot_assets(),
-            )
+            audio_object, timestamps_object, timestamp_bytes = await synthesize_narration()
             await _update_planning_progress(39)
             audio_aligned = align_plan_scenes_to_timestamps(
                 plan, timestamp_bytes, int(project["duration_seconds"]),
             )
             ctx["audio_aligned_shots"] = audio_aligned
-            ctx["image_shot_count"] = len(shot_assets)
-            compiled_film = await compile_animation(shot_assets, shot_image_bytes)
+            ctx["image_shot_count"] = 0
+            compiled_film = await compile_animation()
             await _update_planning_progress(46)
             total_frames = int(project["duration_seconds"]) * 30
             compiled_scenes = [{
@@ -704,7 +620,7 @@ async def run_planning(
                 "compiler_version": compiled_film.get("compiler_version"),
                 "runtime_contract_version": compiled_film.get("runtime_contract_version"),
                 "scene_js": compiled_film["scene_js"], "style": compiled_film["style"],
-                "shot_assets": compiled_film.get("shot_assets", shot_assets),
+                "shot_assets": {},
                 "quality_review": compiled_film.get("quality_review", {}),
                 "shot_manifest": compiled_film.get("shot_manifest", []),
                 "motion_diagnostics": compiled_film.get("motion_diagnostics", []),

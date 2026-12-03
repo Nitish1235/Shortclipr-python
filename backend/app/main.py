@@ -68,8 +68,6 @@ async def lifespan(app: FastAPI):
     elif settings.SERVICE_ROLE == "api-worker":
         app.state.planner=DeepSeekStoryPlanner(settings)
         app.state.scene_compiler=DeepSeekAnimationCompiler(settings)
-        app.state.image_generator=RunwareImageGenerator(settings)
-        app.state.image_analyzer=ShotImageAnalyzer(settings)
         app.state.speech=UnrealSpeech(settings)
     else:
         app.state.emailer=ProjectReadyEmailer(settings, app.state.storage)
