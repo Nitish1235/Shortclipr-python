@@ -421,6 +421,7 @@ RETURN STRICT JSON:
         aspect_ratio: str,
         duration: int,
         total_frames: int,
+        format_profile: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]:
         beat_count = len(story["beats"])
         beats_with_narration = [
@@ -465,10 +466,20 @@ RETURN STRICT JSON:
             "(2) concrete per-object animation direction so the Vision-to-Code animator brings every character, limb, prop, "
             "and environmental layer to life at 30 FPS. Return strict JSON only."
         )
+        fmt_block = ""
+        if isinstance(format_profile, dict) and not format_profile.get("ai_auto"):
+            fmt_parts = [
+                str(format_profile.get("aesthetic_direction") or "").strip(),
+                str(format_profile.get("story_prompt_addon") or "").strip(),
+            ]
+            joined = "\n".join(part for part in fmt_parts if part)
+            if joined:
+                fmt_block = f"\nSELECTED VISUAL STYLE & FLUX.2 DIRECTIVE ({format_profile.get('name', '')}):\n{joined}\n"
+
         user_prompt = f"""
 USER BRIEF: {brief}
 BEATS & NARRATION: {_compact_json(beats_with_narration)}
-ART DIRECTION: {_compact_json({"style_id": art_dir.get("style_id"), "style_notes": art_dir.get("style_notes", ""), "image_style_prefix": art_dir.get("image_style_prefix", ""), "lighting_mood": (art_dir.get("visual_direction") or {}).get("lighting_mood", ""), "palette": (art_dir.get("visual_direction") or {}).get("palette", {})})}
+ART DIRECTION: {_compact_json({"style_id": art_dir.get("style_id"), "style_notes": art_dir.get("style_notes", ""), "image_style_prefix": art_dir.get("image_style_prefix", ""), "lighting_mood": (art_dir.get("visual_direction") or {}).get("lighting_mood", ""), "palette": (art_dir.get("visual_direction") or {}).get("palette", {})})}{fmt_block}
 ENTITIES (USE EXACT IDs): {_compact_json(entity_catalog)}
 FRAME: {_compact_json({"aspect_ratio": aspect_ratio, "duration_s": duration, "total_frames": total_frames, "shots": beat_count, "caption_safe_note": "compose primary subjects/faces in upper-middle frame above y=72% so lower-third captions stay clear"})}
 
@@ -554,9 +565,12 @@ Return exactly {beat_count} scenes indexed 0..{beat_count - 1}.
             caption_style=caption_style,
         )
         explicit_style = resolve_visual_style(project.get("visual_style", "AI Auto"))
+        raw_story_addon = str(format_profile.get("story_prompt_addon") or "").strip()
+        # Keep Stage 1 (spoken TTS voiceover) 100% free of FLUX.2 image-prompt jargon.
+        tts_story_addon = raw_story_addon.split("Every FLUX.2 image_prompt", 1)[0].strip()
         custom_story_block = (
-            f"\nADMIN CUSTOM FORMAT STORY DIRECTIVE:\n{format_profile['story_prompt_addon']}\n"
-            if format_profile.get("story_prompt_addon") else ""
+            f"\nGENRE STORYTELLING TONE ({format_profile.get('name', '')} — apply ONLY to spoken story tone/pacing, never mention visuals or cameras):\n{tts_story_addon}\n"
+            if tts_story_addon else ""
         )
 
         # Stage 1: Script-First Voiceover Monologue & Story Beats (zero visuals exist yet!)
@@ -618,6 +632,7 @@ Return exactly {beat_count} scenes indexed 0..{beat_count - 1}.
             aspect_ratio=aspect_ratio,
             duration=duration,
             total_frames=total_frames,
+            format_profile=format_profile,
         )
         await _report(30)
         if len(scenes) < minimum_scenes:

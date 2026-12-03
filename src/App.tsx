@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, apiConfigured, demoMode } from './lib/api'
-import { captionStyles, clipTypes, departmentCopy, estimateCredits } from './data/catalog'
+import { animeMoreSubgroups, buildVisualStyleString, captionStyles, clipTypes, comicStyleModifiers, departmentCopy, estimateCredits, styleCategories, type AnimeMoreSubgroupId, type StyleCategoryId } from './data/catalog'
 import { allPlans, formatRenderTime, paidPlans, type PaidPlanId } from './data/plans'
 import { track, trackPage } from './lib/tracking'
 import type { AdminJob, AspectRatio, CreateProjectInput, CreditBalance, Department, FormatPromptItem, FormatPromptPlaceholder, LandingMedia, LandingMediaRevision, LandingMediaSlot, Project, ShowcaseClip, User, Voice, WorkerFleetStatus } from './types'
@@ -182,8 +182,15 @@ function VoicePicker({voices,value,onChange}:{voices:Voice[];value:string;onChan
 }
 
 function CreatePage({voices,credits,user,onCreated}:{voices:Voice[];credits:CreditBalance;user:User;onCreated:(project:Project)=>void}){
-  const [brief,setBrief]=useState(()=>new URLSearchParams(location.search).get('prompt')??sessionStorage.getItem('shortclipr.pendingBrief')??'');const [clipType,setClipType]=useState(clipTypes[0].name);const [captionStyle,setCaptionStyle]=useState<string>('hormozi_gold');const [language,setLanguage]=useState('English (US)');const [voiceId,setVoiceId]=useState('scarlett');const [duration,setDuration]=useState(30);const [aspect,setAspect]=useState<AspectRatio>('9:16');const [busy,setBusy]=useState(false);const [error,setError]=useState('')
-  const selectedFormat=clipTypes.find(type=>type.name===clipType)??clipTypes[0];const department:Department=selectedFormat.department;const style=`${selectedFormat.name}|captions:${captionStyle}`
+  const [brief,setBrief]=useState(()=>new URLSearchParams(location.search).get('prompt')??sessionStorage.getItem('shortclipr.pendingBrief')??'');const [category,setCategory]=useState<StyleCategoryId>('ai_auto');const [animeSubgroup,setAnimeSubgroup]=useState<AnimeMoreSubgroupId>('all');const [clipType,setClipType]=useState(clipTypes[0].name);const [modifiers,setModifiers]=useState<Record<'expr'|'move'|'bg'|'tone',string>>({expr:'auto',move:'auto',bg:'auto',tone:'auto'});const [captionStyle,setCaptionStyle]=useState<string>('hormozi_gold');const [language,setLanguage]=useState('English (US)');const [voiceId,setVoiceId]=useState('scarlett');const [duration,setDuration]=useState(30);const [aspect,setAspect]=useState<AspectRatio>('9:16');const [busy,setBusy]=useState(false);const [error,setError]=useState('')
+  const categoryStyles=clipTypes.filter(type=>type.category===category&&(category!=='anime_more'||animeSubgroup==='all'||type.subgroup===animeSubgroup))
+  const selectedFormat=clipTypes.find(type=>type.name===clipType)??clipTypes[0];const department:Department=selectedFormat.department;const style=buildVisualStyleString(selectedFormat.name,captionStyle,category!=='ai_auto'?modifiers:undefined)
+  function selectCategory(nextCat:StyleCategoryId){
+    setCategory(nextCat)
+    if(nextCat==='ai_auto'){setClipType('AI Auto');return}
+    const matching=clipTypes.filter(t=>t.category===nextCat)
+    if(!matching.some(s=>s.name===clipType)&&matching[0])setClipType(matching[0].name)
+  }
   const isFreePlan=user.plan.toLowerCase()==='free';const durationOptions=[15,30,45,60];const cost=estimateCredits(clipType,duration,style);const visibleVoices=voices.filter(voice=>voice.language===language);const languages=[...new Set(voices.map(voice=>voice.language))]
   useEffect(()=>{if(!visibleVoices.some(voice=>voice.id===voiceId)&&visibleVoices[0])setVoiceId(visibleVoices[0].id)},[language,voiceId,visibleVoices])
   const needsUpgrade=isFreePlan||(user.subscriptionStatus!==undefined&&user.subscriptionStatus!=='active')||credits.remaining<cost
@@ -194,7 +201,47 @@ function CreatePage({voices,credits,user,onCreated}:{voices:Voice[];credits:Cred
       {error&&<div className="error-banner">{error}</div>}
       <form className="creation-form" onSubmit={submit}>
         <section className="brief-panel numbered-panel"><span className="panel-number">01</span><div className="form-heading"><p className="kicker">THE SPARK</p><h2>WHAT SHOULD<br/>THE FILM SAY?</h2></div><label className="brief-field"><span>Topic or creative brief</span><textarea required maxLength={1600} value={brief} onChange={event=>setBrief(event.target.value)} placeholder="Example: Explain how our kidneys filter blood non-stop, or tell a witty stickman story about why people procrastinate."/><small>{brief.length.toLocaleString()} / 1,600</small></label></section>
-        <section className="library-panel numbered-panel"><span className="panel-number">02</span><div className="form-heading"><p className="kicker">THE VISUAL FORMAT</p><h2>HOW SHOULD IT<br/>BE ANIMATED?</h2><p>AI Auto analyzes your topic and automatically selects the best visual craft and animation direction.</p></div><div className="type-grid">{clipTypes.map((type,index)=><button type="button" key={type.name} className={`type-card ${clipType===type.name?'selected':''}`} onClick={()=>setClipType(type.name)}><img className="clip-type-art" src={type.image} alt="" aria-hidden="true" loading="lazy"/><span>{String(index+1).padStart(2,'0')} / {type.tag}</span><b>{type.name==='AI Auto'?'✦ AI Auto':type.name}</b><small>{type.description}</small></button>)}</div></section>
+        <section className="library-panel numbered-panel">
+          <span className="panel-number">02</span>
+          <div className="form-heading"><p className="kicker">THE VISUAL GENRE</p><h2>WHAT KIND OF<br/>ANIMATION?</h2><p>Pick AI Auto for automatic direction, or open a genre below to choose a dedicated animation style &amp; controls.</p></div>
+          <div className="genre-grid">
+            {styleCategories.map((cat,index)=><button type="button" key={cat.id} className={`type-card genre-card ${category===cat.id?'selected':''}`} onClick={()=>selectCategory(cat.id)}><img className="clip-type-art" src={cat.image} alt="" aria-hidden="true" loading="lazy"/><span>{String(index+1).padStart(2,'0')} / {cat.tag}</span><b>{cat.name}</b><small>{cat.description}</small></button>)}
+          </div>
+          {category!=='ai_auto'&&(
+            <div className="substyle-drawer">
+              <div className="substyle-header">
+                <div>
+                  <p className="kicker">{styleCategories.find(c=>c.id===category)?.name.toUpperCase()} · {styleCategories.find(c=>c.id===category)?.tag}</p>
+                  <h3>CHOOSE YOUR VISUAL STYLE</h3>
+                </div>
+                <span className="substyle-selected-pill">Selected: <b>{selectedFormat.name}</b></span>
+              </div>
+              {category==='anime_more'&&(
+                <div className="choice-row subgroup-filter-row" role="tablist" aria-label="Filter visual style sub-categories">
+                  {animeMoreSubgroups.map(sg=><button type="button" key={sg.id} role="tab" aria-selected={animeSubgroup===sg.id} className={`choice ${animeSubgroup===sg.id?'active':''}`} onClick={()=>setAnimeSubgroup(sg.id)}>{sg.label}</button>)}
+                </div>
+              )}
+              <div className="type-grid">
+                {categoryStyles.map((type,index)=><button type="button" key={type.name} className={`type-card ${clipType===type.name?'selected':''}`} onClick={()=>setClipType(type.name)}><img className="clip-type-art" src={type.image} alt="" aria-hidden="true" loading="lazy"/><span>{String(index+1).padStart(2,'0')} / {type.tag}</span><b>{type.name}</b><small>{type.description}</small></button>)}
+              </div>
+              <div className="comic-modifiers-panel">
+                <div className="substyle-header">
+                  <div><p className="kicker">OPTIONAL · REUSABLE PROMPT ENGINE</p><h4>FINE-TUNE EXPRESSION, MOVEMENT, BACKDROP &amp; TONE</h4></div>
+                </div>
+                <div className="comic-modifiers-grid">
+                  {comicStyleModifiers.map(group=>(
+                    <fieldset key={group.key} className="modifier-group">
+                      <legend>{group.label}</legend>
+                      <div className="choice-row">
+                        {group.options.map(opt=><button type="button" key={opt.id} className={`choice ${modifiers[group.key]===opt.id?'active':''}`} onClick={()=>setModifiers(prev=>({...prev,[group.key]:opt.id}))}>{opt.label}</button>)}
+                      </div>
+                    </fieldset>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </section>
         <section className="direction-panel numbered-panel">
           <span className="panel-number">03</span><div className="form-heading"><p className="kicker">THE DIRECTION</p><h2>VOICE, SUBTITLES<br/>&amp; TIMING.</h2></div>
           <div className="direction-grid">
@@ -278,9 +325,10 @@ function ProjectPage({project}:{project?:Project;onUpdated:()=>Promise<void>}){
   const mediaUrl=project?.outputUrl?api.projectMediaUrl(project.id):undefined
   if(!project)return <section className="studio-page"><div className="error-banner">This production could not be found.</div><Link to="/studio/projects">← Back to projects</Link></section>
   const isCancelled=project.status==='cancelled'||project.status==='failed'
+  const isInProgress=!isCancelled&&project.status!=='complete'
   const stageText=progressStageLabel(project)
   const download=async()=>{setDownloadBusy(true);try{let url='';try{const resolved=await api.projectDownload(project.id);if(resolved&&/^https?:\/\//i.test(resolved))url=resolved}catch{/* Fall back to authenticated media route */}if(!url)url=api.projectMediaUrl(project.id,true);if(!url)throw new Error('A download link could not be prepared');const anchor=document.createElement('a');anchor.href=url;anchor.download=`${project.title}.mp4`;anchor.rel='noopener';document.body.appendChild(anchor);anchor.click();anchor.remove()}catch(reason){alert(reason instanceof Error?reason.message:'Could not prepare the final download')}finally{setDownloadBusy(false)}}
-  return <section className="studio-page"><div className="page-intro project-detail-intro"><div><p className="kicker">PRODUCTION / {project.id.slice(0,8).toUpperCase()}</p><h1 className="project-detail-title">{project.title.toUpperCase()}<em>.</em></h1></div><Link className="topbar-back" to="/studio/projects">← Production archive</Link></div><div className="project-detail-grid"><div className={`project-stage project-stage-${isCancelled?'cancelled':project.status}`} data-aspect-ratio={project.aspectRatio}>{project.outputUrl?(mediaUrl?<div className="project-video-shell"><video controls playsInline preload="metadata" src={mediaUrl}/></div>:<span>LOADING<br/><small>FINAL VIDEO</small></span>):<><div className="project-stage-orb" aria-hidden="true"><i/><i/><i/></div><span>{isCancelled?'0':shownProgress}%<br/><small>{stageText}</small></span></>}</div><aside className="project-aside"><p className="kicker">PRODUCTION TICKET</p><h2>{statusName(project.status).toUpperCase()}.</h2><div className="big-meter"><i style={{width:`${isCancelled?0:shownProgress}%`}}/></div><dl><div><dt>TYPE</dt><dd>{project.clipType}</dd></div><div><dt>FRAME</dt><dd>{project.aspectRatio}</dd></div><div><dt>DURATION</dt><dd>{project.durationSeconds}s</dd></div><div><dt>VOICE</dt><dd>{project.voiceId}</dd></div><div><dt>STYLE</dt><dd>{project.visualStyle}</dd></div><div><dt>RESERVED TIME</dt><dd>{isCancelled?'Released':formatRenderTime(project.creditsReserved)}</dd></div></dl><p>{project.status==='complete'?'Your finished video is ready to watch and download.':isCancelled?'This production could not be completed and was automatically cancelled. Your reserved render time has been returned.':'The final video appears here after planning, animation, narration and quality checks complete. Productions run to completion once started.'}</p>{project.outputUrl&&<button type="button" className="ink-button project-download" disabled={downloadBusy} onClick={download}>{downloadBusy?'Preparing download…':'Download final MP4'} <span>↓</span></button>}</aside></div></section>
+  return <section className="studio-page"><div className="page-intro project-detail-intro"><div><p className="kicker">PRODUCTION / {project.id.slice(0,8).toUpperCase()}</p><h1 className="project-detail-title">{project.title.toUpperCase()}<em>.</em></h1></div><Link className="topbar-back" to="/studio/projects">← Production archive</Link></div><div className="project-detail-grid"><div className={`project-stage project-stage-${isCancelled?'cancelled':project.status}`} data-aspect-ratio={project.aspectRatio}>{project.outputUrl?(mediaUrl?<div className="project-video-shell"><video controls playsInline preload="metadata" src={mediaUrl}/></div>:<span>LOADING<br/><small>FINAL VIDEO</small></span>):<><div className="project-stage-orb" aria-hidden="true"><i/><i/><i/></div><span>{isCancelled?'0':shownProgress}%<br/><small>{stageText}</small></span>{isInProgress&&<div className="project-wait-note"><b>Usually takes 3–4 minutes</b><span>You can safely close or leave this page — we'll email you as soon as your video is ready.</span></div>}</>}</div><aside className="project-aside"><p className="kicker">PRODUCTION TICKET</p><h2>{statusName(project.status).toUpperCase()}.</h2><div className="big-meter"><i style={{width:`${isCancelled?0:shownProgress}%`}}/></div><dl><div><dt>TYPE</dt><dd>{project.clipType}</dd></div><div><dt>FRAME</dt><dd>{project.aspectRatio}</dd></div><div><dt>DURATION</dt><dd>{project.durationSeconds}s</dd></div><div><dt>VOICE</dt><dd>{project.voiceId}</dd></div><div><dt>STYLE</dt><dd>{project.visualStyle}</dd></div><div><dt>RESERVED TIME</dt><dd>{isCancelled?'Released':formatRenderTime(project.creditsReserved)}</dd></div></dl><p>{project.status==='complete'?'Your finished video is ready to watch and download.':isCancelled?'This production could not be completed and was automatically cancelled. Your reserved render time has been returned.':'Your video usually takes 3–4 minutes to craft and render. You can safely close or exit this page — we will email you as soon as it is ready, and it will stay saved in your Production Archive.'}</p>{project.outputUrl&&<button type="button" className="ink-button project-download" disabled={downloadBusy} onClick={download}>{downloadBusy?'Preparing download…':'Download final MP4'} <span>↓</span></button>}</aside></div></section>
 }
 
 function ScreeningPage({clips}:{clips:ShowcaseClip[]}){

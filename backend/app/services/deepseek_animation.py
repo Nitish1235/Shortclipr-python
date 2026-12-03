@@ -53,7 +53,7 @@ async def _gather_cancel_on_error(*coroutines):
 
 
 _TOOLKIT_REFERENCE = """
-AVAILABLE RUNTIME & VISUAL-FINISHING HELPERS (pre-loaded globals — never redefine them):
+CORE RUNTIME PRIMITIVES (pre-loaded globals — never redefine them):
 1. Ease:
    - Ease.clamp(x, a, b), Ease.seg(t, a, b), Ease.lerp(a, b, u), Ease.lerpPt(p, q, u)
    - Ease.inOut(u), Ease.out(u), Ease.in(u), Ease.back(u)
@@ -62,27 +62,29 @@ AVAILABLE RUNTIME & VISUAL-FINISHING HELPERS (pre-loaded globals — never redef
    - Motion.rng(seed) -> deterministic PRNG fn returning [0, 1)
    - Motion.noise1(seed, x) -> smooth deterministic noise in [-1, 1]
    - Motion.keys(frames, t, Ease.inOut) -> interpolates [[t0, v0], [t1, v1], ...]
-3. ShortcliprStyles (Studio Shading, Lighting, Path, Rigging & Camera Toolkit):
+3. Core ShortcliprStyles (minimal lighting, shading & camera primitives):
    - ShortcliprStyles.palette(styleId) -> { bg, bg2, ink, paper, primary, accent, secondary, shadow, highlight }
-   - ShortcliprStyles.backdrop(g, styleId, env, t) -> paints rich studio gradient + moving atmospheric focal light pool
-   - ShortcliprStyles.shadedShape(g, (ctx) => { /* trace closed path on ctx */ }, { fill, stroke, lineWidth=2.5, shadowBlur=18, shadowY=9, highlight='rgba(255,255,255,0.34)', innerShadow='rgba(8,12,24,0.18)' }) -> renders ANY path with soft drop shadow, rich fill/gradient, volumetric inner core shadow, top-left specular rim highlight, and crisp contour stroke!
-   - ShortcliprStyles.clayShape(g, (ctx) => { /* trace path */ }, { fill, stroke, lineWidth }) -> tactile 3D-on-2D volumetric shape with inner shadow & specular sheen
-   - ShortcliprStyles.paperLayer(g, (ctx) => { /* trace path */ }, { fill, edge, lineWidth, blur=12, offsetY=7 }) -> physical cut-paper plane with cardstock drop shadow
-   - ShortcliprStyles.glow(g, x, y, r, color='#ffdd99', alpha=0.35) -> additive ('screen') radial light halo behind/around focal objects
-   - ShortcliprStyles.lightBeam(g, x0, y0, x1, y1, r0=16, r1=150, color='#ffe8a3', alpha=0.24) -> volumetric additive light cone / sunbeam / spotlight shaft
-   - ShortcliprStyles.particles(g, seed, count, t, { x: 0, y: 0, w: env.W, h: env.H }, { color: 'rgba(255,255,255,0.35)', minR: 2, maxR: 5, speed: 28, mode: 'drift'|'rise'|'fall'|'sparkle'|'stream', alpha: 0.7 }) -> deterministic ambient bokeh, dust motes, snow, sparks, or energy streams
+   - ShortcliprStyles.backdrop(g, styleId, env, t) -> studio gradient backdrop
+   - ShortcliprStyles.shadedShape(g, (ctx) => { /* trace closed path */ }, { fill, stroke, lineWidth=2.5, shadowBlur=18, shadowY=9, highlight='rgba(255,255,255,0.34)', innerShadow='rgba(8,12,24,0.18)' })
+   - ShortcliprStyles.clayShape(g, (ctx) => { /* trace path */ }, { fill, stroke, lineWidth })
+   - ShortcliprStyles.paperLayer(g, (ctx) => { /* trace path */ }, { fill, edge, lineWidth, blur=12, offsetY=7 })
+   - ShortcliprStyles.glow(g, x, y, r, color='#ffdd99', alpha=0.35)
+   - ShortcliprStyles.lightBeam(g, x0, y0, x1, y1, r0=16, r1=150, color='#ffe8a3', alpha=0.24)
+   - ShortcliprStyles.particles(g, seed, count, t, { x: 0, y: 0, w: env.W, h: env.H }, { color: 'rgba(255,255,255,0.35)', minR: 2, maxR: 5, speed: 28, mode: 'drift'|'rise'|'fall'|'sparkle'|'stream', alpha: 0.7 })
    - ShortcliprStyles.spring(t, start=0, stiffness=180, damping=14) -> damped spring 0 -> 1
    - ShortcliprStyles.cameraRig(g, env, { cx, cy, zoom, rotation, shake, t }) -> smooth 2D zoom/pan camera (always wrap in g.save()/g.restore())
-   - ShortcliprStyles.smoothPath(g, points, { closed=false, tension=0.5 }) -> traces a smooth Catmull-Rom cubic bezier spline through [[x0,y0],[x1,y1],...] onto `g`
-   - ShortcliprStyles.pointOnPath(points, u) -> returns { x, y, angle, nx, ny } at normalized distance `u` (0..1) along [[x0,y0],...]
-   - ShortcliprStyles.drawImageAtmosphere(g, env, t, visualAnalysis, { seed }) -> motivated sunbeams, lens glow, dust motes, rain/snow, heat shimmer & vignette anchored to `light_source` and `horizon_y`
+4. BESPOKE MOTION & FX CODE (REQUIRED):
+   - Write your OWN custom, style-authentic Canvas 2D functions on the fly for whatever each shot needs:
+     characters, limbs, custom curves/paths, squash & stretch, anticipation, spinning radial bursts, speed lines,
+     smear frames, impact shakes/flashes, dust bursts, halftone textures, and custom reaction FX.
+   - Do NOT rely on generic predefined comic/character/FX presets (`drawCharacterRig`, `solveIK`, `drawLimb`, `radialBurst`, `speedLines`, `smearStreak`, `impactShake`, `impactFlash`, `dustBurst`, `halftone`).
 """.strip()
 
 _CRAFT_REFERENCE_SNIPPET = """
 STUDIO 2.5D SPATIAL ANIMATION CRAFT (IMAGE → PURE CANVAS 2D CODE → LIVING MOTION):
 1. FAITHFUL VISUAL-GRAPHY TRANSLATION FROM REFERENCE KEYFRAME + VISION SPATIAL TELEMETRY:
    - Study both the attached FLUX.2 reference keyframe AND its `visual_analysis` JSON (`subject_boxes`, `background_regions`, `characters`, `objects`, `depth_estimates`, `occlusion_relationships`, `animation_anchors`, `light_source`, `horizon_y`).
-   - Build rich, volumetric Canvas 2D artwork (`shadedShape`, `clayShape`, `paperLayer`, `smoothPath`, multi-stop linear/radial gradients, rim highlights, atmospheric haze) — NEVER draw a static raster image (`drawShotImage` is FORBIDDEN) and NEVER reduce characters to stickmen or flat unfilled blobs.
+   - Build rich, volumetric Canvas 2D artwork (`shadedShape`, `clayShape`, `paperLayer`, custom Bezier paths, multi-stop linear/radial gradients, rim highlights, atmospheric haze) — NEVER draw a static raster image (`drawShotImage` is FORBIDDEN) and NEVER reduce characters to stickmen or flat unfilled blobs.
 2. SOLID, UNIFIED CHARACTERS & CROSS-SHOT CONTINUITY (CRITICAL — NEVER BREAK CHARACTERS INTO FLOATING PIECES):
    - Place every character at the exact normalized `position` and `scale` from `visual_analysis.characters` (converted to logical `W, H`) so character size and proportions stay rock-solid across shots!
    - ALWAYS draw each character/creature as **ONE connected, cohesive silhouette inside a SINGLE `g.save(); g.translate(ax, ay); ... g.restore()` coordinate space anchored at `character.anchor` / `ground_contact`**!
@@ -977,6 +979,7 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             "5. INDEPENDENT OBJECTS & ANCHORS: Animate every movable entry in `objects[]` around its exact `pivot` with `motion_type`/`motion_vector`, and originate light beams/particles from `animation_anchors[]` & `light_source` (or `ShortcliprStyles.drawImageAtmosphere`).\n"
             f"6. Keep primary subjects/faces above y={safe_caption_y}. Pair every `g.save()`/`g.restore()`. NEVER call `drawShotImage`, `Math.random`, `g.filter`, or `mix()`.\n"
             "7. Return ONLY raw JavaScript statements for the body of `drawShot_N(g, t, env, absoluteTime)` (no wrapper, no markdown).\n\n"
+            f"STYLE & MOTION DIRECTION:\n{art_direction_instructions}\n\n"
             f"SHARED HELPERS:\n{shared_api_doc}{constants_block}\n{_TOOLKIT_REFERENCE}"
         )
 
@@ -984,6 +987,7 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
         coded_system_prompt = (
             f"ROLE: Senior Canvas 2D Motion Director writing ONE pure-vector shot ({logical[0]}x{logical[1]}, 30 FPS, `{style_id}`).\n"
             f"VISUAL DIRECTION: {vd_json}\n"
+            f"STYLE & MOTION DIRECTION:\n{art_direction_instructions}\n"
             f"Keep subjects/faces above y={safe_caption_y}. Draw any character as ONE solid connected figure (never floating pieces). "
             "Return ONLY raw executable JS statements for the body of `drawShot_N(g, t, env, absoluteTime)` (no wrapper, no markdown).\n\n"
             f"SHARED HELPERS:\n{shared_api_doc}{constants_block}\n{_TOOLKIT_REFERENCE}\n\n{_CRAFT_REFERENCE_SNIPPET}"

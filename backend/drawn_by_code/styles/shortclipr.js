@@ -2550,6 +2550,75 @@ function drawImageAtmosphere(g, env, t = 0, va = {}, opts = {}) {
     }
 }
 
+function radialBurst(g, env, t = 0, opts = {}) {
+    if (!isCtx(g)) return;
+    const W = Number(env?.W) || 900;
+    const H = Number(env?.H) || 1600;
+    const cx = Number.isFinite(opts.cx) ? opts.cx : W * 0.5;
+    const cy = Number.isFinite(opts.cy) ? opts.cy : H * 0.44;
+    const rays = clamp(Math.round(Number(opts.rays) || 18), 6, 48);
+    const speed = Number.isFinite(opts.speed) ? opts.speed : 0.35;
+    const colorA = opts.colorA || '#ff6b00';
+    const colorB = opts.colorB || '#ffd000';
+    const r = Math.hypot(W, H) * 1.1;
+
+    g.save();
+    g.fillStyle = colorA;
+    g.fillRect(0, 0, W, H);
+    g.translate(cx, cy);
+    g.rotate(t * speed);
+    g.fillStyle = colorB;
+    const step = (Math.PI * 2) / rays;
+    for (let i = 0; i < rays; i++) {
+        const a0 = i * step;
+        const a1 = a0 + step * 0.48;
+        g.beginPath();
+        g.moveTo(0, 0);
+        g.arc(0, 0, r, a0, a1);
+        g.closePath();
+        g.fill();
+    }
+    const core = g.createRadialGradient(0, 0, 0, 0, 0, Math.min(W, H) * 0.42);
+    core.addColorStop(0, 'rgba(255,250,210,0.45)');
+    core.addColorStop(1, 'rgba(255,250,210,0)');
+    g.fillStyle = core;
+    g.beginPath();
+    g.arc(0, 0, Math.min(W, H) * 0.42, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+}
+
+function smearStreak(g, x0, y0, x1, y1, opts = {}) {
+    if (!isCtx(g)) return;
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const len = Math.hypot(dx, dy);
+    if (!Number.isFinite(len) || len < 4) return;
+    const angle = Math.atan2(dy, dx);
+    const width = Math.max(4, Number(opts.width) || 26);
+    const color = opts.color || 'rgba(255,255,255,0.78)';
+    const bands = clamp(Math.round(Number(opts.bands) || 3), 1, 6);
+
+    g.save();
+    g.translate(x0, y0);
+    g.rotate(angle);
+    g.fillStyle = color;
+    for (let i = 0; i < bands; i++) {
+        const frac = bands === 1 ? 0 : (i / (bands - 1) - 0.5);
+        const oy = frac * width * 0.85;
+        const bw = (width / bands) * 0.72;
+        const blen = len * (1 - Math.abs(frac) * 0.25);
+        g.globalAlpha = clamp((opts.alpha ?? 0.78) * (1 - Math.abs(frac) * 0.35), 0.1, 1);
+        g.beginPath();
+        g.moveTo(0, oy);
+        g.quadraticCurveTo(blen * 0.55, oy - bw, blen, oy);
+        g.quadraticCurveTo(blen * 0.55, oy + bw, 0, oy);
+        g.closePath();
+        g.fill();
+    }
+    g.restore();
+}
+
 window.ShortcliprStyles = Object.freeze({
     mechanismPose,
     palette,
@@ -2564,6 +2633,8 @@ window.ShortcliprStyles = Object.freeze({
     parallaxLayers,
     drawShotImage,
     drawImageAtmosphere,
+    radialBurst,
+    smearStreak,
     spring,
     stagger,
     anticipation,
