@@ -73,7 +73,10 @@ CORE RUNTIME PRIMITIVES (pre-loaded globals — never redefine them):
    - ShortcliprStyles.particles(g, seed, count, t, { x: 0, y: 0, w: env.W, h: env.H }, { color: 'rgba(255,255,255,0.35)', minR: 2, maxR: 5, speed: 28, mode: 'drift'|'rise'|'fall'|'sparkle'|'stream', alpha: 0.7 })
    - ShortcliprStyles.spring(t, start=0, stiffness=180, damping=14) -> damped spring 0 -> 1
    - ShortcliprStyles.cameraRig(g, env, { cx, cy, zoom, rotation, shake, t }) -> smooth 2D zoom/pan camera (always wrap in g.save()/g.restore())
-4. BESPOKE MOTION & FX CODE (REQUIRED):
+4. DETERMINISTIC STAGE FRAMING (`STAGE_GEO` — pre-loaded global, NEVER redefine it):
+   - `STAGE_GEO.W`, `STAGE_GEO.H`, `STAGE_GEO.floorTopY` (65% H — floor starts here!), `STAGE_GEO.floorStandY` (77.5% H — grounded feet!), `STAGE_GEO.counterTopY` (66% H — foreground counter/table edge!), `STAGE_GEO.safeCaptionY`
+   - `STAGE_GEO.frameChar(shotScale, yOffset = 0)` -> returns exact `{ y, scale, showShadow }` for `'extreme_closeup'`, `'close_up'`, `'medium'`, or `'wide'` so characters NEVER float in mid-air, NEVER stand on top of furniture, and NEVER hide behind captions!
+5. BESPOKE MOTION & FX CODE (REQUIRED):
    - Write your OWN custom, style-authentic Canvas 2D functions on the fly for whatever each shot needs:
      characters, limbs, custom curves/paths, squash & stretch, anticipation, spinning radial bursts, speed lines,
      smear frames, impact shakes/flashes, dust bursts, halftone textures, and custom reaction FX.
@@ -81,26 +84,20 @@ CORE RUNTIME PRIMITIVES (pre-loaded globals — never redefine them):
 """.strip()
 
 _CRAFT_REFERENCE_SNIPPET = """
-STUDIO 2.5D SPATIAL ANIMATION CRAFT (IMAGE → PURE CANVAS 2D CODE → LIVING MOTION):
-1. FAITHFUL VISUAL-GRAPHY TRANSLATION FROM REFERENCE KEYFRAME + VISION SPATIAL TELEMETRY:
-   - Study both the attached FLUX.2 reference keyframe AND its `visual_analysis` JSON (`subject_boxes`, `background_regions`, `characters`, `objects`, `depth_estimates`, `occlusion_relationships`, `animation_anchors`, `light_source`, `horizon_y`).
-   - Build rich, volumetric Canvas 2D artwork (`shadedShape`, `clayShape`, `paperLayer`, custom Bezier paths, multi-stop linear/radial gradients, rim highlights, atmospheric haze) — NEVER draw a static raster image (`drawShotImage` is FORBIDDEN) and NEVER reduce characters to stickmen or flat unfilled blobs.
-2. FULL PHYSICAL CHARACTER ANIMATION VIA HIERARCHICAL NESTED PIVOTS (NEVER STIFF BLINKING STATUES, NEVER DETACHED PIECES):
-   - Place every character at its exact normalized `position` and `scale` from `visual_analysis.characters` anchored at `character.anchor` (grounded feet/base).
-   - Build EVERY character with a **strict parent-child nested transform hierarchy** so limbs/head/face move physically and naturally while remaining 100% connected at every joint (ZERO floating pieces!):
-     • Root (`g.translate(ax, ay); g.scale(sx, sy); g.rotate(torsoLean)`): whole-body squash/stretch, crouch, jump arc, weight shift, and walking/running bounce.
-     • Legs nested at hip pivots (`g.translate(hipX, hipY); g.rotate(legAngle)`): natural stride cycles, knee bends, and grounded foot planting.
-     • Arms/Forearms nested at shoulder & elbow pivots (`g.translate(shX, shY); g.rotate(armAngle)`): expressive gesturing, waving, pointing, punching, reaching, holding props, or flailing in panic — always overlap the shoulder/elbow sockets so limbs never detach!
-     • Head nested at neck pivot (`g.translate(0, neckY); g.rotate(headTilt)`): nods, turns, recoils, hair/hat secondary follow-through, and **live facial acting inside head-local coords** (talking/screaming mouth open-close, jaw drops, bulging/squinting eyes, darting pupils, tilting brows, blinks).
-   - NEVER leave a character standing frozen and only blinking! Every character shot MUST show clear physical acting across `t` (Setup Pose → Anticipation → Action/Reaction Pose) matching the narration beat!
-3. TRUE 2.5D DEPTH, PARALLAX, OCCLUSION ORDER & INDEPENDENT OBJECT MOTION:
-   - Strictly obey `visual_analysis.depth_estimates.layers` (`depth_z`, `parallax_speed`) and `visual_analysis.background_regions` (`y_min`, `y_max`, `parallax_factor`) so far layers move slowly (0.2x–0.4x), midground moves medium (0.6x–0.85x), and foreground moves faster (1.15x–1.4x) for genuine 2.5D camera depth!
-   - Strictly obey `visual_analysis.occlusion_relationships`: EVERY `back_id` MUST be drawn BEFORE its `front_id` so objects, vehicles, and props NEVER clip or appear through one another!
-   - Animate EVERY movable entry in `visual_analysis.objects` (vehicles, machinery, props, foliage, water, light fixtures) independently using its exact normalized `position`, `pivot`, `motion_type`, and `motion_vector`!
-   - Originate ALL pivots, breathing motion, ground shadows, light beams, and particle emitters from the exact coordinates in `visual_analysis.animation_anchors` and `visual_analysis.light_source`!
-   - Use subtle camera drift/push-in only as a secondary accent — 90% of the motion MUST come from the multi-plane 2.5D parallax, living objects, environment, and anchored subjects inside the scene!
+BROADCAST 2D CARTOON / COMIC CINEMA CRAFT (PURE CANVAS 2D — ZERO FLAT CLIPART!):
+1. TV CARTOON FIGURE-GROUND SEPARATION (THE #1 SECRET OF STUDIO 2D ANIMATION):
+   - FAR BACKGROUND (walls, cabinets, distant windows, sky, rooms): Paint with RICH multi-stop gradients, soft tonal color blocks, warm directional light shafts (`ShortcliprStyles.lightBeam`), subtle atmospheric depth, and NO harsh black outlines (use lineless shapes or soft tinted strokes at 25% opacity!). NEVER draw flat pastel solid `fillRect` rooms with thin 1.5px black wireframe rectangles!
+   - HERO CHARACTERS & INTERACTIVE FOREGROUND PROPS: Draw with BOLD variable-weight dark-tinted ink contours (`5–6.5px` outer silhouette, `2px` inner detail lines, `lineCap='round'`, `lineJoin='round'`), rich saturated cel fills, painter's-order cel-shading overlays, warm rim-light strokes, and dark edge vignette framing so heroes POP off the background!
+2. MANDATORY `STAGE_GEO.frameChar(...)` PLACEMENT (ZERO FLOATING CHARACTERS — EVER!):
+   - ALWAYS compute character placement with `const f = STAGE_GEO.frameChar(shotScale);` and pass `f.y`, `scale: f.scale`, `showShadow: f.showShadow` into `drawChar_<id>(g, x, f.y, { ... })`!
+   - `extreme_closeup` / `close_up`: DO NOT draw a floor or full room elevation! Paint a bold comic radial speed-burst, diagonal speed lines, or moody blurred spotlight backdrop behind the huge expressive character face & hands!
+   - `medium` (waist-up / chest-up): Place character using `STAGE_GEO.frameChar('medium')`, then paint a bold foreground counter/table/prop edge AFTER `drawCharacters()` starting at `STAGE_GEO.counterTopY` (true occlusion, zero floating feet, hands holding props right at counter height!).
+   - `wide` / `establishing`: Draw a perspective floor starting at `STAGE_GEO.floorTopY` down to `STAGE_GEO.H`. Plant standing characters using `STAGE_GEO.frameChar('wide')` so feet land solidly on open floor at `STAGE_GEO.floorStandY` — NEVER place feet above `STAGE_GEO.floorTopY` and NEVER stand on top of a stove, counter, table, or wall!
+3. NATURAL KINEMATICS, HELD PROPS & ZERO BROKEN CLIPS:
+   - ALWAYS pass `pose` (`'idle'`, `'hold_prop'`, `'hands_on_head'`, `'point'`, `'hands_up'`, `'hands_on_hips'`, `'walk'`, `'recoil'`), bold `expr` (`'neutral'`, `'happy'`, `'shock'`, `'panic'`, `'rage'`, `'smug'`, `'sad'`, `'determined'`), and `drawHandProp: (g) => { ... }` when holding/swinging a prop so props move physically IN the character's hand!
+   - NEVER call `g.clip()` inside character faces/hair (prevents sliced-face artifacts!).
 4. Deterministic & 30 FPS CPU-Fast:
-   - Always pair `g.save()` / `g.restore()` around transforms, `globalCompositeOperation`, `g.clip()`, and `cameraRig`. Use `Motion.rng` / `Motion.noise1` (never `Math.random`, `Date`, `performance`, `window`, `document`, `fetch`, `eval`, or `mix()`). Avoid `g.filter`, `getImageData`/`putImageData`, and `shadowBlur > 0` inside tight particle loops.
+   - Always pair `g.save()` / `g.restore()`. Use `Motion.rng` / `Motion.noise1` (never `Math.random`, `Date`, `performance`, `window`, `document`, `fetch`, `eval`, or `mix()`). Avoid `g.filter`, `getImageData`/`putImageData`, and `shadowBlur > 0` inside tight particle loops.
 """.strip()
 
 
@@ -963,6 +960,97 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             out[k] = v
         return out
 
+    @staticmethod
+    def _audit_master_char(code: str, fn_name: str) -> list[str]:
+        """Fast compile-time structural audit for master character rigs."""
+        issues: list[str] = []
+        masked = _mask_js_comments_and_strings(code)
+        if re.search(r"\.\s*clip\s*\(", masked):
+            issues.append(
+                "Calls g.clip() inside character rig (causes sliced face/hair artifacts). "
+                "Remove ALL g.clip() calls and draw cel-shading in painter's order."
+            )
+        expr_groups = [
+            ("shock/panic", r"\b(?:shock|panic|surprised|wild)\b"),
+            ("happy/smile", r"\b(?:happy|grin|smile|laugh|joy)\b"),
+            ("rage/angry", r"\b(?:rage|angry|mad|furious)\b"),
+            ("sad/worried", r"\b(?:sad|worried|guilty|scared|nervous|cry)\b"),
+        ]
+        found_exprs = sum(1 for _, pat in expr_groups if re.search(pat, code, re.IGNORECASE))
+        if found_exprs < 3:
+            issues.append(
+                f"Character {fn_name} implements only {found_exprs}/4 facial emotion branches. "
+                "Implement distinct EXPRS states (neutral, happy, shock, panic, rage, smug, sad, determined) "
+                "driving eyeScale, pinpoint pupilScale, sclera stress lines, browTilt, sculpted teeth/tongue mouth, and blush/sweat FX."
+            )
+        if "mouthOpen" not in code and "jawDrop" not in code:
+            issues.append("Missing dynamic talking/screaming mouth parameters (`mouthOpen`, `jawDrop`).")
+        if "drawHandProp" not in code:
+            issues.append(
+                "Missing `acting.drawHandProp(g)` palm hook inside the right hand transform so held props stay locked in the hand."
+            )
+        if not re.search(r"\b(?:hands_on_head|hold_prop|hands_up)\b", code):
+            issues.append(
+                "Missing semantic `pose` presets (`idle`, `hold_prop`, `hands_on_head`, `point`, `hands_up`, `hands_on_hips`, `walk`, `recoil`)."
+            )
+        return issues
+
+    @staticmethod
+    def _audit_shot_code(
+        body: str,
+        scene: dict[str, Any],
+        logical: list[int],
+        char_fn_names: list[str],
+    ) -> list[str]:
+        """Fast compile-time grounding, framing, and acting audit for pure-coded shots."""
+        issues: list[str] = []
+        if not char_fn_names:
+            return issues
+        h = int(logical[1])
+        shot_scale = str(scene.get("shot_scale") or "medium").strip().lower()
+        uses_stage_geo = "STAGE_GEO.frameChar" in body
+
+        for fn_name in char_fn_names:
+            # Find calls like drawChar_char_nora(g, <x>, <y>, ...)
+            pattern = re.compile(
+                rf"\b{re.escape(fn_name)}\s*\(\s*[^,]+,\s*([^,]+),\s*([^,\)]+)",
+            )
+            for match in pattern.finditer(body):
+                y_expr = match.group(2).strip()
+                # Check literal numeric y placed floating high in air (e.g. y=650 on 1600px canvas)
+                num_m = re.fullmatch(r"(\d+(?:\.\d+)?)", y_expr)
+                if num_m:
+                    y_val = float(num_m.group(1))
+                    if y_val < h * 0.68:
+                        issues.append(
+                            f"`{fn_name}` placed floating in air at hardcoded y={y_val:.0f} (above floorTopY={round(h * 0.65)} on {logical[0]}x{h} canvas!). "
+                            f"Use `const f = STAGE_GEO.frameChar('{shot_scale}');` and pass `f.y`, `scale: f.scale`, `showShadow: f.showShadow`."
+                        )
+                # Check H * 0.45 style floating expressions
+                mul_m = re.search(r"\b(?:H|env\.H|STAGE\.H|STAGE_GEO\.H)\s*\*\s*(0?\.\d+)", y_expr)
+                if mul_m:
+                    ratio = float(mul_m.group(1))
+                    if ratio < 0.68:
+                        issues.append(
+                            f"`{fn_name}` placed floating in air at y={y_expr} ({ratio:.2f}*H < 0.68*H). "
+                            f"Use `const f = STAGE_GEO.frameChar('{shot_scale}');`."
+                        )
+
+        called_any_char = any(f"{fn}(" in body for fn in char_fn_names)
+        if called_any_char:
+            if not uses_stage_geo and shot_scale in {"close_up", "extreme_closeup", "macro_closeup"}:
+                scale_nums = [float(m.group(1)) for m in re.finditer(r"\bscale\s*:\s*(\d+(?:\.\d+)?)", body)]
+                if not scale_nums or max(scale_nums) < 1.65:
+                    issues.append(
+                        f"Shot has `shot_scale='{shot_scale}'` but does NOT use `STAGE_GEO.frameChar('{shot_scale}')` and has no close-up scale >= 1.7. "
+                        f"Use `const f = STAGE_GEO.frameChar('{shot_scale}');` and remove full-room floor/wall elevation."
+                    )
+            if "expr" not in body:
+                issues.append("Character call(s) do not pass an `expr` facial expression (`happy`, `shock`, `panic`, `rage`, `smug`, `sad`, `determined`).")
+            if "pose" not in body:
+                issues.append("Character call(s) do not pass a semantic `pose` (`idle`, `hold_prop`, `hands_on_head`, `point`, `hands_up`, `hands_on_hips`, `walk`, `recoil`).")
+        return issues
+
     async def _compile_two_stage(
         self,
         *,
@@ -1054,31 +1142,59 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
 
         if recurring_cast:
             char_system_prompt = (
-                f"ROLE: Lead 2D Comic & Anime Character Illustrator writing ONE reusable, broadcast-studio-grade Canvas 2D character rig for a `{style_id}` film.\n"
+                f"ROLE: Lead 2D Comic & Cartoon Character Illustrator writing ONE reusable, TV-animation-studio-grade Canvas 2D character rig for a `{style_id}` film.\n"
                 f"STYLE & MOTION DIRECTION:\n{art_direction_instructions}\n\n"
-                "ILLUSTRATION-GRADE CHARACTER ART CRAFT (CRITICAL — REAL COMIC/ANIME ILLUSTRATION, ZERO CRUDE GEOMETRIC SHAPES!):\n"
-                "1. BAN PRIMITIVE SHAPE CHARACTERS: NEVER draw a raw `g.arc` circle head, sausage-oval torso, rectangle limbs, stick arms, dot eyes, or single-line U-mouth! Every silhouette MUST be hand-sculpted with organic `beginPath()` + `bezierCurveTo()` / `quadraticCurveTo()` contours matching professional 2D cartoon / graphic-novel / anime studio art.\n"
-                "2. VARIABLE-WEIGHT INK OUTLINES & CEL SHADING:\n"
-                "   - Use confident dark-tinted ink contours (`lineCap='round'`, `lineJoin='round'`, thick `4.2–5.5px` outer silhouette strokes, crisp `1.6–2.4px` inner detail lines for facial creases, hair strands, collar seams, sleeve folds, and knuckles).\n"
-                "   - Apply 2-tone cel shading clipped cleanly inside silhouettes (`g.save(); g.clip(); ... g.restore()`) plus directional rim highlights and blush/stress accents so characters feel volumetric and alive!\n"
-                "3. ULTRA-DETAILED EXPRESSIVE FACE (`drawHead`):\n"
-                "   - Sculpted organic jawline, cheekbones, chin, distinct nose (bridge + tip shadow), and ears with inner fold.\n"
-                "   - Layered Hair: draw back hair volume BEHIND the head, then sculpted front bangs/tufts/locks with pointed bezier tips OVER the forehead, plus a cel-shadow band and specular hair highlight ribbon.\n"
-                "   - Expressive Studio Eyes: large sculpted sclera with subtle upper-lid shadow, colored iris with outer ring, dynamic pupil (`pupilScale` shrinks to pinpoint in shock/panic, dilates in wonder), bright specular catchlights, thick upper lash/eyelid curve, optional stress lines/blush, and thick sculpted eyebrows (`browTilt`) that slam down in rage, arch high in shock, or pinch up in worry.\n"
-                "   - Dynamic Sculpted Mouth & Jaw (`expr`, `mouthOpen`, `jawDrop`): closed smirk/frown/grit-teeth, talking syllable shapes (dark oral cavity + upper tooth ridge + wavy pink tongue + chin crease), and huge comic wild-take scream/shock jaw drop!\n"
-                "4. REAL ARTICULATED HANDS & TAILORED CLOTHING:\n"
-                "   - Draw real hands with palm, thumb, and curved fingers (open gesture, pointing, clenched fist) — NEVER circle mittens.\n"
-                "   - Draw tailored outfits with collar/neckband, sleeve cuffs, torso/elbow/knee folds, belt/pockets/straps, and detailed shoes with soles.\n"
-                "5. CANONICAL CHARACTER GEOMETRY & RIG CONTRACT (PROPER PROPORTIONS + ZERO FLOATING + FULL ACTING):\n"
-                "   - Define ONE top-level function: `function drawChar_<id>(g, x, y, acting = {}) { ... }` where `(x, y)` is the EXACT GROUND CONTACT POINT at the bottom of the character's feet.\n"
-                "   - MANDATORY CANONICAL SIZE (AT `scale = 1.0`): **440 logical pixels tall** from feet (`y = 0`) to top of head (`y = -440`):\n"
-                "     • Grounded contact shadow ellipse drawn RIGHT AT local `(0, 0)` so the character NEVER floats above its shadow.\n"
-                "     • Legs/feet: `y = 0` up to hips `y = -155` (hinged at hip & knee pivots for real walking `stride` & `crouch` bends).\n"
-                "     • Torso/outfit: `y = -150` up to shoulders `y = -295` (solid connected body, ~130px wide).\n"
-                "     • Arms & Forearms: nested at shoulder pivots `(±62, -280)` and elbow pivots `(0, 72)` with overlapping joints so `armL`, `armR`, `elbowL`, `elbowR` drive natural waving, pointing, gesturing, hands-on-head panic, and prop holding.\n"
-                "     • Head & Face: nested at neck pivot `(0, -300)` spanning `y = -300` to `-440` (~140px tall head!).\n"
-                "   - Support full physical & facial `acting` fields with safe defaults: `{ scale=1, facing=1, lean=0, crouch=0, jumpY=0, squash=0, stride=0, armL=0, armR=0, elbowL=0, elbowR=0, headTilt=0, lookX=0, expr='neutral', eyeScale=1, pupilScale=1, blink=0, browTilt=0, jawDrop=0, mouthOpen=0 }`.\n"
-                "6. Keep the function clean (~140-220 lines, clean bezier helpers, no verbose comments) and put a 1-line `//` comment above the function. NEVER call `Motion.scene`, `drawShotImage`, `Math.random`, or `g.filter`. Return raw executable JS only.\n\n"
+                "STUDIO CARTOON / COMIC CHARACTER ILLUSTRATION CRAFT (CRITICAL — REAL TV CARTOON QUALITY, ZERO CLIPART OR BROKEN CLIPS!):\n"
+                "1. BAN PRIMITIVE SHAPES & BAN `g.clip()`: NEVER draw a raw circle head, oval torso, stick legs, dot eyes, or single-line U-mouth. "
+                "NEVER call `g.clip()` anywhere inside `drawChar_<id>` (clip paths frequently slice faces/hair!). Instead, draw ALL cel-shading cleanly in **painter's order**: back hair -> body/arms -> neck -> ears -> head base fill -> translucent shadow-side bezier crescent (`rgba(20,10,40,0.16)`) -> warm cheek blush -> nose -> eyes -> brows -> mouth -> front hair bangs/tufts -> crisp ink outlines!\n"
+                "2. BOLD VARIABLE-WEIGHT INK OUTLINES: Use dark tinted ink (`#181124`, `lineCap='round'`, `lineJoin='round'`), thick `5.0–6.2px` outer silhouette strokes, and crisp `2.0–2.5px` inner detail lines (collar seams, clothing folds, hair tufts, knuckles, chin creases).\n"
+                "3. HIGH-APPEAL 3/4 EXPRESSIVE FACE (`drawHead`):\n"
+                "   - Organic sculpted bezier cheeks, jawline, chin, distinct nose (bridge + tip shadow), and ears — NEVER a stiff symmetrical passport-photo oval.\n"
+                "   - Layered Hair: full back hair volume behind head + sculpted overlapping front bangs/spikes/bun with pointed bezier tips and a bright specular hair highlight band.\n"
+                "   - BIG Expressive Cartoon Eyes (each eye ~30–35% of face width!): sculpted bright white sclera, colored iris + darker outer ring, dynamic pupil (`pupilScale` shrinks to tiny comic pinpoint dots in `'shock'`/`'panic'`/`'rage'` with subtle red sclera stress lines!), bright white specular catchlights, thick upper lash/lid arc, and bold floating eyebrows (`browTilt`) that slam down in anger, arch high in shock, or tilt up in worry.\n"
+                "   - BOLD Sculpted Mouth (`expr`, `mouthOpen`, `jawDrop`): closed smirk/frown/grit-teeth, active talking mouth, and huge comic open scream/shock mouth with dark throat (`#3a0e1a`), sculpted white upper tooth ridge, wavy coral-pink tongue (`#e85a68`), and chin stress creases!\n"
+                "4. UNAMBIGUOUS ARM KINEMATICS, SEMANTIC `pose` PRESETS & HELD PROP HOOK (ZERO STRAITJACKET CROSSED ARMS!):\n"
+                "   - Support `acting.pose` with clean natural defaults BEFORE adding `armL`/`armR` fine-tune offsets:\n"
+                "     • `'idle'`: arms relaxed gently outward at sides (upper arm ~0.18 rad outward, forearm slightly bent naturally — NEVER crossed over chest!).\n"
+                "     • `'hold_prop'`: right arm reaches forward/outward at waist-chest height with elbow bent smoothly holding a prop in the right palm; left arm balanced naturally at side.\n"
+                "     • `'hands_on_head'`: BOTH arms lifted wide outward and elbows bent sharply inward so hands with fingers grip the sides of the head in comic panic!\n"
+                "     • `'point'`: right arm lifted forward/outward pointing clearly with extended index finger.\n"
+                "     • `'hands_up'`: both arms flung high overhead in shock/celebration.\n"
+                "     • `'hands_on_hips'`: confident/annoyed akimbo stance.\n"
+                "     • `'walk'`: opposite arm & leg swing driven cleanly by `stride`.\n"
+                "     • `'recoil'`: torso leans back, arms thrown defensively up/outward.\n"
+                "   - EXACT ANGLE SIGN RULE (CRITICAL): At `angle = 0`, an arm hangs straight DOWN (`+y`). On the left shoulder (`-62, -280`), `g.rotate(+a)` rotates OUTWARD & UP to the viewer's left (`+1.5` = horizontal left, `+2.5` = raised high). On the right shoulder (`+62, -280`), `g.rotate(-a)` rotates OUTWARD & UP to the viewer's right (`+1.5` = horizontal right, `+2.5` = raised high). NEVER twist arms inward across the chest!\n"
+                "   - REQUIRED KINEMATIC & EXPRESSION SKELETON (FOLLOW THIS EXACT STRUCTURE INSIDE YOUR CHARACTER FUNCTION):\n"
+                "     ```js\n"
+                "     const POSES = {\n"
+                "       idle:          { aL: 0.16, eL: -0.18, aR: 0.16, eR:  0.18 },\n"
+                "       hold_prop:     { aL: 0.20, eL: -0.25, aR: 0.85, eR: -0.75 },\n"
+                "       hands_on_head: { aL: 2.15, eL: -1.55, aR: 2.15, eR:  1.55 },\n"
+                "       point:         { aL: 0.18, eL: -0.20, aR: 1.45, eR:  0.12 },\n"
+                "       hands_up:      { aL: 2.65, eL: -0.25, aR: 2.65, eR:  0.25 },\n"
+                "       hands_on_hips: { aL: 0.68, eL: -1.15, aR: 0.68, eR:  1.15 },\n"
+                "       walk:          { aL: 0.15 + Math.sin(stride)*0.55, eL: -0.35, aR: 0.15 - Math.sin(stride)*0.55, eR: 0.35 },\n"
+                "       recoil:        { aL: 1.25, eL: -0.65, aR: 1.25, eR:  0.65 },\n"
+                "     };\n"
+                "     const EXPRS = {\n"
+                "       neutral:    { eH: 1.0,  pS: 1.0,  bY: 0,   bS:  0.0,  mMode: 'smile',  veins: false, sweat: false, blush: 0.15 },\n"
+                "       happy:      { eH: 0.85, pS: 1.05, bY: -6,  bS: -0.15, mMode: 'grin',   veins: false, sweat: false, blush: 0.40 },\n"
+                "       shock:      { eH: 1.38, pS: 0.28, bY: -14, bS: -0.22, mMode: 'scream', veins: true,  sweat: true,  blush: 0.05 },\n"
+                "       panic:      { eH: 1.45, pS: 0.24, bY: -16, bS:  0.25, mMode: 'scream', veins: true,  sweat: true,  blush: 0.0  },\n"
+                "       rage:       { eH: 1.05, pS: 0.40, bY:  7,  bS:  0.48, mMode: 'grit',   veins: true,  sweat: false, blush: 0.45 },\n"
+                "       smug:       { eH: 0.72, pS: 0.95, bY: -4,  bS: -0.20, mMode: 'smirk',  veins: false, sweat: false, blush: 0.15 },\n"
+                "       sad:        { eH: 0.92, pS: 1.0,  bY: -7,  bS: -0.38, mMode: 'frown',  veins: false, sweat: true,  blush: 0.20 },\n"
+                "       determined: { eH: 0.86, pS: 0.85, bY:  4,  bS:  0.30, mMode: 'grit',   veins: false, sweat: false, blush: 0.10 },\n"
+                "     };\n"
+                "     // Left arm rotates +aL (outward left); right arm rotates -aR (outward right)! NEVER cross chest!\n"
+                "     ```\n"
+                "   - HELD PROP PALM HOOK: Inside the right hand's local transform at palm `(0, 0)`, ALWAYS check `if (typeof acting.drawHandProp === 'function') { g.save(); acting.drawHandProp(g); g.restore(); }` so frying pans, plates, tools, and props sit physically gripped IN the hand and move with the arm!\n"
+                "5. CANONICAL GEOMETRY CONTRACT (440px TALL AT `scale = 1.0`):\n"
+                "   - Define ONE top-level function: `function drawChar_<id>(g, x, y, acting = {}) { ... }` where `(x, y)` is the bottom of the feet.\n"
+                "   - Draw a subtle grounded contact shadow ellipse right at `(0, 0)` ONLY when `acting.showShadow !== false` (so close-ups/behind-counter shots stay clean).\n"
+                "   - Legs/shoes `y = 0..-155` (solid tapered trousers/legs + detailed shoes with soles, hinged at hip/knee), Torso/tailored outfit `y = -150..-295` (~130px wide with collar/cuffs/folds), Shoulders `(±62, -280)` with real hands (palm + thumb + fingers), Head at neck `(0, -300)` spanning `y = -300..-440` (~140px tall head!).\n"
+                "   - Full `acting` defaults: `{ scale=1, facing=1, pose='idle', showShadow=true, lean=0, crouch=0, jumpY=0, squash=0, stride=0, armL=0, armR=0, elbowL=0, elbowR=0, headTilt=0, lookX=0, expr='neutral', eyeScale=1, pupilScale=1, blink=0, browTilt=0, jawDrop=0, mouthOpen=0, drawHandProp=null }`.\n"
+                "6. Keep the function clean (~180-260 lines, clean helper curves, no verbose comments) and put a 1-line `//` comment above the function. NEVER call `Motion.scene`, `drawShotImage`, `Math.random`, `g.filter`, or `g.clip`. Return raw executable JS only.\n\n"
                 f"{_TOOLKIT_REFERENCE}"
             )
 
@@ -1088,7 +1204,7 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
                     f"Write `function {entry['fn_name']}(g, x, y, acting = {{}})` for character `{entry['id']}` "
                     f"(appearing in shots {', '.join(str(s + 1) for s in entry['shots'])}).\n"
                     "Draw this character at FULL comic/anime studio illustration quality — sculpted bezier head/jaw/hair/face/eyes/mouth/hands/clothes, "
-                    "variable-weight ink outlines, and 2-tone cel shading + rim highlights matching the spec below.\n"
+                    "variable-weight ink outlines, painter's-order 2-tone cel shading (ZERO g.clip!), full POSES + EXPRS tables, and acting.drawHandProp(g).\n"
                     f"CHARACTER SPEC: {json.dumps(entry['spec'], ensure_ascii=False, separators=(',', ':'))}"
                 )
                 async with semaphore:
@@ -1117,6 +1233,38 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
                         extra={"expected_fn": entry["fn_name"]},
                     )
                     return ""
+                # Compile-time structural audit + 1 automatic self-repair for real LLM outputs
+                if len(code) >= 250 and ref_img is None:
+                    char_issues = self._audit_master_char(code, entry["fn_name"])
+                    if char_issues:
+                        logger.info(
+                            "deepseek.animation.master_char_audit_repair",
+                            extra={"fn_name": entry["fn_name"], "issues": char_issues},
+                        )
+                        repair_user = (
+                            f"Fix the following structural defects in `function {entry['fn_name']}(g, x, y, acting = {{}})`:\n"
+                            + "\n".join(f"- {iss}" for iss in char_issues)
+                            + f"\n\nCHARACTER SPEC: {json.dumps(entry['spec'], ensure_ascii=False, separators=(',', ':'))}\n\n"
+                            + f"CURRENT CODE TO FIX:\n```js\n{code}\n```\nReturn ONLY the complete fixed function."
+                        )
+                        async with semaphore:
+                            try:
+                                fixed = await self._code_completion(
+                                    char_system_prompt,
+                                    repair_user,
+                                    min(self.max_output_tokens, 12288),
+                                    label=f"Master character {entry['fn_name']} repair",
+                                    enable_thinking=self.enable_thinking,
+                                )
+                                fixed = self._strip_motion_scene_call(fixed)
+                                if f"function {entry['fn_name']}" in fixed:
+                                    code = fixed
+                            except Exception:
+                                logger.warning(
+                                    "deepseek.animation.master_char_repair_failed_keeping_original",
+                                    extra={"fn_name": entry["fn_name"]},
+                                    exc_info=True,
+                                )
                 return code
 
             master_char_blocks = await _gather_cancel_on_error(
@@ -1177,23 +1325,24 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
 
         # Pure coded shots (100% prompt-to-code studio 2D animation)
         coded_system_prompt = (
-            f"ROLE: Lead 2D Animation Director & Illustrator writing ONE complete, broadcast-quality Canvas 2D shot ({logical[0]}x{logical[1]}, 30 FPS, `{style_id}`).\n"
+            f"ROLE: Lead 2D Animation Director & Illustrator writing ONE complete, TV-broadcast-quality Canvas 2D shot ({logical[0]}x{logical[1]}, 30 FPS, `{style_id}`).\n"
             f"VISUAL DIRECTION: {vd_json}\n"
             f"STYLE & MOTION DIRECTION:\n{art_direction_instructions}\n\n"
-            "PURE-CODE STUDIO 2D ILLUSTRATION & ANIMATION RULES (CRITICAL):\n"
-            "1. LAYERED BACK-TO-FRONT ARCHITECTURE: Organize the shot into clean local helpers called in order:\n"
-            "   `drawBackground()` (rich full-bleed sky/walls/windows/architecture or radial comic action burst for intense close-ups, with 2.5D parallax) ->\n"
-            "   `drawMidground()` (detailed perspective floor/ground plane, furniture, trees, doors, props with matching ink line weights `3–4.5px` outer / `1.5–2px` inner, cel shading & cast shadows) ->\n"
-            "   `drawCharacters()` (shared `drawChar_<id>` + any shot-only new characters drawn with the SAME sculpted bezier comic/anime anatomy, detailed faces, hands, and cel shading — NEVER crude circle/stick figures!) ->\n"
-            "   `drawForegroundOcclusion()` (tables, armrests, doorways, foliage painted AFTER characters for true depth) ->\n"
-            "   `drawLightingAndFX()` (motivated key-light shafts, rim glow, dust/rain/embers, or expressive comic sweat drops / speed lines / impact bursts).\n"
-            "2. STRICT CHARACTER GROUNDING & REALISTIC SCALE (NEVER TINY OR FLOATING!):\n"
-            "   - Every shared `drawChar_<id>(g, x, y, acting)` is **440px tall at `scale: 1.0`** with `(x, y)` at the **bottom of their feet**.\n"
-            f"   - ALWAYS plant standing characters ON the actual floor/ground (`y` around `{round(logical[1]*0.68)}`–`{round(logical[1]*0.78)}`, `scale: 0.95`–`1.35` for medium/full shots; `scale: 1.55`–`2.2` with base `y` around `{round(logical[1]*0.84)}`–`{round(logical[1]*0.95)}` for dramatic close-ups so faces fill the upper-middle frame cleanly above y={safe_caption_y}!).\n"
-            "   - Match real human-to-furniture proportions (a standing person is taller than a chair, table, or backpack — NEVER tiny miniature dolls, NEVER floating near ceilings, windows, TV screens, or shelves!).\n"
-            "3. FULL PHYSICAL ACTING & EXPRESSIONS (NO STATIC BLINKING STATUES!):\n"
-            "   - Animate EVERY character across `t` with a clear Setup -> Anticipation -> Action/Reaction arc: drive arms/hands (`armL`, `armR`, `elbowL`, `elbowR`), stride/weight shift/recoil (`stride`, `lean`, `crouch`, `jumpY`, `squash`), head motion (`headTilt`, `lookX`), speaking/reacting mouth (`mouthOpen`, `jawDrop`), and bold facial expressions (`expr`, `browTilt`, `eyeScale`, `pupilScale`, `blink`) synced to the story beat!\n"
-            "   - Apply subtle motivated camera work (push-in, pan, impact shake on big beats) and 2.5D multiplane parallax.\n"
+            "PURE-CODE STUDIO 2D ILLUSTRATION, FRAMING & ANIMATION RULES (CRITICAL):\n"
+            "1. TV CARTOON FIGURE-GROUND SEPARATION (ZERO FLAT 2005 FLASH CLIPART!):\n"
+            "   - `drawBackground()`: Paint rich multi-stop gradients, soft atmospheric room/sky planes, warm window glow/sunbeams, or dynamic spinning orange/gold comic radial speed-bursts for intense close-ups — NEVER flat solid pastel `fillRect` walls with harsh thin black wireframe cabinet rectangles! Keep far background details soft/lineless (or low-opacity tinted strokes) so foreground characters POP!\n"
+            "   - `drawMidground()` & `drawForegroundOcclusion()`: Paint richly shaded perspective furniture/counters/props with warm/cool gradients, cel shadow planes, and dark edge vignette.\n"
+            "   - `drawCharacters()`: Reuse shared `drawChar_<id>(g, x, y, acting)` (and draw any shot-only new character/pet at the SAME sculpted bezier comic quality with bold `5px` ink outlines, big expressive eyes, and ZERO `g.clip()`).\n"
+            "   - `drawLightingAndFX()`: Motivated key-light shafts (`ShortcliprStyles.lightBeam`), warm rim glow, steam/dust particles, comic speed lines, sweat drops, or impact bursts synced to the peak beat!\n"
+            "2. MANDATORY `STAGE_GEO.frameChar(...)` FRAMING (ZERO FLOATING CHARACTERS — EVER!):\n"
+            "   - ALWAYS compute every character's `y`, `scale`, and `showShadow` via `const f = STAGE_GEO.frameChar(SHOT_SCALE);` — NEVER guess random y numbers!\n"
+            "   - `extreme_closeup` / `close_up`: **DO NOT draw a floor or full room elevation!** Use `const f = STAGE_GEO.frameChar('extreme_closeup')` (or `'close_up'`) so the character's chest, expressive face & hands fill 70%–88% of screen cleanly above `STAGE_GEO.safeCaptionY`, over a dramatic spinning comic radial burst / speed-line / moody spotlight backdrop!\n"
+            "   - `medium` (waist-up / chest-up): Use `const f = STAGE_GEO.frameChar('medium')`, then paint a bold foreground counter/table/stove edge AFTER `drawCharacters()` starting at `STAGE_GEO.counterTopY` so they stand naturally behind it with hands interacting right at counter level!\n"
+            "   - `wide` / `establishing`: Draw a perspective floor from `STAGE_GEO.floorTopY` down to `STAGE_GEO.H`. Plant standing characters using `const f = STAGE_GEO.frameChar('wide')` so feet land solidly on the open floor at `STAGE_GEO.floorStandY` — **NEVER place feet above `STAGE_GEO.floorTopY` and NEVER stand on top of a stove, counter, table, or wall!** If behind furniture, draw the character FIRST at `STAGE_GEO.floorStandY`, then paint the stove/counter AFTER!\n"
+            "3. NATURAL POSES, HELD PROPS & FULL PHYSICAL ACTING (ZERO STRAITJACKET ARMS, ZERO FLOATING PROPS!):\n"
+            "   - ALWAYS pass BOTH a fitting semantic `pose` (`'idle'`, `'hold_prop'`, `'hands_on_head'`, `'point'`, `'hands_up'`, `'hands_on_hips'`, `'walk'`, `'recoil'`) AND an active comic `expr` (`'neutral'`, `'happy'`, `'shock'`, `'panic'`, `'rage'`, `'smug'`, `'sad'`, `'determined'`) — NEVER pass random inward arm angles that fold arms across the chest!\n"
+            "   - Whenever a character holds or swings a prop (frying pan, plate, spatula, cup, phone), pass `drawHandProp: (g) => { ... }` inside `acting` so the prop is physically gripped IN their hand and moves with their arm!\n"
+            "   - Animate EVERY shot with a clear Setup -> Anticipation -> Action/Reaction arc across `t` (arm motion, lean/squash, headTilt, talking `mouthOpen`, dramatic `expr`/`browTilt`/`eyeScale`/`pupilScale`/`jawDrop`, plus motivated `ShortcliprStyles.cameraRig` push-in/punch/shake).\n"
             "4. Pair every `g.save()`/`g.restore()`. Use deterministic `Motion.rng` (NEVER `Math.random`, `g.filter`, `drawShotImage`, `mix()`, or `Motion.scene`).\n"
             "5. Return ONLY raw executable JS statements for the body of `drawShot_N(g, t, env, absoluteTime)` (no wrapper, no markdown).\n\n"
             f"SHARED HELPERS:\n{shared_api_doc}{constants_block}\n{_TOOLKIT_REFERENCE}\n\n{_CRAFT_REFERENCE_SNIPPET}"
@@ -1290,8 +1439,10 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
                     body = self._ensure_pass1_helpers_preserved(static_body, body)
                 else:
                     # Pure coded Canvas 2D shot (100% prompt-to-code)
+                    shot_scale_str = str(scene.get("shot_scale") or "medium").strip().lower()
                     shot_user_prompt = (
-                        f"Write `drawShot_{shot_idx}` ({start_s:.2f}s–{end_s:.2f}s, dur {shot_dur:.2f}s)."
+                        f"Write `drawShot_{shot_idx}` ({start_s:.2f}s–{end_s:.2f}s, dur {shot_dur:.2f}s, shot_scale='{shot_scale_str}').\n"
+                        f"MANDATORY FRAMING: Use `const f = STAGE_GEO.frameChar('{shot_scale_str}');` for hero character placement, pass semantic `pose` + vivid `expr` + `drawHandProp` when holding any prop."
                         f"{char_signal_block}{mechanism_rules}\n"
                         f"REFS: {json.dumps(shot_visual_context, ensure_ascii=False, separators=(',', ':'))}\n"
                         f"SHOT: {json.dumps(compact_scene, ensure_ascii=False, separators=(',', ':'))}"
@@ -1304,6 +1455,42 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
                         enable_thinking=self.enable_thinking,
                     )
                     body = self._unwrap_shot_body(body, shot_idx)
+                    # Compile-time grounding & framing audit + 1 automatic self-repair for real LLM outputs
+                    shot_char_fns = [
+                        recurring_cast[cid]["fn_name"]
+                        for cid in shot_char_ids
+                        if cid in recurring_cast
+                    ]
+                    if len(body) >= 250 and shot_char_fns:
+                        shot_issues = self._audit_shot_code(body, scene, logical, shot_char_fns)
+                        if shot_issues:
+                            logger.info(
+                                "deepseek.animation.shot_audit_repair",
+                                extra={"shot_index": shot_idx, "issues": shot_issues},
+                            )
+                            repair_shot_user = (
+                                f"Fix these framing/grounding/acting defects in `drawShot_{shot_idx}` (shot_scale='{shot_scale_str}'):\n"
+                                + "\n".join(f"- {iss}" for iss in shot_issues)
+                                + f"\n\nSHOT SPEC: {json.dumps(compact_scene, ensure_ascii=False, separators=(',', ':'))}\n\n"
+                                + f"CURRENT CODE TO FIX:\n```js\n{body}\n```\nReturn ONLY the complete fixed statements for `drawShot_{shot_idx}`."
+                            )
+                            try:
+                                fixed_body = await self._code_completion(
+                                    coded_system_prompt,
+                                    repair_shot_user,
+                                    min(self.max_output_tokens, 12288),
+                                    label=f"Shot {shot_idx + 1} (coded audit repair)",
+                                    enable_thinking=self.enable_thinking,
+                                )
+                                fixed_body = self._unwrap_shot_body(fixed_body, shot_idx)
+                                if fixed_body and len(fixed_body) <= MAX_SHOT_SOURCE:
+                                    body = fixed_body
+                            except Exception:
+                                logger.warning(
+                                    "deepseek.animation.shot_audit_repair_failed_keeping_original",
+                                    extra={"shot_index": shot_idx},
+                                    exc_info=True,
+                                )
 
                 if not isinstance(body, str) or len(body) > MAX_SHOT_SOURCE:
                     raise ValueError(f"Shot {shot_idx + 1} source length is outside allowed bounds")
@@ -2157,7 +2344,42 @@ RULES:
             "  });\n"
             "}\n"
         )
-        preamble = f"{runtime_polyfill}{palette_setup}{style_bindings}{ease_bindings}{mix_binding}{motion_bindings}{safety_backdrop}"
+        safe_cap_ratio = 0.72 if logical[1] > logical[0] else 0.74
+        stage_geo_binding = (
+            "const STAGE_GEO = {\n"
+            f"  W: {int(logical[0])},\n"
+            f"  H: {int(logical[1])},\n"
+            f"  floorTopY: {round(logical[1] * 0.65)},\n"
+            f"  floorStandY: {round(logical[1] * 0.775)},\n"
+            f"  counterTopY: {round(logical[1] * 0.66)},\n"
+            f"  safeCaptionY: {round(logical[1] * safe_cap_ratio)},\n"
+            "  frameChar(shotScale, yOffset = 0) {\n"
+            "    const s = String(shotScale || 'medium').toLowerCase();\n"
+            "    const isPortrait = this.H > this.W;\n"
+            "    let baseY, scale, showShadow;\n"
+            "    if (s.includes('extreme') || s === 'macro_closeup') {\n"
+            "      scale = isPortrait ? 2.55 : 1.85;\n"
+            "      baseY = Math.round((isPortrait ? 0.89 : 1.02) * this.H);\n"
+            "      showShadow = false;\n"
+            "    } else if (s.includes('close')) {\n"
+            "      scale = isPortrait ? 2.0 : 1.45;\n"
+            "      baseY = Math.round((isPortrait ? 0.80 : 0.91) * this.H);\n"
+            "      showShadow = false;\n"
+            "    } else if (s.includes('wide') || s.includes('establish')) {\n"
+            "      scale = isPortrait ? 1.18 : 0.90;\n"
+            "      baseY = this.floorStandY;\n"
+            "      showShadow = true;\n"
+            "    } else {\n"
+            "      scale = isPortrait ? 1.55 : 1.15;\n"
+            "      baseY = Math.round((isPortrait ? 0.79 : 0.86) * this.H);\n"
+            "      showShadow = false;\n"
+            "    }\n"
+            "    return { y: baseY + (Number(yOffset) || 0), scale, showShadow };\n"
+            "  },\n"
+            "};\n"
+            if "STAGE_GEO" not in shared_declared else ""
+        )
+        preamble = f"{runtime_polyfill}{palette_setup}{style_bindings}{ease_bindings}{mix_binding}{motion_bindings}{stage_geo_binding}{safety_backdrop}"
         use_post = style_id not in {"pixel-art", "blueprint", "line", "isometric-technical"}
         post_line = f"  post(ctx,t,env) {{ ShortcliprStyles.postProcess(ctx,t,env,{style_id_json}); }}\n" if use_post else ""
         return (

@@ -493,15 +493,18 @@ FRAME: {_compact_json({"aspect_ratio": aspect_ratio, "duration_s": duration, "to
 PURE-CODE 2D CINEMATOGRAPHY & ACTING PRINCIPLES:
 1. Visual Mode:
    - Set `"visual_mode": "coded"` and `"image_prompt": ""` for EVERY shot (100% pure prompt-to-code Canvas 2D).
-2. Cinematic Shot Variety & Grounded Staging (CRITICAL):
-   - Alternate shot scales dynamically across beats: Establishing Wide -> Medium Two-Shot / Action -> Dramatic Close-Up Reaction (with expressive comic speed-burst / radial backdrop when intense!) -> Low-Angle Hero -> Detail Cutaway.
-   - ALWAYS ground characters realistically on the floor, ground, or furniture (proportional to doors, tables, chairs, backpacks — NEVER tiny miniature dolls, NEVER floating near ceilings/windows/shelves!).
-   - Specify rich `internal_details` for every shot: background architecture/sky, midground furniture/props with exact colors & ink thickness, foreground occlusion objects, motivated light shafts & cast shadows, and micro-details on faces/expressions (sweat drops, narrowed eyes, clenched teeth, raised brows, impact lines).
-3. Full Physical Acting & Living Motion (NO Static Blinking Statues!):
+2. MANDATORY CINEMATIC CAMERA & FRAMING VARIETY (CRITICAL — NEVER REPEAT THE SAME WIDE ROOM ELEVATION!):
+   - NEVER use the same `shot_scale` twice in a row, and NEVER show the same flat front-on room layout across multiple shots!
+   - Across a 5–8 shot short, you MUST vary camera distance dramatically like a real TV cartoon / comic book:
+     • **AT LEAST 2 `close_up` or `extreme_closeup` shots**: face + hands filling 75%–90% of frame (e.g. comic panic/shock wild-take over a spinning orange/gold radial speed-burst backdrop, or a tight close-up on a side character/pet's face or an action prop!). NO floor or full room walls in close-ups!
+     • **AT LEAST 2 `medium` (waist-up / chest-up) shots**: hero fills 60%–75% of the frame standing behind a foreground counter/table/prop edge so their hands interact directly with props IN THEIR HANDS!
+     • **AT MOST 1–2 `wide` establishing shots**: only for opening context or big physical payoff — with characters standing firmly ON the open floor at realistic human scale (NEVER standing on top of stoves, counters, tables, or floating on walls!).
+   - Specify rich `internal_details` for every shot: soft painterly/gradient background depth (NO flat wireframe rectangles), foreground occlusion props, motivated golden/cool light shafts, held props physically gripped in the character's hand, and vivid facial expression details (eye wideness, pinpoint pupils, stress veins, brow slam, open teeth/tongue mouth, sweat drops, motion streaks).
+3. Full Physical Acting & Living Motion (NO Static Blinking Statues, NO Crossed-Arm Pretzels!):
    - Every shot MUST specify concrete Setup -> Anticipation -> Action/Reaction movement (`subject_pose`, `subject_micro_motion`, `environment_motion`, `visual_change`):
-     • Characters: real body mechanics — arm gestures (pointing, waving, hands gripping head in panic, slamming desk, grabbing props), walking/running strides or weight shifts, crouch anticipation & jumps/recoils, head tilts/shakes, animated talking mouth + bold comic/anime facial transitions (brow slams, wide shock eyes with pinpoint pupils, jaw drops, smirks, tearful frowns), plus hair/clothing follow-through.
-     • Objects & Props: rotating/swinging/bouncing/glowing/opening parts with physical momentum.
-     • Environment: multiplane parallax, drifting clouds, swaying trees, flickering lamps, moving sunbeams, dust motes, rain, or expressive comic action bursts.
+     • Characters: real body mechanics & clear semantic poses — gripping/flipping a prop IN THEIR HAND, throwing hands onto head in panic, pointing boldly, leaning/recoiling, walking stride, talking mouth + bold comic/anime facial transitions (brow slams, wide shock eyes with pinpoint pupils, jaw drops, smirks), plus hair/clothing follow-through.
+     • Objects & Props: flying/spinning/bouncing/glowing/splashing with comic smear streaks & impact pops.
+     • Environment: multiplane parallax, moving sunbeams, drifting dust/steam, or spinning comic radial bursts / speed lines on intense reaction shots.
 
 RETURN STRICT JSON:
 {{"scenes":[{{"index":0,"purpose":"hook|setup|detail|process|turn|payoff","visual_mode":"coded","image_prompt":"","visual_description":"vivid, concrete description of the complete illustrated frame, character placement/scale, props, colors, and lighting","composition":"rule-of-thirds framing, character floor blocking, foreground occlusion & focal placement","shot_scale":"extreme_wide|wide|medium|close_up|detail|overhead|isometric","camera_angle":"eye_level|low_angle|high_angle|overhead|macro_closeup|isometric","depth_layers":["fg","mid","bg"],"focal_entity":"exact entity id","internal_details":["specific facial expression details, ink/shading cues, props, lighting rays, and environmental textures"],"environment_motion":"living background/atmosphere/parallax motion","camera_motion":"subtle motivated 2D camera move (push-in, pan, impact punch, subtle shake)","subject_pose":"expressive acting pose & detailed facial expression","subject_micro_motion":"concrete character/limb/face/prop Setup -> Anticipation -> Action movement across this shot","visual_change":"how character acting, props, and lighting visibly evolve from start to end of shot","visual_bridge":"clean visual/motion bridge into next shot","continuity_note":"character/palette/prop consistency with adjacent shots","characters":[],"props":[],"environment":"env_id","transition_out":"cut|fade|wipe|iris|paper|zoom"}}]}}
@@ -523,7 +526,56 @@ Return exactly {beat_count} scenes indexed 0..{beat_count - 1}.
         for idx, scene in enumerate(scenes):
             if idx < len(narration_beats) and narration_beats[idx]:
                 scene["narration_beat"] = narration_beats[idx]
+            scene["visual_mode"] = "coded"
+            scene["image_prompt"] = ""
+        self._enforce_shot_scale_variety(scenes)
         return scenes
+
+    @staticmethod
+    def _enforce_shot_scale_variety(scenes: list[dict[str, Any]]) -> None:
+        """Guarantee dynamic comic/cinema shot scale variety (never 7 identical wide room shots)."""
+        if len(scenes) < 4:
+            return
+        # Normalize scales and prevent consecutive duplicate wide shots
+        wide_scales = {"wide", "extreme_wide", "establishing"}
+        close_scales = {"close_up", "extreme_closeup", "macro_closeup"}
+        for idx, scene in enumerate(scenes):
+            scale = str(scene.get("shot_scale") or "medium").strip().lower()
+            if idx > 0 and scale in wide_scales:
+                prev_scale = str(scenes[idx - 1].get("shot_scale") or "").strip().lower()
+                if prev_scale in wide_scales:
+                    scene["shot_scale"] = "medium"
+        # Ensure at least 2 close-up / extreme close-up reaction shots on 5+ shot films (1 on 4-shot)
+        target_closeups = 2 if len(scenes) >= 5 else 1
+        current_closeups = [
+            i for i, s in enumerate(scenes)
+            if str(s.get("shot_scale") or "").strip().lower() in close_scales
+        ]
+        if len(current_closeups) < target_closeups:
+            # Prefer turn / climax / detail / payoff beats that have characters
+            preferred = sorted(
+                range(1, len(scenes)),
+                key=lambda i: (
+                    0 if str(scenes[i].get("purpose") or "").lower() in {"turn", "detail"} else 1,
+                    0 if scenes[i].get("characters") else 1,
+                    abs(i - len(scenes) // 2),
+                ),
+            )
+            for idx in preferred:
+                if len(current_closeups) >= target_closeups:
+                    break
+                if idx in current_closeups:
+                    continue
+                new_scale = "extreme_closeup" if not current_closeups else "close_up"
+                scenes[idx]["shot_scale"] = new_scale
+                current_closeups.append(idx)
+        # Ensure at most 2 wide shots total on 5+ shot films
+        wide_indices = [
+            i for i, s in enumerate(scenes)
+            if str(s.get("shot_scale") or "").strip().lower() in wide_scales
+        ]
+        for extra_idx in wide_indices[2:]:
+            scenes[extra_idx]["shot_scale"] = "medium"
 
     # ------------------------------------------------------------------
     # Orchestrator: runs all 5 stages and assembles the validated film plan

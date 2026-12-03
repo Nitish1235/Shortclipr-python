@@ -432,7 +432,7 @@ COMIC_FORMAT_PROFILES: dict[str, dict[str, Any]] = {
         "default_story_addon": (
             "Write a chaotic, hilarious, visually outrageous 2D grotesque cartoon short with original characters "
             "(never existing TV characters). Plan dramatic reaction close-ups, absurd facial extremes, and fast comedic timing. "
-            "Every FLUX.2 image_prompt MUST describe thick hand-drawn ink outlines, oversized bulging eyes, stretched expressive "
+            "Every shot visual_description & internal_details MUST specify thick hand-drawn ink outlines, oversized bulging eyes, stretched expressive "
             "faces, vibrant saturated cartoon colours, and energetic orange/yellow radial burst or bold cartoon backgrounds."
         ),
         "default_coder_addon": (
@@ -456,7 +456,7 @@ COMIC_FORMAT_PROFILES: dict[str, dict[str, Any]] = {
         ),
         "default_story_addon": (
             "Build vintage slapstick comedy around escalating wild-take reactions: calm setup, dramatic pause, then an "
-            "explosive over-the-top reaction. FLUX.2 image_prompts MUST describe classic hand-drawn slapstick cartoon art "
+            "explosive over-the-top reaction. Shot visual_description & internal_details MUST specify classic hand-drawn slapstick cartoon art "
             "with bold ink outlines, theatrical lighting, expressive wide-eyed jaw-drop poses, and vibrant vintage colors."
         ),
         "default_coder_addon": (
@@ -480,7 +480,7 @@ COMIC_FORMAT_PROFILES: dict[str, dict[str, Any]] = {
         ),
         "default_story_addon": (
             "Write a bright, playful, quirky modern 2D animated comedy with quick emotional turns and expressive acting. "
-            "FLUX.2 image_prompts MUST describe clean modern Western 2D cartoon illustration with bold outlines, oversized "
+            "Shot visual_description & internal_details MUST specify clean modern Western 2D cartoon illustration with bold outlines, oversized "
             "expressive eyes, vibrant colours, dynamic angles, and lively backgrounds."
         ),
         "default_coder_addon": (
@@ -502,7 +502,7 @@ COMIC_FORMAT_PROFILES: dict[str, dict[str, Any]] = {
         ),
         "default_story_addon": (
             "Craft an unpredictable, offbeat, slightly bizarre alternative cartoon with sharp comic timing and dramatic "
-            "reaction shots. FLUX.2 image_prompts MUST describe sharp angular geometric 2D cartoon art with bold black "
+            "reaction shots. Shot visual_description & internal_details MUST specify sharp angular geometric 2D cartoon art with bold black "
             "outlines, dark purples, toxic greens, dramatic angled shadows, and wild asymmetrical silhouettes."
         ),
         "default_coder_addon": (
@@ -524,7 +524,7 @@ COMIC_FORMAT_PROFILES: dict[str, dict[str, Any]] = {
         ),
         "default_story_addon": (
             "Structure the story on deadpan-to-chaos contrast: open calm and understated in an ordinary everyday setting, "
-            "hold an awkward beat, then explode into absurd visual chaos. FLUX.2 image_prompts MUST use clean flat 2D "
+            "hold an awkward beat, then explode into absurd visual chaos. Shot visual_description & internal_details MUST use clean flat 2D "
             "cartoon colors, crisp black outlines, simple everyday backdrops, and expressive comedic body language."
         ),
         "default_coder_addon": (
@@ -547,7 +547,7 @@ COMIC_FORMAT_PROFILES: dict[str, dict[str, Any]] = {
         ),
         "default_story_addon": (
             "Write a silly, high-energy elastic 2D cartoon comedy packed with funny visual exaggerations and detailed "
-            "reaction close-ups using 100% original characters. FLUX.2 image_prompts MUST describe vibrant colourful 2D "
+            "reaction close-ups using 100% original characters. Shot visual_description & internal_details MUST specify vibrant colourful 2D "
             "cartoon art with bold outlines, playful rich backgrounds, enormous expressive eyes, and elastic comedic poses."
         ),
         "default_coder_addon": (
@@ -570,7 +570,7 @@ COMIC_FORMAT_PROFILES: dict[str, dict[str, Any]] = {
         ),
         "default_story_addon": (
             "Write a playful 1930s-inspired vintage cartoon caper with original rubber-hose characters and theatrical "
-            "physical gags. FLUX.2 image_prompts MUST describe 1930s vintage rubber-hose cartoon illustration with pie-cut "
+            "physical gags. Shot visual_description & internal_details MUST specify 1930s vintage rubber-hose cartoon illustration with pie-cut "
             "eyes, white gloves, hand-inked outlines, subtle paper grain, and limited warm retro or monochrome tones."
         ),
         "default_coder_addon": (
@@ -593,7 +593,7 @@ COMIC_FORMAT_PROFILES: dict[str, dict[str, Any]] = {
         ),
         "default_story_addon": (
             "Write a weirdly funny, memorable surreal absurdist comedy mixing ordinary everyday setups with bizarre "
-            "illogical visual gags and deadpan reactions. FLUX.2 image_prompts MUST describe quirky hand-drawn 2D surreal "
+            "illogical visual gags and deadpan reactions. Shot visual_description & internal_details MUST specify quirky hand-drawn 2D surreal "
             "cartoon art with unusual character proportions, unconventional color palettes, and bizarre dreamlike details."
         ),
         "default_coder_addon": (
@@ -615,7 +615,7 @@ COMIC_FORMAT_PROFILES: dict[str, dict[str, Any]] = {
         ),
         "default_story_addon": (
             "Write a punchy, visually iconic modern graphic cartoon with crystal-clear staging and bold visual gags. "
-            "FLUX.2 image_prompts MUST describe strong geometric 2D cartoon illustration with thick black outlines, "
+            "Shot visual_description & internal_details MUST specify strong geometric 2D cartoon illustration with thick black outlines, "
             "flat saturated colour blocks, crisp silhouettes, and simplified bold graphic backgrounds."
         ),
         "default_coder_addon": (
@@ -637,7 +637,7 @@ COMIC_FORMAT_PROFILES: dict[str, dict[str, Any]] = {
         ),
         "default_story_addon": (
             "Write a spooky-silly horror-comedy cartoon balancing eerie suspenseful pauses with ridiculous absurd "
-            "slapstick reactions (always playful, never realistic gore). FLUX.2 image_prompts MUST describe stylized 2D "
+            "slapstick reactions (always playful, never realistic gore). Shot visual_description & internal_details MUST specify stylized 2D "
             "spooky cartoon art with dark atmospheric lighting, eerie glows, oversized terrified eyes, and vibrant contrasts."
         ),
         "default_coder_addon": (
@@ -660,8 +660,8 @@ COMIC_FORMAT_PROFILES: dict[str, dict[str, Any]] = {
         ),
         "default_story_addon": (
             "Write a mischievous, playful dark-slapstick cartoon contrasting adorable cheerful characters with chaotic, "
-            "absurd cartoon mishaps and visual punchlines (strictly fictional and non-graphic). FLUX.2 image_prompts "
-            "MUST describe cute colourful 2D cartoon characters with oversized heads, bold outlines, and saturated scenes."
+            "absurd cartoon mishaps and visual punchlines (strictly fictional and non-graphic). Shot visual_description & internal_details "
+            "MUST specify cute colourful 2D cartoon characters with oversized heads, bold outlines, and saturated scenes."
         ),
         "default_coder_addon": (
             "Dark slapstick motion: crisp comedic timing, exaggerated impact poses, elastic cartoon bounces, comic dust "
@@ -683,7 +683,7 @@ COMIC_FORMAT_PROFILES: dict[str, dict[str, Any]] = {
         ),
         "default_story_addon": (
             "Write a high-energy, off-the-rails wacky cartoon where characters constantly shift into unexpected rubbery "
-            "expressions and hilarious reaction poses. FLUX.2 image_prompts MUST describe colourful hand-drawn wacky 2D "
+            "expressions and hilarious reaction poses. Shot visual_description & internal_details MUST specify colourful hand-drawn wacky 2D "
             "cartoon art with bold outlines, stretched rubbery faces, oversized noses/mouths, and vivid painted backdrops."
         ),
         "default_coder_addon": (
@@ -706,7 +706,7 @@ COMIC_FORMAT_PROFILES: dict[str, dict[str, Any]] = {
         ),
         "default_story_addon": (
             "Write an imaginative, polished modern digital fantasy cartoon with memorable original characters, magical "
-            "atmosphere, and expressive personality. FLUX.2 image_prompts MUST describe contemporary stylized 2D digital "
+            "atmosphere, and expressive personality. Shot visual_description & internal_details MUST specify contemporary stylized 2D digital "
             "animation art with vibrant colours, detailed imaginative environments, dramatic lighting, and expressive faces."
         ),
         "default_coder_addon": (
@@ -949,7 +949,7 @@ ANIME_AND_MORE_PROFILES: dict[str, dict[str, Any]] = {
         "style_id": renderer_style_id,
         "aesthetic_direction": base_prompt,
         "default_story_addon": (
-            f"{_SUBGROUP_STORY_GUIDANCE[subgroup]} Every FLUX.2 image_prompt MUST reflect: {base_prompt}"
+            f"{_SUBGROUP_STORY_GUIDANCE[subgroup]} Every shot visual_description & Canvas 2D craft MUST reflect: {base_prompt}"
         ),
         "default_coder_addon": (
             f"{motion_cue} Keep every character drawn as ONE solid, connected figure (never detached floating pieces). "
@@ -1078,7 +1078,7 @@ EDU_AND_DOC_PROFILES: dict[str, dict[str, Any]] = {
         "aesthetic_direction": base_prompt,
         "default_story_addon": (
             f"Plan high-retention vertical storytelling tailored for `{ui_name}`: clear visual hierarchy, uncluttered "
-            f"mobile framing, and strong visual progression across every beat. Every FLUX.2 image_prompt MUST reflect: {base_prompt}"
+            f"mobile framing, and strong visual progression across every beat. Every shot visual_description & Canvas 2D craft MUST reflect: {base_prompt}"
         ),
         "default_coder_addon": (
             f"{motion_cue} Keep any character drawn as ONE solid connected figure (never detached floating pieces). "

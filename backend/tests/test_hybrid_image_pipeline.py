@@ -524,6 +524,97 @@ class HybridCompilerAndEngineTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("function drawBruno()", fixed)
         self.assertTrue(fixed.endswith(lazy_pass3))
 
+    async def test_stage_geo_framing_runtime_passes_ast_and_vm_preflight(self):
+        compiler = DeepSeekAnimationCompiler(Settings())
+        shared_js = "function drawChar_nora(g, x, y, acting = {}) { g.save(); g.translate(x, y); g.scale(acting.scale || 1, acting.scale || 1); g.fillRect(-20, -400, 40, 400); g.restore(); }"
+        shots = [
+            {
+                "index": 0,
+                "start_frame": 0,
+                "end_frame": 90,
+                "name": "Hook",
+                "draw_body": "const f = STAGE_GEO.frameChar('extreme_closeup'); drawChar_nora(g, STAGE_GEO.W * 0.5, f.y, { scale: f.scale, showShadow: f.showShadow, pose: 'hands_on_head', expr: 'panic' });",
+                "mechanism_actions": [],
+                "mechanisms": [],
+                "transition_out": "cut",
+            }
+        ]
+        source = compiler._assemble_film(shared_js, shots, 3, [900, 1600], "comic", {"palette": {"bg": "#1a1426"}})
+        self.assertIn("const STAGE_GEO =", source)
+        compiler.validate_source(source, 3, [900, 1600])
+        if compiler.node and shutil.which(compiler.node):
+            proc = await asyncio.create_subprocess_exec(
+                compiler.node, "-e",
+                "const vm = require('vm'), fs = require('fs');\n"
+                "const src = fs.readFileSync(0, 'utf8');\n"
+                "const noop = () => {};\n"
+                "const mockGrad = { addColorStop: noop };\n"
+                "const mockCtx = { save: noop, restore: noop, translate: noop, rotate: noop, scale: noop, fillRect: noop, createLinearGradient: () => mockGrad, createRadialGradient: () => mockGrad };\n"
+                "let sceneSpec = null;\n"
+                "const sandbox = {\n"
+                "  Math, Number, String, Array, Object, Boolean, JSON, isFinite, isNaN,\n"
+                "  Ease: { clamp: (v,a,b)=>Math.max(a,Math.min(b,v)), seg: ()=>0, lerp: (a,b,u)=>a+(b-a)*u, lerpPt: ()=>[0,0], inOut: x=>x, back: x=>x, elastic: x=>x, bump: x=>x, pop: x=>x },\n"
+                "  Motion: { rng: ()=>()=>0.5, noise1: ()=>0, keys: ()=>0, shake: ()=>[0,0], scene: (s)=>{ sceneSpec = s; } },\n"
+                "  ShortcliprStyles: { palette: ()=>({ bg:'#111', bg2:'#222', primary:'#fff' }), postProcess: noop },\n"
+                "};\n"
+                "vm.runInNewContext(src + '; globalThis.__out = { ecu: STAGE_GEO.frameChar(\"extreme_closeup\"), cu: STAGE_GEO.frameChar(\"close_up\"), med: STAGE_GEO.frameChar(\"medium\"), wide: STAGE_GEO.frameChar(\"wide\") };', sandbox);\n"
+                "sceneSpec.draw(mockCtx, 0.5, { W: 900, H: 1600, state: {} });\n"
+                "const out = sandbox.__out;\n"
+                "if (!(out.ecu.scale >= 2.4 && out.ecu.y >= 1350 && !out.ecu.showShadow)) throw new Error('bad ecu: ' + JSON.stringify(out.ecu));\n"
+                "if (!(out.wide.scale >= 1.1 && out.wide.y >= 1150 && out.wide.showShadow)) throw new Error('bad wide: ' + JSON.stringify(out.wide));\n",
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            stdout, stderr = await proc.communicate(source.encode("utf-8"))
+            self.assertEqual(proc.returncode, 0, msg=f"STAGE_GEO VM check failed: {stderr.decode()} {stdout.decode()}")
+
+    def test_compile_time_auditors_catch_clip_floating_and_missing_expressions(self):
+        bad_char = "function drawChar_nora(g, x, y) { g.save(); g.clip(); g.arc(x, y, 40, 0, 6.28); g.restore(); }"
+        char_issues = DeepSeekAnimationCompiler._audit_master_char(bad_char, "drawChar_nora")
+        self.assertTrue(any("g.clip()" in i for i in char_issues))
+        self.assertTrue(any("emotion branches" in i for i in char_issues))
+        self.assertTrue(any("drawHandProp" in i for i in char_issues))
+
+        good_char = (
+            "function drawChar_nora(g, x, y, acting = {}) {\n"
+            "  const POSES = { idle: {}, hold_prop: {}, hands_on_head: {}, hands_up: {} };\n"
+            "  const EXPRS = { neutral: {}, happy: {}, shock: {}, panic: {}, rage: {}, sad: {} };\n"
+            "  const mouthOpen = acting.mouthOpen || 0; const jawDrop = acting.jawDrop || 0;\n"
+            "  if (typeof acting.drawHandProp === 'function') acting.drawHandProp(g);\n"
+            "}"
+        )
+        self.assertEqual(DeepSeekAnimationCompiler._audit_master_char(good_char, "drawChar_nora"), [])
+
+        floating_shot = "drawChar_nora(g, 350, 650, { scale: 1.0 });"
+        shot_issues = DeepSeekAnimationCompiler._audit_shot_code(
+            floating_shot, {"shot_scale": "close_up"}, [900, 1600], ["drawChar_nora"],
+        )
+        self.assertTrue(any("floating in air" in i for i in shot_issues))
+        self.assertTrue(any("shot_scale='close_up'" in i for i in shot_issues))
+        self.assertTrue(any("expr" in i for i in shot_issues))
+        self.assertTrue(any("pose" in i for i in shot_issues))
+
+        clean_shot = "const f = STAGE_GEO.frameChar('close_up'); drawChar_nora(g, 450, f.y, { scale: f.scale, pose: 'hands_on_head', expr: 'panic' });"
+        self.assertEqual(
+            DeepSeekAnimationCompiler._audit_shot_code(clean_shot, {"shot_scale": "close_up"}, [900, 1600], ["drawChar_nora"]),
+            [],
+        )
+
+    def test_planner_enforces_shot_scale_variety_over_all_wide_plan(self):
+        from app.services.deepseek_planner import DeepSeekStoryPlanner
+        scenes = [
+            {"index": i, "purpose": ["hook", "setup", "detail", "turn", "detail", "payoff"][i], "shot_scale": "wide", "characters": ["char_nora"]}
+            for i in range(6)
+        ]
+        DeepSeekStoryPlanner._enforce_shot_scale_variety(scenes)
+        scales = [s["shot_scale"] for s in scenes]
+        self.assertGreaterEqual(sum(1 for s in scales if s in {"close_up", "extreme_closeup"}), 2)
+        self.assertLessEqual(sum(1 for s in scales if s == "wide"), 2)
+        # Never consecutive wide shots
+        for a, b in zip(scales, scales[1:]):
+            self.assertFalse(a == "wide" and b == "wide")
+
 
 if __name__ == "__main__":
     unittest.main()
