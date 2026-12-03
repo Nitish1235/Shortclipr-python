@@ -205,6 +205,9 @@ class VoiceResponse(ApiModel):
     id: str
     name: str
     language: str
+    gender: str | None = None
+    age_group: str | None = None
+    accent: str | None = None
     description: str | None = None
     preview_url: str | None = None
 

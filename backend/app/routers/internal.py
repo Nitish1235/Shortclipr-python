@@ -27,7 +27,7 @@ from ..services.runware_images import RunwareImageGenerator
 from ..services.storage import ObjectStorage
 from ..services.visual_qa import VisualQualityReviewer
 from ..services.email import ProjectReadyEmailer
-from ..services.voices import UnrealSpeech
+from ..services.voices import DeepgramTTS
 
 logger = get_logger("shortclipr.internal")
 
@@ -79,7 +79,7 @@ def align_plan_scenes_to_timestamps(
     else:
         return False
 
-    word_times: list[tuple[float, float]] = []
+    word_times: list[tuple[float, float, int | None]] = []
     for item in words_raw:
         if not isinstance(item, dict):
             continue
@@ -88,7 +88,9 @@ def align_plan_scenes_to_timestamps(
         if isinstance(start_v, (int, float)) and isinstance(end_v, (int, float)) and not isinstance(start_v, bool) and not isinstance(end_v, bool):
             s_f = max(0.0, float(start_v))
             e_f = max(s_f + 0.04, float(end_v))
-            word_times.append((s_f, e_f))
+            b_idx = item.get("beat_index")
+            b_int = int(b_idx) if isinstance(b_idx, int) and not isinstance(b_idx, bool) else None
+            word_times.append((s_f, e_f, b_int))
 
     if len(word_times) < len(scenes):
         return False
@@ -97,6 +99,15 @@ def align_plan_scenes_to_timestamps(
     total_beat_words = sum(beat_word_counts)
     if total_beat_words <= 0:
         return False
+
+    # Prefer exact beat_index boundaries when present (multi-character Deepgram synthesis!)
+    beat_end_times: dict[int, float] = {}
+    beat_start_times: dict[int, float] = {}
+    for s_f, e_f, b_int in word_times:
+        if b_int is not None:
+            beat_start_times.setdefault(b_int, s_f)
+            beat_end_times[b_int] = max(beat_end_times.get(b_int, 0.0), e_f)
+    has_exact_beats = len(beat_end_times) >= max(2, len(scenes) - 1)
 
     total_frames = int(duration_seconds) * 30
     min_shot_frames = min(24, max(1, total_frames // len(scenes)))
@@ -109,13 +120,18 @@ def align_plan_scenes_to_timestamps(
         if remaining == 0:
             end = total_frames
         else:
-            w_idx = min(n_words - 1, max(0, round((cum_words / total_beat_words) * n_words) - 1))
-            w_end = word_times[w_idx][1]
-            if w_idx + 1 < n_words:
-                next_start = max(w_end, word_times[w_idx + 1][0])
-                cut_s = 0.5 * (w_end + next_start)
+            if has_exact_beats and index in beat_end_times:
+                w_end = beat_end_times[index]
+                next_start = beat_start_times.get(index + 1, w_end)
+                cut_s = 0.5 * (w_end + max(w_end, next_start))
             else:
-                cut_s = w_end
+                w_idx = min(n_words - 1, max(0, round((cum_words / total_beat_words) * n_words) - 1))
+                w_end = word_times[w_idx][1]
+                if w_idx + 1 < n_words:
+                    next_start = max(w_end, word_times[w_idx + 1][0])
+                    cut_s = 0.5 * (w_end + next_start)
+                else:
+                    cut_s = w_end
             raw_end = round(cut_s * 30)
             end = max(cursor + min_shot_frames, min(total_frames - remaining * min_shot_frames, raw_end))
         scene["index"] = index
@@ -360,7 +376,7 @@ async def run_planning(
     pool: asyncpg.Pool,
     planner: DeepSeekStoryPlanner,
     compiler: DeepSeekAnimationCompiler,
-    speech: UnrealSpeech,
+    speech: DeepgramTTS,
     storage: ObjectStorage,
     image_generator: RunwareImageGenerator | None = None,
     image_analyzer: ShotImageAnalyzer | None = None,
@@ -459,9 +475,25 @@ async def run_planning(
         # Overlap TTS synthesis with Planner Stages 4 & 5 as soon as Stage 2 (narration) completes.
         early_tts_task: asyncio.Task[tuple[str, str, bytes]] | None = None
 
-        async def _synthesize_and_upload_narration(narration_text: str) -> tuple[str, str, bytes]:
+        async def _synthesize_and_upload_narration(payload: dict[str, Any] | str) -> tuple[str, str, bytes]:
             async with timed(logger, "planning.tts") as stage:
-                audio_bytes, timestamp_bytes = await speech.synthesize(narration_text, project["voice_id"])
+                lang = str(project.get("language") or "en")
+                if isinstance(payload, dict) and isinstance(payload.get("dialogue_segments"), list) and payload["dialogue_segments"]:
+                    audio_bytes, timestamp_bytes = await speech.synthesize_dialogue(
+                        payload["dialogue_segments"],
+                        project["voice_id"],
+                        language=lang,
+                    )
+                    stage["narration_mode"] = str(payload.get("narration_mode") or "multi_voice")
+                    stage["dialogue_segments"] = len(payload["dialogue_segments"])
+                else:
+                    narration_text = str(payload.get("narration") if isinstance(payload, dict) else payload or "")
+                    audio_bytes, timestamp_bytes = await speech.synthesize(
+                        narration_text,
+                        project["voice_id"],
+                        language=lang,
+                    )
+                    stage["narration_mode"] = "single_narrator"
                 await assert_worker_lease(pool, project_id, attempt_id, lease_token, "api")
                 if not audio_bytes:
                     raise RuntimeError("TTS returned empty narration audio")
@@ -491,10 +523,10 @@ async def run_planning(
                 stage["audio_object"] = audio_object
                 return audio_object, timestamps_object, ts_payload
 
-        def _kickoff_early_tts(narration_text: str) -> None:
+        def _kickoff_early_tts(story_or_text: dict[str, Any] | str) -> None:
             nonlocal early_tts_task
             if early_tts_task is None and not (artifacts.get("audio_object") and artifacts.get("timestamps_object")):
-                early_tts_task = asyncio.create_task(_synthesize_and_upload_narration(narration_text))
+                early_tts_task = asyncio.create_task(_synthesize_and_upload_narration(story_or_text))
 
         async def _update_planning_progress(pct: int) -> None:
             await set_planning_progress(pool, project_id, attempt_id, lease_token, pct)
@@ -551,7 +583,7 @@ async def run_planning(
                         finally:
                             shutil.rmtree(ts_tmp.parent, ignore_errors=True)
                     return cached_audio, cached_timestamps, cached_ts_bytes
-                return await _synthesize_and_upload_narration(plan["narration"])
+                return await _synthesize_and_upload_narration(plan)
 
             async def compile_animation():
                 cached = artifacts.get("animation_program")

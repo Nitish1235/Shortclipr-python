@@ -19,7 +19,7 @@ from .services.runware_images import RunwareImageGenerator
 from .services.storage import ObjectStorage
 from .services.visual_qa import VisualQualityReviewer
 from .services.email import ProjectReadyEmailer
-from .services.voices import UnrealSpeech, VoiceCatalogue
+from .services.voices import DeepgramTTS, VoiceCatalogue
 
 
 settings = get_settings()
@@ -68,7 +68,7 @@ async def lifespan(app: FastAPI):
     elif settings.SERVICE_ROLE == "api-worker":
         app.state.planner=DeepSeekStoryPlanner(settings)
         app.state.scene_compiler=DeepSeekAnimationCompiler(settings)
-        app.state.speech=UnrealSpeech(settings)
+        app.state.speech=DeepgramTTS(settings)
     else:
         app.state.emailer=ProjectReadyEmailer(settings, app.state.storage)
         app.state.renderer=DrawnByCodeRenderer()

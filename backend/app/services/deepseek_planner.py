@@ -14,6 +14,7 @@ from .animation_contracts import STYLE_IDS, validate_scene_plan, validate_visual
 from .art_direction import build_art_direction
 from .style_registry import apply_visual_direction, extract_caption_style, resolve_visual_style
 from .video_formats import apply_format_prompt_override, resolve_video_format
+from .voices import catalog_for_prompt, resolve_deepgram_voice_id
 
 logger = logging.getLogger(__name__)
 
@@ -205,7 +206,126 @@ class DeepSeekStoryPlanner:
         raise last_error
 
     # ------------------------------------------------------------------
-    # Stage 1: Script-First Voiceover Monologue & Story Beats (NO visuals yet!)
+    # Stage 1A: Genre-Native Story Architect & Multi-Voice Casting (NO prose yet!)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _genre_story_arc(format_profile: dict[str, Any], brief: str) -> str:
+        cat = str(format_profile.get("category") or "").lower()
+        name = str(format_profile.get("name") or "").lower()
+        low = f"{cat} {name} {brief.lower()}"
+        if any(k in low for k in ("horror", "mystery", "crime", "dread", "creeping", "noir", "ghost")):
+            return (
+                "GENRE ARC (MYSTERY / HORROR): Start with one eerie, ultra-specific detail (time, place, object) -> "
+                "plant an unsettling open loop -> escalate one creepy anomaly at a time (But / Therefore) -> "
+                "deliver a chilling twist reveal. NEVER add a tidy happy moral lesson!"
+            )
+        if cat == "educational" or any(k in low for k in ("explainer", "blueprint", "infographic", "science", "how ", "why ", "quiz")):
+            return (
+                "GENRE ARC (EXPLAINER / INSIGHT): Open with a counter-intuitive shock claim -> "
+                "plant a 'Wait, how is that possible?' open loop -> reveal the mechanism via one vivid concrete analogy -> "
+                "close with a sharp mind-blowing takeaway."
+            )
+        if cat == "documentary" or any(k in low for k in ("history", "archival", "documentary", "news", "recap")):
+            return (
+                "GENRE ARC (DOCUMENTARY / HISTORY): Drop straight in medias res at a high-stakes turning point -> "
+                "expose the hidden obstacle nobody expected -> build tension through concrete human decisions -> "
+                "close with the unforgettable real-world consequence."
+            )
+        return (
+            "GENRE ARC (COMIC / CHARACTER STORY): Confident, relatable character goal -> "
+            "plant an immediate comedic open loop -> Rule-of-Three absurd escalation ('But... Therefore... Until...') -> "
+            "wild climax disaster -> deadpan twist punchline. NEVER write a flat book-report summary or neat moral essay!"
+        )
+
+    async def _plan_story_architecture(
+        self,
+        *,
+        brief: str,
+        duration: int,
+        language: str,
+        target_shots: int,
+        format_profile: dict[str, Any],
+        requested_voice_id: str,
+    ) -> dict[str, Any]:
+        """Pass 1A: Lock the dramatic plot skeleton, stakes, open loop, twist, and AI voice cast."""
+        voice_catalog = catalog_for_prompt(language)
+        genre_arc = self._genre_story_arc(format_profile, brief)
+        user_chose_auto = str(requested_voice_id or "").strip().lower() in {"", "ai_auto", "auto"}
+        narrator_rule = (
+            "User selected `ai_auto`: YOU choose the ideal Deepgram narrator voice from VOICE_CATALOG matching the story's tone/genre."
+            if user_chose_auto else
+            f"User explicitly selected narrator voice `{resolve_deepgram_voice_id(requested_voice_id, language)}`: keep `narrator` on that voice, and cast DISTINCT contrasting voices from VOICE_CATALOG for speaking characters."
+        )
+        system_prompt = (
+            "You are a Master Viral Short-Form Story Architect & Voice Casting Director (Pixar + Kurzgesagt + top Shorts creators). "
+            "Design ONLY the dramatic plot blueprint, stakes, open loop, twist, and multi-character Deepgram voice cast — NO prose script yet. "
+            "Fight generic AI storytelling: create genuine conflict, sharp comedic/dramatic escalation ('But / Therefore'), and a surprising payoff. "
+            "Return strict JSON only."
+        )
+        user_prompt = f"""
+USER BRIEF: {brief}
+SPECS: {_compact_json({"language": language, "duration_seconds": duration, "beat_count": target_shots, "style": format_profile.get("name", "AI Auto")})}
+{genre_arc}
+
+AVAILABLE DEEPGRAM FLUX / AURA-2 VOICES (gender, age_group, language, traits):
+{_compact_json(voice_catalog)}
+
+CASTING & NARRATION MODE RULES:
+1. Choose `narration_mode`:
+   - Use `"multi_voice"` whenever the story has characters/comedy/dialogue/conflict where hearing the characters' own voices (alongside a crisp narrator, or pure character dialogue) makes the story 10x more alive!
+   - Use `"single_narrator"` for pure explainers, data breakdowns, solo monologues, or documentaries with no character dialogue.
+2. {narrator_rule}
+3. For every speaking character (max 3 distinct characters, clean IDs `char_<name>`), invent a natural human name (NEVER name a character `"Comic"`, `"Cartoon"`, `"Anime"`, `"Story"`, `"Video"`), assign their `gender`, `age_group`, `personality`, and pick a DISTINCT matching `voice_id` from VOICE_CATALOG (never give two speaking characters the exact same voice if alternatives exist!).
+4. Plan exactly {target_shots} tightly escalating `beat_outline` entries using "Because / But / Therefore" momentum (never "and then...").
+
+RETURN STRICT JSON:
+{{"title":"short compelling title (<=60 chars)","core_premise":"one sharp sentence with real stakes","narration_mode":"multi_voice|single_narrator","hook_angle":"the 0-3s pattern interrupt","open_loop":"unanswered question planted by second 4","twist_payoff":"surprising punchline or reveal (NO moral-lesson essay ending)","voice_cast":[{{"speaker":"narrator","name":"Narrator","gender":"Male|Female","age_group":"Young|Young Adult|Adult|Mature","voice_id":"exact id from VOICE_CATALOG","delivery_style":"e.g. witty brisk storyteller"}}],"beat_outline":[{{"index":0,"narrative_role":"hook|setup|escalation|turn|climax|payoff","conflict_turn":"what concretely happens/changes in this beat","speakers":["narrator"],"energy":"conversational|tense|fast_escalating|deadpan|explosive"}}]}}
+Return exactly {target_shots} beat_outline items indexed 0..{target_shots - 1}.
+""".strip()
+
+        data = await self._json_completion(
+            stage="story_architecture",
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            max_tokens=4096,
+        )
+        # Validate and normalize voice_cast IDs against official Deepgram catalog
+        raw_cast = data.get("voice_cast") if isinstance(data.get("voice_cast"), list) else []
+        cast_by_speaker: dict[str, dict[str, Any]] = {}
+        for item in raw_cast:
+            if not isinstance(item, dict):
+                continue
+            sp = str(item.get("speaker") or "").strip()
+            if not sp:
+                continue
+            vid = resolve_deepgram_voice_id(item.get("voice_id"), language=language)
+            if sp == "narrator" and not user_chose_auto:
+                vid = resolve_deepgram_voice_id(requested_voice_id, language=language)
+            cast_by_speaker[sp] = {
+                "speaker": sp,
+                "name": str(item.get("name") or sp),
+                "gender": str(item.get("gender") or ""),
+                "age_group": str(item.get("age_group") or ""),
+                "voice_id": vid,
+                "delivery_style": str(item.get("delivery_style") or ""),
+            }
+        if "narrator" not in cast_by_speaker:
+            cast_by_speaker["narrator"] = {
+                "speaker": "narrator",
+                "name": "Narrator",
+                "voice_id": resolve_deepgram_voice_id(requested_voice_id, language=language),
+                "delivery_style": "engaging storyteller",
+            }
+        data["voice_cast"] = list(cast_by_speaker.values())
+        data["narration_mode"] = (
+            "multi_voice"
+            if str(data.get("narration_mode") or "").lower() == "multi_voice" and len(cast_by_speaker) >= 2
+            else "single_narrator"
+        )
+        return data
+
+    # ------------------------------------------------------------------
+    # Stage 1B: Spoken Voiceover & Multi-Character Dialogue Writer (Deepgram Flux Prosody)
     # ------------------------------------------------------------------
     async def _plan_script(
         self,
@@ -217,41 +337,53 @@ class DeepSeekStoryPlanner:
         min_words: int,
         max_words: int,
         custom_story_block: str,
+        architecture: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Write the spoken storyteller script FIRST, completely isolated from visual prompts.
+        """Pass 1B: Write expressive spoken voiceover / multi-character dialogue engineered for Deepgram Flux TTS."""
+        arch = architecture or {}
+        narration_mode = str(arch.get("narration_mode") or "single_narrator")
+        voice_cast = arch.get("voice_cast") or [{"speaker": "narrator", "voice_id": resolve_deepgram_voice_id("ai_auto", language)}]
+        cast_map = {c["speaker"]: c["voice_id"] for c in voice_cast if isinstance(c, dict) and c.get("speaker")}
 
-        Because visuals do not exist yet, it is impossible for the narrator to fall into
-        reading image descriptions or camera prompts line-by-line.
-        """
+        multi_voice_rules = (
+            "MULTI-VOICE CASTING ACTIVE: Write snappy, alive spoken lines using BOTH `narrator` and the cast characters (`char_...`) from VOICE_CAST! "
+            "Each beat has `lines`: an ordered array of 1–2 short spoken turns (`speaker`, `text`, `speed` 0.9–1.15, `pause_after_ms` 120–260). "
+            "Characters speak DIRECTLY in first person (no 'he said / she yelled' tags — we HEAR their actual voice!). "
+            "Keep dialogue punchy, witty, reactive, and emotionally vivid!"
+            if narration_mode == "multi_voice" else
+            "SINGLE-NARRATOR MODE: All `lines` use `speaker: 'narrator'`. Write in an alive, gripping, conversational storyteller voice — NEVER a dry book-report summary!"
+        )
+
         system_prompt = (
-            "You are a world-class short-form voiceover writer (like Kurzgesagt, Veritasium, and top viral storytellers). "
-            "You write strictly FOR THE EAR — natural, gripping, conversational human speech in a single storyteller voice. "
-            "You NEVER describe visuals, lighting, camera angles, or what is on screen. Return strict JSON only."
+            "You are a World-Class Short-Form Spoken Scriptwriter & Dialogue Director writing specifically for Deepgram Flux TTS. "
+            "You write strictly FOR THE EAR — crisp, gripping, emotionally alive human speech with rhythmic punctuation. "
+            "You NEVER describe visuals, lighting, camera angles, or stage directions in brackets. Return strict JSON only."
         )
         user_prompt = f"""
 TOPIC / USER BRIEF: {brief}
-SPECS: {_compact_json({"language": language, "duration_seconds": duration, "word_budget": f"{min_words}-{max_words}", "beat_count": target_shots})}
+LOCKED STORY ARCHITECTURE: {_compact_json({k: arch.get(k) for k in ("title", "core_premise", "hook_angle", "open_loop", "twist_payoff", "beat_outline") if arch.get(k)})}
+VOICE CAST (USE EXACT `speaker` IDs): {_compact_json(voice_cast)}
+SPECS: {_compact_json({"language": language, "duration_seconds": duration, "word_budget": f"{min_words}-{max_words}", "beat_count": target_shots, "narration_mode": narration_mode})}
 {custom_story_block}
-VOICEOVER SCRIPTWRITING RULES (WRITE STRICTLY FOR THE EAR):
-1. Scroll-Stopping Hook (First Sentence, <= 12 words):
-   - Open directly with a bold claim, surprising contrast, curiosity gap, or immediate stakes.
-   - NEVER use cliché openers ("Did you know...", "Imagine if...", "In today's world...", "Have you ever wondered...", "Welcome to...").
-2. Conversational Human Speech (140–155 WPM):
-   - Write ONE continuous, flowing monologue (`full_narration`) first, using natural contractions ("don't", "it's", "you're", "that's") and varied sentence rhythm (mix punchy 4–6 word lines with clear explanatory lines).
-   - Connect every thought with real "Because / But / So" momentum — cut filler words ("basically", "actually", "truly") and zero purple AI prose ("tapestry", "symphony", "silent dance", "crimson", "unfolds").
-   - Single storyteller narrator voice ONLY — NO quotation marks, NO character dialogue ("he said / she replied").
-3. STRICT ZERO VISUAL NARRATION (CRITICAL):
-   - Tell the actual STORY, INSIGHT, EMOTION, or REAL-WORLD MECHANISM — NEVER describe pictures, colors, lighting, camera shots, or stage directions!
-   - BAD (describing visuals): "A golden glow illuminates the hero standing on a cliff as clouds swirl above."
-   - GOOD (real storytelling): "He had one shot left to make the jump, and the storm wasn't waiting."
-   - Eyes-closed test: if someone listened to ONLY this audio like a mini-podcast, it must grip them and make 100% sense.
-4. NATURAL CHARACTER NAMES & CLEAN ENDING:
-   - NEVER name a character after a style, genre, or format word (NEVER use "Comic", "Cartoon", "Anime", "Story", "Video", "Clip", "Kid" as a proper name). If the user brief does not give a character's name, invent a natural, memorable human name (e.g. "Leo", "Aarav", "Maya", "Sam").
-   - Respect the `word_budget` strictly and end the final beat on a crisp, complete closing sentence so TTS never gets cut off mid-thought.
-5. Slice `full_narration` at natural sentence boundaries into exactly {target_shots} contiguous `beats` (indices 0..{target_shots - 1}). Joining all `narration_beat` slices must reproduce `full_narration`.
+
+SPOKEN SCRIPT & DEEPGRAM FLUX TTS PROSODY RULES:
+1. {multi_voice_rules}
+2. Scroll-Stopping 0–3s Hook (<= 11 words):
+   - Drop straight into tension, contradiction, or stakes — NEVER use clichés ("Did you know...", "Imagine if...", "In today's world...", "Welcome to...").
+3. DEEPGRAM TTS PUNCTUATION MIXING BOARD (MAKES THE VOICE SOUND 100% HUMAN!):
+   - Periods (`.`) = hard breath & deadpan punchline reset ("Bad idea.").
+   - Ellipses (`...`) = 0.6s suspense/comedic pause before a reveal ("He opened the door... and froze.").
+   - Em-dashes (`—`) = sharp interruption or aside ("It missed the pan—and hit the dog.").
+   - Question marks (`?`) & Exclamation marks (`!`) = genuine pitch lift & vocal energy!
+   - Mix ultra-short 2–5 word impact lines with tight 8–12 word momentum lines. NEVER write breathless 20-word run-on sentences!
+   - Spell out numbers/years/abbreviations naturally ("nineteen ninety-nine", "Doctor", "four hundred dollars") and NEVER include `[laughs]`, `*sighs*`, or markdown.
+4. STRICT ZERO VISUAL NARRATION & ZERO AI-ISMS:
+   - Ban AI filler prose ("tapestry", "symphony", "silent dance", "beacon", "testament", "unfolds", "basically", "actually").
+   - NEVER name a character after a style/genre word ("Comic", "Cartoon", "Anime", "Story", "Video").
+   - Respect `word_budget` ({min_words}–{max_words} total words across all lines) and end on a crisp, complete closing punchline so TTS finishes cleanly before video end.
 
 RETURN STRICT JSON:
-{{"title":"short compelling title (<=60 chars)","core_premise":"one clear sentence summarizing the idea or story","full_narration":"complete spoken script ({min_words}-{max_words} words)","beats":[{{"index":0,"narrative_role":"hook|setup|detail|process|turn|payoff","story_point":"core idea or story turn in this beat (meaning only, not camera notes)","narration_beat":"exact contiguous spoken slice of full_narration for beat 0"}}]}}
+{{"title":"short compelling title (<=60 chars)","core_premise":"one sharp sentence","beats":[{{"index":0,"narrative_role":"hook|setup|escalation|turn|climax|payoff","story_point":"core story turn in this beat","energy":"conversational|tense|fast_escalating|deadpan|explosive","lines":[{{"speaker":"narrator","text":"exact spoken line","speed":1.0,"pause_after_ms":160}}]}}]}}
 Return exactly {target_shots} beats indexed 0..{target_shots - 1}.
 """.strip()
 
@@ -261,26 +393,81 @@ Return exactly {target_shots} beats indexed 0..{target_shots - 1}.
             user_prompt=user_prompt,
             max_tokens=4096,
         )
-        title = str(data.get("title") or "").strip()
+        title = str(data.get("title") or arch.get("title") or "").strip()
         raw_beats = data.get("beats")
         if not title:
             raise RuntimeError("Script stage is missing a valid title")
         if not isinstance(raw_beats, list) or len(raw_beats) < 3:
             raise RuntimeError("Script stage must return at least 3 beats")
 
-        beats = [b for b in raw_beats[:12] if isinstance(b, dict)]
-        beat_texts = [str(b.get("narration_beat") or "").strip() for b in beats]
-        full_from_beats = " ".join(t for t in beat_texts if t).strip()
-        raw_full = str(data.get("full_narration") or "").strip()
-        full_narration = full_from_beats if len(full_from_beats) >= 12 else raw_full
+        beats: list[dict[str, Any]] = []
+        dialogue_segments: list[dict[str, Any]] = []
+        beat_texts: list[str] = []
+        default_narrator_voice = cast_map.get("narrator") or resolve_deepgram_voice_id("ai_auto", language)
+
+        for idx, raw_b in enumerate(raw_beats[:12]):
+            if not isinstance(raw_b, dict):
+                continue
+            raw_lines = raw_b.get("lines")
+            beat_lines: list[dict[str, Any]] = []
+            if isinstance(raw_lines, list) and raw_lines:
+                for ln in raw_lines[:4]:
+                    if not isinstance(ln, dict):
+                        continue
+                    txt = str(ln.get("text") or "").strip()
+                    if not txt:
+                        continue
+                    sp = str(ln.get("speaker") or "narrator").strip() or "narrator"
+                    vid = cast_map.get(sp) or default_narrator_voice
+                    seg = {
+                        "speaker": sp,
+                        "voice_id": vid,
+                        "text": txt,
+                        "speed": max(0.8, min(1.25, float(ln.get("speed") or 1.0))),
+                        "pause_after_ms": max(80, min(400, int(ln.get("pause_after_ms") if ln.get("pause_after_ms") is not None else 160))),
+                        "beat_index": idx,
+                    }
+                    beat_lines.append(seg)
+                    dialogue_segments.append(seg)
+            # Fallback if a beat returned legacy narration_beat without lines
+            if not beat_lines:
+                fallback_txt = str(raw_b.get("narration_beat") or "").strip()
+                if fallback_txt:
+                    seg = {
+                        "speaker": "narrator",
+                        "voice_id": default_narrator_voice,
+                        "text": fallback_txt,
+                        "speed": 1.0,
+                        "pause_after_ms": 160,
+                        "beat_index": idx,
+                    }
+                    beat_lines.append(seg)
+                    dialogue_segments.append(seg)
+
+            joined_beat = " ".join(s["text"] for s in beat_lines).strip()
+            beat_texts.append(joined_beat)
+            speaking_chars = [s["speaker"] for s in beat_lines if s["speaker"] != "narrator"]
+            beat_obj = {
+                **raw_b,
+                "index": idx,
+                "narration_beat": joined_beat,
+                "lines": beat_lines,
+                "speaking_character": speaking_chars[0] if speaking_chars else "",
+            }
+            beats.append(beat_obj)
+
+        full_narration = " ".join(t for t in beat_texts if t).strip()
         if len(full_narration) < 12:
             raise RuntimeError("Script stage did not produce usable spoken narration")
 
         return {
             "title": title[:76],
-            "core_premise": str(data.get("core_premise") or "").strip(),
+            "core_premise": str(data.get("core_premise") or arch.get("core_premise") or "").strip(),
             "visual_thread": "",
             "narration": full_narration,
+            "narration_mode": narration_mode,
+            "voice_cast": voice_cast,
+            "dialogue_segments": dialogue_segments,
             "narration_beats": beat_texts,
             "beats": beats,
         }
@@ -629,7 +816,18 @@ Return exactly {beat_count} scenes indexed 0..{beat_count - 1}.
             if tts_story_addon else ""
         )
 
-        # Stage 1: Script-First Voiceover Monologue & Story Beats (zero visuals exist yet!)
+        # Stage 1A: Genre-Native Story Architect & Multi-Voice Deepgram Casting (zero prose yet!)
+        architecture = await self._plan_story_architecture(
+            brief=brief,
+            duration=duration,
+            language=language,
+            target_shots=target_shots,
+            format_profile=format_profile,
+            requested_voice_id=str(project.get("voice_id") or "ai_auto"),
+        )
+        await _report(14)
+
+        # Stage 1B: Spoken Voiceover & Multi-Character Dialogue Writer (Deepgram Flux Prosody)
         story = await self._plan_script(
             brief=brief,
             duration=duration,
@@ -638,13 +836,14 @@ Return exactly {beat_count} scenes indexed 0..{beat_count - 1}.
             min_words=min_words,
             max_words=max_words,
             custom_story_block=custom_story_block,
+            architecture=architecture,
         )
         await _report(18)
 
-        # Kick off TTS IMMEDIATELY after Stage 1 so voice synthesis overlaps Art Direction, Visual Bible & Shot List.
+        # Kick off Deepgram TTS IMMEDIATELY after Stage 1B so voice synthesis overlaps Art Direction, Visual Bible & Shot List.
         if on_narration_ready is not None and story.get("narration"):
             try:
-                on_narration_ready(story["narration"])
+                on_narration_ready(story)
             except Exception:
                 logger.warning("deepseek.story.on_narration_ready_failed", exc_info=True)
 
@@ -746,13 +945,24 @@ Return exactly {beat_count} scenes indexed 0..{beat_count - 1}.
                 and action.get("pattern_id") in patterns_by_mechanism.get(action["mechanism_id"], set())
             ]
 
+        for idx, scene in enumerate(scenes):
+            if idx < len(story["beats"]):
+                b = story["beats"][idx]
+                if b.get("speaking_character"):
+                    scene["speaking_character"] = b["speaking_character"]
+                if b.get("energy"):
+                    scene["energy"] = b["energy"]
+
         return {
-            "planner_version": "4-stage-script-first-v4",
+            "planner_version": "5-stage-2pass-story-deepgram-v5",
             "title": story["title"],
             "core_premise": story["core_premise"],
             "visual_thread": art_dir_raw.get("style_notes", ""),
             "image_style_prefix": art_dir_raw.get("image_style_prefix", ""),
             "narration": story["narration"],
+            "narration_mode": story.get("narration_mode", "single_narrator"),
+            "voice_cast": story.get("voice_cast", []),
+            "dialogue_segments": story.get("dialogue_segments", []),
             "visual_bible": bible,
             "art_direction": art_direction,
             "scenes": scenes,

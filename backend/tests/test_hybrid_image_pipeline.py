@@ -662,6 +662,50 @@ class HybridCompilerAndEngineTests(unittest.IsolatedAsyncioTestCase):
             stdout, stderr = await proc.communicate()
             self.assertEqual(proc.returncode, 0, msg=f"ComicRig VM check failed: {stderr.decode()} {stdout.decode()}")
 
+    async def test_deepgram_flux_tts_and_multi_character_dialogue_sync(self):
+        from unittest.mock import patch
+        from app.services.voices import DEEPGRAM_VOICES, DeepgramTTS, resolve_deepgram_voice_id
+
+        # Catalog is structured by gender, age_group, and language, with AI Auto at top
+        self.assertEqual(DEEPGRAM_VOICES[0]["id"], "ai_auto")
+        for v in DEEPGRAM_VOICES[1:]:
+            self.assertIn(v["gender"], {"Female", "Male"})
+            self.assertIn(v["age_group"], {"Young", "Young Adult", "Adult", "Mature"})
+            self.assertTrue(v["language"])
+
+        self.assertEqual(resolve_deepgram_voice_id("flux-hannah-en"), "flux-hannah-en")
+        self.assertEqual(resolve_deepgram_voice_id("af_bella"), "flux-hannah-en")
+        self.assertEqual(resolve_deepgram_voice_id("ai_auto", "es"), "aura-2-celeste-es")
+
+        tts = DeepgramTTS(Settings(DEEPGRAM_API_KEY="dg-test-key", DEEPGRAM_ENABLE_STT_TIMESTAMPS=False))
+        called_urls: list[tuple[str, dict]] = []
+
+        async def fake_post(url, params=None, headers=None, json=None, **kwargs):
+            called_urls.append((url, dict(params or {})))
+            self.assertEqual(headers.get("Authorization"), "Token dg-test-key")
+            return SimpleNamespace(status_code=200, content=b"ID3" + b"\x00" * 6000, raise_for_status=lambda: None)
+
+        with patch("httpx.AsyncClient.post", side_effect=fake_post), patch.object(
+            DeepgramTTS, "_probe_audio_duration", new=AsyncMock(return_value=1.2)
+        ):
+            audio, ts_bytes = await tts.synthesize_dialogue(
+                [
+                    {"speaker": "narrator", "voice_id": "flux-kit-en", "text": "Nora flipped the pan.", "speed": 1.0, "pause_after_ms": 150, "beat_index": 0},
+                    {"speaker": "char_nora", "voice_id": "flux-brooke-en", "text": "Oh no, catch it!", "speed": 1.05, "pause_after_ms": 150, "beat_index": 1},
+                    {"speaker": "char_dad", "voice_id": "flux-cliff-en", "text": "Not the ceiling again.", "speed": 0.95, "pause_after_ms": 150, "beat_index": 2},
+                ],
+                default_voice_id="ai_auto",
+            )
+        self.assertTrue(len(audio) > 0)
+        self.assertEqual(len(called_urls), 3)
+        self.assertTrue(all(url.endswith("/v2/speak") for url, _ in called_urls))
+        self.assertEqual([p["model"] for _, p in called_urls], ["flux-kit-en", "flux-brooke-en", "flux-cliff-en"])
+        ts = json.loads(ts_bytes.decode("utf-8"))
+        speakers = {w["speaker"] for w in ts}
+        self.assertEqual(speakers, {"narrator", "char_nora", "char_dad"})
+        beat_indices = sorted({w["beat_index"] for w in ts})
+        self.assertEqual(beat_indices, [0, 1, 2])
+
 
 if __name__ == "__main__":
     unittest.main()

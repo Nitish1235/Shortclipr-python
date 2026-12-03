@@ -57,6 +57,10 @@ class Settings(BaseSettings):
     RUNWARE_CFG_SCALE: float = 1.0
     RUNWARE_MAX_PARALLEL_IMAGES: int = 4
 
+    DEEPGRAM_API_KEY: str = ""
+    DEEPGRAM_API_BASE: str = "https://api.deepgram.com"
+    DEEPGRAM_ENABLE_STT_TIMESTAMPS: bool = True
+
     UNREALSPEECH_API_KEY: str = ""
     UNREALSPEECH_API_BASE: str = "https://api.v8.unrealspeech.com"
     UNREALSPEECH_VOICE_CATALOG_URL: str = ""
@@ -118,7 +122,7 @@ class Settings(BaseSettings):
                 "SUPABASE_DB_URL": self.SUPABASE_DB_URL,
                 "GOOGLE_CLIENT_ID": self.GOOGLE_CLIENT_ID,
                 "JWT_SECRET": self.JWT_SECRET,
-                "UNREALSPEECH_API_KEY": self.UNREALSPEECH_API_KEY,
+                "DEEPGRAM_API_KEY": self.DEEPGRAM_API_KEY,
                 "GCS_BUCKET_NAME": self.GCS_BUCKET_NAME,
                 "DODO_PAYMENTS_API_KEY": self.DODO_PAYMENTS_API_KEY,
                 "DODO_PAYMENTS_WEBHOOK_SECRET": self.DODO_PAYMENTS_WEBHOOK_SECRET,
@@ -129,7 +133,7 @@ class Settings(BaseSettings):
             "api-worker": {
                 "SUPABASE_DB_URL": self.SUPABASE_DB_URL,
                 "OPENAI_API_KEY": self.OPENAI_API_KEY,
-                "UNREALSPEECH_API_KEY": self.UNREALSPEECH_API_KEY,
+                "DEEPGRAM_API_KEY": self.DEEPGRAM_API_KEY,
                 "GCS_BUCKET_NAME": self.GCS_BUCKET_NAME,
                 "INTERNAL_TASK_SECRET": self.INTERNAL_TASK_SECRET,
             },
