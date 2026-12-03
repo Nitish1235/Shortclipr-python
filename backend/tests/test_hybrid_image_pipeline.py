@@ -615,6 +615,53 @@ class HybridCompilerAndEngineTests(unittest.IsolatedAsyncioTestCase):
         for a, b in zip(scales, scales[1:]):
             self.assertFalse(a == "wide" and b == "wide")
 
+    async def test_comic_rig_engine_renders_all_poses_and_expressions_in_node_vm(self):
+        compiler = DeepSeekAnimationCompiler(Settings())
+        comic_rig_path = Path(__file__).resolve().parents[1] / "drawn_by_code" / "styles" / "comic-rig.js"
+        self.assertTrue(comic_rig_path.is_file())
+        if compiler.node and shutil.which(compiler.node):
+            proc = await asyncio.create_subprocess_exec(
+                compiler.node, "-e",
+                "const vm = require('vm'), fs = require('fs');\n"
+                "const src = fs.readFileSync(process.argv[1], 'utf8');\n"
+                "const noop = () => {};\n"
+                "const mockGrad = { addColorStop: noop };\n"
+                "const g = {\n"
+                "  save: noop, restore: noop, translate: noop, rotate: noop, scale: noop,\n"
+                "  beginPath: noop, closePath: noop, moveTo: noop, lineTo: noop,\n"
+                "  bezierCurveTo: noop, quadraticCurveTo: noop, arc: noop, ellipse: noop, roundRect: noop,\n"
+                "  fill: noop, stroke: noop, fillRect: noop, strokeRect: noop,\n"
+                "  createLinearGradient: () => mockGrad, createRadialGradient: () => mockGrad,\n"
+                "};\n"
+                "const sandbox = { Math, Number, String, Array, Object, Boolean, isFinite };\n"
+                "sandbox.globalThis = sandbox; sandbox.window = sandbox;\n"
+                "vm.runInNewContext(src, sandbox);\n"
+                "const CR = sandbox.ComicRig;\n"
+                "if (!CR || CR.EXPRS.length < 10 || CR.POSES.length < 9 || typeof CR.act !== 'function') throw new Error('missing ComicRig API');\n"
+                "CR.radialBurst(g, 450, 800, 900, { t: 0.5 });\n"
+                "CR.speedLines(g, 450, 800, 900, 0.5);\n"
+                "for (const tVal of [0, 0.5, 1.5, 2.5, 3.8]) {\n"
+                "  const a = CR.act(tVal, 4, {\n"
+                "    setup: { pose: 'hold_prop', expr: 'happy', lean: -0.05, speaking: true },\n"
+                "    antic: { u: 0.3, crouch: 14, squash: 0.12 },\n"
+                "    action: { u: 0.5, pose: 'hands_on_head', expr: 'panic', jumpY: 16, jawDrop: 0.6 },\n"
+                "    settle: { u: 0.8, pose: 'hands_on_head', expr: 'shock', jumpY: 0 },\n"
+                "  });\n"
+                "  CR.drawCharacter(g, 450, 1240, { headStyle: 'expressive', hairStyle: 'bun_bangs', outfit: 'apron', glasses: true }, a);\n"
+                "}\n"
+                "for (const pose of CR.POSES) {\n"
+                "  for (const expr of CR.EXPRS) {\n"
+                "    CR.drawCharacter(g, 450, 1240, { headStyle: 'expressive', hairStyle: 'bun_bangs', outfit: 'apron', glasses: true }, { t: 1.2, speaking: true, pose, expr, drawHandProp: (ctx) => ctx.fillRect(0,0,10,10) });\n"
+                "  }\n"
+                "}\n"
+                "CR.drawPet(g, 700, 1240, {}, { expr: 'sneeze', t: 0.5 });\n",
+                str(comic_rig_path),
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            stdout, stderr = await proc.communicate()
+            self.assertEqual(proc.returncode, 0, msg=f"ComicRig VM check failed: {stderr.decode()} {stdout.decode()}")
+
 
 if __name__ == "__main__":
     unittest.main()

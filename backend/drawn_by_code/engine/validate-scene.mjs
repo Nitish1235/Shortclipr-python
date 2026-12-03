@@ -36,7 +36,7 @@ const fail = (message, details = {}) => {
 // Runtime globals available inside engine/player.html without exposing DOM,
 // network, timers, storage, or nondeterministic APIs.
 const allowedGlobals = new Set([
-    'Motion', 'Ease', 'ShortcliprStyles',
+    'Motion', 'Ease', 'ShortcliprStyles', 'ComicRig',
     'Math', 'Number', 'String', 'Boolean', 'Array', 'Object', 'JSON',
     'Map', 'Set', 'WeakMap', 'WeakSet', 'Symbol', 'BigInt', 'RegExp',
     'Error', 'TypeError', 'RangeError', 'parseInt', 'parseFloat',
@@ -245,8 +245,13 @@ try {
 
         const coreSource = fs.readFileSync(corePath, 'utf8');
         const styleSource = fs.readFileSync(stylePath, 'utf8');
+        const comicRigPath = path.join(ENGINE_ROOT, 'styles', 'comic-rig.js');
         vm.runInContext(coreSource, ctx, { filename: 'core.js', timeout: 2000 });
         vm.runInContext(styleSource, ctx, { filename: 'shortclipr.js', timeout: 2000 });
+        if (fs.existsSync(comicRigPath)) {
+            const comicRigSource = fs.readFileSync(comicRigPath, 'utf8');
+            vm.runInContext(comicRigSource, ctx, { filename: 'comic-rig.js', timeout: 2000 });
+        }
         vm.runInContext(source, ctx, { filename: 'scene.js', timeout: 3000 });
 
         const def = vm.runInContext('Motion.def', ctx, { timeout: 1000 });

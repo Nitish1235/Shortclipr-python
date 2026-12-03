@@ -76,11 +76,17 @@ CORE RUNTIME PRIMITIVES (pre-loaded globals — never redefine them):
 4. DETERMINISTIC STAGE FRAMING (`STAGE_GEO` — pre-loaded global, NEVER redefine it):
    - `STAGE_GEO.W`, `STAGE_GEO.H`, `STAGE_GEO.floorTopY` (65% H — floor starts here!), `STAGE_GEO.floorStandY` (77.5% H — grounded feet!), `STAGE_GEO.counterTopY` (66% H — foreground counter/table edge!), `STAGE_GEO.safeCaptionY`
    - `STAGE_GEO.frameChar(shotScale, yOffset = 0)` -> returns exact `{ y, scale, showShadow }` for `'extreme_closeup'`, `'close_up'`, `'medium'`, or `'wide'` so characters NEVER float in mid-air, NEVER stand on top of furniture, and NEVER hide behind captions!
-5. BESPOKE MOTION & FX CODE (REQUIRED):
-   - Write your OWN custom, style-authentic Canvas 2D functions on the fly for whatever each shot needs:
-     characters, limbs, custom curves/paths, squash & stretch, anticipation, spinning radial bursts, speed lines,
-     smear frames, impact shakes/flashes, dust bursts, halftone textures, and custom reaction FX.
-   - Do NOT rely on generic predefined comic/character/FX presets (`drawCharacterRig`, `solveIK`, `drawLimb`, `radialBurst`, `speedLines`, `smearStreak`, `impactShake`, `impactFlash`, `dustBurst`, `halftone`).
+5. STUDIO COMIC & CARTOON CHARACTER ENGINE (`ComicRig` — pre-loaded global, NEVER redefine it!):
+   - `ComicRig.drawCharacter(g, x, y, spec, acting)` -> Broadcast-studio 2D cartoon/comic character (canonical 440px tall at `scale=1`, `(x,y)` at bottom of feet, ZERO broken joints, ZERO sliced faces, automatic breathing/blinking/panic tremor/laugh bounce/lip-sync when `t` is passed!):
+     • `spec`: `{ headStyle: 'expressive'|'angular'|'hero'|'grotesque'|'anime', hairStyle: 'bun_bangs'|'spiky'|'bob'|'curly'|'pompadour'|'long_wavy'|'short_messy', outfit: 'tshirt'|'apron'|'hoodie'|'jacket'|'suit'|'dress', glasses: bool, skin, hair, iris, shirt, accent, pants, shoe, ink, inkWidth }`
+     • `acting`: `{ t, speaking: bool, scale, facing, pose: 'idle'|'hold_prop'|'hands_on_head'|'point'|'hands_up'|'hands_on_hips'|'walk'|'recoil'|'shrug', expr: 'neutral'|'happy'|'laugh'|'shock'|'panic'|'rage'|'smug'|'sad'|'deadpan'|'determined', showShadow, lean, crouch, jumpY, squash, stride, armL, armR, elbowL, elbowR, headTilt, lookX, lookY, eyeScale, pupilScale, blink, browTilt, mouthOpen, jawDrop, drawHandProp: (g) => { ... } }`
+   - `ComicRig.act(t, shotDur, { setup: {...}, antic: { u: 0.30, ... }, action: { u: 0.48, ... }, settle: { u: 0.78, ... } })` -> 12-Principles Disney timeline blender (Setup -> Anticipation -> Overshoot Spring Action -> Settle)! Spread into acting: `{ ...f, ...ComicRig.act(t, dur, {...}), drawHandProp }`.
+   - `ComicRig.drawPet(g, x, y, { fur, belly, collar, ink }, { t, scale, facing, expr: 'happy'|'shock'|'sneeze'|'proud', headTilt, jumpY, showShadow })`
+   - `ComicRig.radialBurst(g, cx, cy, R, { t, spin, rays, color1, color2, core })` -> vibrant spinning comic sunburst backdrop for dramatic close-ups!
+   - `ComicRig.speedLines(g, cx, cy, R, t, { count, color, innerR })` -> energetic comic/anime action lines!
+   - `ComicRig.inkRibbon(g, [[x,y,pressure], ...], { width, color, taperStart, taperEnd })` -> variable-width tapered comic ink stroke!
+6. BESPOKE ENVIRONMENTS, PROPS & FX:
+   - Use `ComicRig.drawCharacter` / `ComicRig.drawPet` for recurring human/cartoon/pet cast (adding any custom hat, badge, cape, or held prop via `drawHandProp`) and write rich, custom Canvas 2D environments, furniture, lighting, props, and particle FX!
 """.strip()
 
 _CRAFT_REFERENCE_SNIPPET = """
@@ -114,7 +120,7 @@ class DeepSeekAnimationCompiler:
             AsyncOpenAI(
                 api_key=settings.OPENAI_API_KEY,
                 timeout=360.0,
-                max_retries=0,
+                max_retries=2,
             )
             if settings.OPENAI_API_KEY else None
         )
@@ -219,17 +225,33 @@ class DeepSeekAnimationCompiler:
             "reasoning_effort": (reasoning_effort or self.shared_reasoning_effort) if enable_thinking else "none",
         }
 
-        try:
-            response = await self.client.chat.completions.create(**kwargs)
-        except Exception as api_err:
-            if "reasoning_effort" in str(api_err) and "reasoning_effort" in kwargs:
-                logger.warning(
-                    "openai.animation.reasoning_effort_fallback",
-                    extra={"label": label, "error": str(api_err)[:300]},
-                )
-                kwargs.pop("reasoning_effort", None)
+        response = None
+        for attempt in range(3):
+            try:
                 response = await self.client.chat.completions.create(**kwargs)
-            else:
+                break
+            except Exception as api_err:
+                status_code = getattr(api_err, "status_code", None)
+                err_str = str(api_err)
+                if "reasoning_effort" in err_str and "reasoning_effort" in kwargs:
+                    logger.warning(
+                        "openai.animation.reasoning_effort_fallback",
+                        extra={"label": label, "error": err_str[:300]},
+                    )
+                    kwargs.pop("reasoning_effort", None)
+                    response = await self.client.chat.completions.create(**kwargs)
+                    break
+                is_transient = status_code in {429, 500, 502, 503, 504} or any(
+                    tok in err_str for tok in ("Error code: 504", "Error code: 502", "Error code: 503", "Gateway Timeout")
+                )
+                if is_transient and attempt < 2:
+                    delay_s = 3.0 * (attempt + 1)
+                    logger.warning(
+                        "openai.animation.transient_retry",
+                        extra={"label": label, "attempt": attempt + 1, "delay_s": delay_s, "error": err_str[:240]},
+                    )
+                    await asyncio.sleep(delay_s)
+                    continue
                 raise
         latency_ms = round((asyncio.get_running_loop().time() - request_started) * 1000)
         choice = response.choices[0] if response.choices else None
@@ -965,6 +987,12 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
         """Fast compile-time structural audit for master character rigs."""
         issues: list[str] = []
         masked = _mask_js_comments_and_strings(code)
+        if re.search(r"\bComicRig\.(?:drawCharacter|drawPet)\s*\(", code):
+            # Delegating to the verified studio ComicRig engine guarantees all 10 expressions,
+            # 9 poses, outward arm kinematics, drawHandProp, and zero g.clip() artifacts.
+            if re.search(r"\.\s*clip\s*\(", masked):
+                issues.append("Remove g.clip() calls around ComicRig.")
+            return issues
         if re.search(r"\.\s*clip\s*\(", masked):
             issues.append(
                 "Calls g.clip() inside character rig (causes sliced face/hair artifacts). "
@@ -1144,9 +1172,9 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             char_system_prompt = (
                 f"ROLE: Lead 2D Comic & Cartoon Character Illustrator writing ONE reusable, TV-animation-studio-grade Canvas 2D character rig for a `{style_id}` film.\n"
                 f"STYLE & MOTION DIRECTION:\n{art_direction_instructions}\n\n"
-                "STUDIO CARTOON / COMIC CHARACTER ILLUSTRATION CRAFT (CRITICAL — REAL TV CARTOON QUALITY, ZERO CLIPART OR BROKEN CLIPS!):\n"
-                "1. BAN PRIMITIVE SHAPES & BAN `g.clip()`: NEVER draw a raw circle head, oval torso, stick legs, dot eyes, or single-line U-mouth. "
-                "NEVER call `g.clip()` anywhere inside `drawChar_<id>` (clip paths frequently slice faces/hair!). Instead, draw ALL cel-shading cleanly in **painter's order**: back hair -> body/arms -> neck -> ears -> head base fill -> translucent shadow-side bezier crescent (`rgba(20,10,40,0.16)`) -> warm cheek blush -> nose -> eyes -> brows -> mouth -> front hair bangs/tufts -> crisp ink outlines!\n"
+                "STUDIO CARTOON / COMIC CHARACTER ILLUSTRATION CRAFT (USE `ComicRig` FOR HUMANOID / PET CAST!):\n"
+                "1. PREFERRED FOR HUMANOID / CARTOON / ANIME CHARACTERS: Wrap the pre-loaded studio `ComicRig.drawCharacter(g, x, y, SPEC, acting)` inside `function drawChar_<id>(g, x, y, acting = {})`! Lock the character's exact visual identity in `SPEC` (`headStyle`, `hairStyle`, `outfit`, `glasses`, `skin`, `hair`, `iris`, `shirt`, `accent`, `pants`, `shoe`, `ink`, `inkWidth`) from the Visual Bible, and optionally draw custom signature accessories (hat, apron logo, scarf, backpack, badge) cleanly in character-local space. For pets (dogs/cats), wrap `ComicRig.drawPet(g, x, y, SPEC, acting)`. This guarantees 10 studio facial expressions, real fingers/hands, zero twisted arms, zero sliced faces, and working `drawHandProp`!\n"
+                "2. FOR NON-HUMAN CREATURES (robots, aliens, monsters) drawn custom: NEVER draw primitive circles/stick limbs and NEVER call `g.clip()`. Draw ALL cel-shading cleanly in **painter's order**: back hair -> body/arms -> neck -> ears -> head base fill -> translucent shadow-side bezier crescent (`rgba(20,10,40,0.16)`) -> warm cheek blush -> nose -> eyes -> brows -> mouth -> front hair bangs/tufts -> crisp ink outlines!\n"
                 "2. BOLD VARIABLE-WEIGHT INK OUTLINES: Use dark tinted ink (`#181124`, `lineCap='round'`, `lineJoin='round'`), thick `5.0–6.2px` outer silhouette strokes, and crisp `2.0–2.5px` inner detail lines (collar seams, clothing folds, hair tufts, knuckles, chin creases).\n"
                 "3. HIGH-APPEAL 3/4 EXPRESSIVE FACE (`drawHead`):\n"
                 "   - Organic sculpted bezier cheeks, jawline, chin, distinct nose (bridge + tip shadow), and ears — NEVER a stiff symmetrical passport-photo oval.\n"
@@ -1339,10 +1367,10 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             "   - `extreme_closeup` / `close_up`: **DO NOT draw a floor or full room elevation!** Use `const f = STAGE_GEO.frameChar('extreme_closeup')` (or `'close_up'`) so the character's chest, expressive face & hands fill 70%–88% of screen cleanly above `STAGE_GEO.safeCaptionY`, over a dramatic spinning comic radial burst / speed-line / moody spotlight backdrop!\n"
             "   - `medium` (waist-up / chest-up): Use `const f = STAGE_GEO.frameChar('medium')`, then paint a bold foreground counter/table/stove edge AFTER `drawCharacters()` starting at `STAGE_GEO.counterTopY` so they stand naturally behind it with hands interacting right at counter level!\n"
             "   - `wide` / `establishing`: Draw a perspective floor from `STAGE_GEO.floorTopY` down to `STAGE_GEO.H`. Plant standing characters using `const f = STAGE_GEO.frameChar('wide')` so feet land solidly on the open floor at `STAGE_GEO.floorStandY` — **NEVER place feet above `STAGE_GEO.floorTopY` and NEVER stand on top of a stove, counter, table, or wall!** If behind furniture, draw the character FIRST at `STAGE_GEO.floorStandY`, then paint the stove/counter AFTER!\n"
-            "3. NATURAL POSES, HELD PROPS & FULL PHYSICAL ACTING (ZERO STRAITJACKET ARMS, ZERO FLOATING PROPS!):\n"
-            "   - ALWAYS pass BOTH a fitting semantic `pose` (`'idle'`, `'hold_prop'`, `'hands_on_head'`, `'point'`, `'hands_up'`, `'hands_on_hips'`, `'walk'`, `'recoil'`) AND an active comic `expr` (`'neutral'`, `'happy'`, `'shock'`, `'panic'`, `'rage'`, `'smug'`, `'sad'`, `'determined'`) — NEVER pass random inward arm angles that fold arms across the chest!\n"
+            "3. NATURAL POSES, HELD PROPS & 12-PRINCIPLES ACTING (USE `ComicRig.act(...)`!):\n"
+            "   - ALWAYS drive hero character acting with `const a = ComicRig.act(t, shotDur, { setup: {...}, antic: { u: 0.30, ... }, action: { u: 0.50, ... }, settle: { u: 0.78, ... } });` and pass `{ ...a, scale: f.scale, showShadow: f.showShadow, speaking: true/false, drawHandProp }` into `drawChar_<id>(g, x, f.y, acting)`! That guarantees smooth Setup -> Anticipation -> Overshoot Action -> Settle + automatic living breathing, natural eye blinks, lip-sync, and panic tremor!\n"
             "   - Whenever a character holds or swings a prop (frying pan, plate, spatula, cup, phone), pass `drawHandProp: (g) => { ... }` inside `acting` so the prop is physically gripped IN their hand and moves with their arm!\n"
-            "   - Animate EVERY shot with a clear Setup -> Anticipation -> Action/Reaction arc across `t` (arm motion, lean/squash, headTilt, talking `mouthOpen`, dramatic `expr`/`browTilt`/`eyeScale`/`pupilScale`/`jawDrop`, plus motivated `ShortcliprStyles.cameraRig` push-in/punch/shake).\n"
+            "   - On `extreme_closeup` / `close_up` panic/shock/rage beats, paint `ComicRig.radialBurst(...)` + `ComicRig.speedLines(...)` behind the hero and apply a motivated `ShortcliprStyles.cameraRig` push-in/punch/shake!\n"
             "4. Pair every `g.save()`/`g.restore()`. Use deterministic `Motion.rng` (NEVER `Math.random`, `g.filter`, `drawShotImage`, `mix()`, or `Motion.scene`).\n"
             "5. Return ONLY raw executable JS statements for the body of `drawShot_N(g, t, env, absoluteTime)` (no wrapper, no markdown).\n\n"
             f"SHARED HELPERS:\n{shared_api_doc}{constants_block}\n{_TOOLKIT_REFERENCE}\n\n{_CRAFT_REFERENCE_SNIPPET}"
