@@ -14,7 +14,7 @@
 
 ## Primary product pages
 
-- [AI animated video maker](https://shortclipr.com/story-machine/): the main product and creative workflow.
+- [AI animated video maker](https://shortclipr.com/animation-maker/): the main product and creative workflow.
 - [AI animated video generator](https://shortclipr.com/ai-animated-video-generator/): complete 15–60s narrated animated shorts from a brief.
 - [Prompt to video](https://shortclipr.com/prompt-to-video/): turn structured text prompts into multi-scene animated videos.
 - [Text to animation](https://shortclipr.com/text-to-animation/): turn a written prompt into an animated video.

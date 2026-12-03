@@ -499,10 +499,10 @@ def build(cfg):
     secs = [(f"sec-{i+1}", h2, body_html(h2, p, b)) for i, (h2, p, b) in enumerate(cfg["secs"])]
     secs.append((f"sec-{len(secs)+1}", "Where ShortClipr fits (and where it does not)", f"<p>{escape(cfg['fit'])}</p>"))
     graph = {"@context": "https://schema.org", "@graph": [
-        {"@type": "Organization", "@id": f"{DOMAIN}/#organization", "name": "ShortClipr", "url": f"{DOMAIN}/story-machine/", "logo": f"{DOMAIN}/logo.svg"},
+        {"@type": "Organization", "@id": f"{DOMAIN}/#organization", "name": "ShortClipr", "url": f"{DOMAIN}/animation-maker/", "logo": f"{DOMAIN}/logo.png"},
         {"@type": "WebSite", "@id": f"{DOMAIN}/#website", "url": f"{DOMAIN}/", "name": "ShortClipr", "publisher": {"@id": f"{DOMAIN}/#organization"}},
         {"@type": "BreadcrumbList", "@id": f"{url}#breadcrumb", "itemListElement": [
-            {"@type": "ListItem", "position": 1, "name": "ShortClipr", "item": f"{DOMAIN}/story-machine/"},
+            {"@type": "ListItem", "position": 1, "name": "ShortClipr", "item": f"{DOMAIN}/animation-maker/"},
             {"@type": "ListItem", "position": 2, "name": "Guides", "item": f"{DOMAIN}/guides/"},
             {"@type": "ListItem", "position": 3, "name": h1, "item": url}]},
         {"@type": "WebPage", "@id": f"{url}#webpage", "url": url, "name": title, "description": desc,
