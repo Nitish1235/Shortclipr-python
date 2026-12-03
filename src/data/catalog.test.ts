@@ -2,10 +2,10 @@ import {describe,expect,it} from 'vitest'
 import {clipTypes,estimateCredits} from './catalog'
 
 describe('ShortClipr visual format catalogue',()=>{
-  it('contains all 10 visual video formats with unique names and artwork',()=>{
-    expect(clipTypes).toHaveLength(10)
-    expect(new Set(clipTypes.map(type=>type.name)).size).toBe(10)
-    expect(new Set(clipTypes.map(type=>type.image)).size).toBe(10)
+  it('exposes AI Auto as the sole user-selectable visual format',()=>{
+    expect(clipTypes).toHaveLength(1)
+    expect(clipTypes[0].name).toBe('AI Auto')
+    expect(clipTypes[0].image).toBeTruthy()
   })
 
   it('uses render seconds as the transparent user entitlement',()=>{
