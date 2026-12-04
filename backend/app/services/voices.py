@@ -302,9 +302,25 @@ def resolve_deepgram_voice_id(voice_id: str | None, language: str = "en") -> str
 
 
 def normalize_text_for_tts(text: str) -> str:
-    """Clean markdown, bracketed stage directions, and stray symbols before Deepgram synthesis."""
-    cleaned = re.sub(r"\[[^\]]*\]", " ", str(text or ""))
+    """Clean markdown, bracketed/parenthetical/asterisk stage directions, and speaker prefixes before Deepgram synthesis."""
+    cleaned = str(text or "")
+    # Strip bracketed, parenthetical, and asterisked stage directions: [laughs], (whispers), *gasps*
+    cleaned = re.sub(r"\[[^\]]*\]", " ", cleaned)
+    cleaned = re.sub(r"\([^)]*\)", " ", cleaned)
+    cleaned = re.sub(r"\*[^*]{1,60}\*", " ", cleaned)
+    # Strip leading scene/shot/visual/speaker labels like "Narrator:", "Scene 1:", "Max:", "SFX:"
+    cleaned = re.sub(
+        r"^(?:(?:scene|shot|beat|visual|action|sfx|voiceover|narrator|audio)\s*\d*\s*[:\-]\s*)+",
+        "",
+        cleaned.strip(),
+        flags=re.IGNORECASE,
+    )
+    cleaned = re.sub(r"^[A-Z][a-z]{1,18}\s*:\s+", "", cleaned)
     cleaned = re.sub(r"[*_`#<>]", "", cleaned)
+    # Strip surrounding quotes if the whole line was wrapped in dialogue quotes
+    cleaned = cleaned.strip()
+    if len(cleaned) >= 2 and cleaned[0] in {'"', "'", "“"} and cleaned[-1] in {'"', "'", "”"}:
+        cleaned = cleaned[1:-1].strip()
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
     return cleaned
 

@@ -14,7 +14,7 @@ from .animation_contracts import STYLE_IDS, validate_scene_plan, validate_visual
 from .art_direction import build_art_direction
 from .style_registry import apply_visual_direction, extract_caption_style, resolve_visual_style
 from .video_formats import apply_format_prompt_override, resolve_video_format
-from .voices import catalog_for_prompt, resolve_deepgram_voice_id
+from .voices import catalog_for_prompt, normalize_text_for_tts, resolve_deepgram_voice_id
 
 logger = logging.getLogger(__name__)
 
@@ -346,18 +346,20 @@ Return exactly {target_shots} beat_outline items indexed 0..{target_shots - 1}.
         cast_map = {c["speaker"]: c["voice_id"] for c in voice_cast if isinstance(c, dict) and c.get("speaker")}
 
         multi_voice_rules = (
-            "MULTI-VOICE CASTING ACTIVE: Write snappy, alive spoken lines using BOTH `narrator` and the cast characters (`char_...`) from VOICE_CAST! "
+            "MULTI-VOICE CASTING ACTIVE: Let the characters CARRY the story in their own voices (`char_...` from VOICE_CAST — 70–100% of lines)! "
             "Each beat has `lines`: an ordered array of 1–2 short spoken turns (`speaker`, `text`, `speed` 0.9–1.15, `pause_after_ms` 120–260). "
-            "Characters speak DIRECTLY in first person (no 'he said / she yelled' tags — we HEAR their actual voice!). "
-            "Keep dialogue punchy, witty, reactive, and emotionally vivid!"
+            "Characters speak DIRECTLY in first person (ZERO 'he said / she yelled' tags — we HEAR their actual voice!). "
+            "Use `narrator` ONLY for a witty ironic aside, hook, or deadpan twist — NEVER to describe what a character is physically doing on screen!"
             if narration_mode == "multi_voice" else
-            "SINGLE-NARRATOR MODE: All `lines` use `speaker: 'narrator'`. Write in an alive, gripping, conversational storyteller voice — NEVER a dry book-report summary!"
+            "SINGLE-NARRATOR MODE: All `lines` use `speaker: 'narrator'`. Deliver sharp commentary, inner thoughts, stakes, humor, or surprising insights — NEVER describe the on-screen animation play-by-play!"
         )
 
         system_prompt = (
-            "You are a World-Class Short-Form Spoken Scriptwriter & Dialogue Director writing specifically for Deepgram Flux TTS. "
-            "You write strictly FOR THE EAR — crisp, gripping, emotionally alive human speech with rhythmic punctuation. "
-            "You NEVER describe visuals, lighting, camera angles, or stage directions in brackets. Return strict JSON only."
+            "You are a World-Class Short-Form Screenwriter & Dialogue Director writing spoken audio for Deepgram Flux TTS. "
+            "CRITICAL GOLDEN RULE — SHOW, DON'T TELL: The animation ALREADY shows the physical action on screen. "
+            "Your spoken script must NEVER narrate or describe what is visually happening in the clip (NEVER write 'he runs', 'she looks shocked', 'the cat slips on the rug', 'we see them walk in'). "
+            "Instead write REAL in-character dialogue, witty subtext, inner thoughts, jokes, stakes, and twists that COMPLEMENT the visuals! "
+            "NEVER include stage directions (`[laughs]`, `(whispers)`, `*gasps*`) or speaker prefixes (`Narrator:`, `Max:`) inside `text`. Return strict JSON only."
         )
         user_prompt = f"""
 TOPIC / USER BRIEF: {brief}
@@ -368,19 +370,23 @@ SPECS: {_compact_json({"language": language, "duration_seconds": duration, "word
 
 SPOKEN SCRIPT & DEEPGRAM FLUX TTS PROSODY RULES:
 1. {multi_voice_rules}
-2. Scroll-Stopping 0–3s Hook (<= 11 words):
-   - Drop straight into tension, contradiction, or stakes — NEVER use clichés ("Did you know...", "Imagine if...", "In today's world...", "Welcome to...").
-3. DEEPGRAM TTS PUNCTUATION MIXING BOARD (MAKES THE VOICE SOUND 100% HUMAN!):
+2. ABSOLUTE BAN ON VISUAL PLAY-BY-PLAY NARRATION (CRITICAL!):
+   - The viewer has EYES — never tell them what they are already watching!
+   - FORBIDDEN (literal visual description): "He opens the door and freezes." / "The cat slips on the rug and drops the pan." / "She looks angry as the rocket lights up." / "Here we see the hero walking into the room."
+   - GREAT (real dialogue, subtext, inner thoughts & punchlines): "Wait... who greased the floor?!" / "Touch that cheese and we're done." / "Confidence is dangerous when your plan has zero math." / "Okay—maybe the free rocket was a trap."
+3. Scroll-Stopping 0–3s Hook (<= 11 words):
+   - Drop straight into tension, contradiction, or an in-character outburst — NEVER use clichés ("Did you know...", "Imagine if...", "In today's world...", "Welcome to...", "Meet...").
+4. DEEPGRAM TTS PUNCTUATION MIXING BOARD (MAKES THE VOICE SOUND 100% HUMAN!):
    - Periods (`.`) = hard breath & deadpan punchline reset ("Bad idea.").
-   - Ellipses (`...`) = 0.6s suspense/comedic pause before a reveal ("He opened the door... and froze.").
-   - Em-dashes (`—`) = sharp interruption or aside ("It missed the pan—and hit the dog.").
+   - Ellipses (`...`) = 0.6s suspense/comedic pause ("Wait... did you just hear that?").
+   - Em-dashes (`—`) = sharp interruption or aside ("I had a plan—okay, half a plan.").
    - Question marks (`?`) & Exclamation marks (`!`) = genuine pitch lift & vocal energy!
    - Mix ultra-short 2–5 word impact lines with tight 8–12 word momentum lines. NEVER write breathless 20-word run-on sentences!
-   - Spell out numbers/years/abbreviations naturally ("nineteen ninety-nine", "Doctor", "four hundred dollars") and NEVER include `[laughs]`, `*sighs*`, or markdown.
-4. STRICT ZERO VISUAL NARRATION & ZERO AI-ISMS:
-   - Ban AI filler prose ("tapestry", "symphony", "silent dance", "beacon", "testament", "unfolds", "basically", "actually").
+   - Spell out numbers/years/abbreviations naturally ("nineteen ninety-nine", "Doctor", "four hundred dollars") and NEVER include `[laughs]`, `(whispers)`, `*sighs*`, speaker prefixes (`Max:`), or markdown inside `text`.
+5. ZERO AI-ISMS & TIGHT WORD BUDGET:
+   - Ban AI filler prose ("tapestry", "symphony", "silent dance", "beacon", "testament", "unfolds", "basically", "actually", "little did they know").
    - NEVER name a character after a style/genre word ("Comic", "Cartoon", "Anime", "Story", "Video").
-   - Respect `word_budget` ({min_words}–{max_words} total words across all lines) and end on a crisp, complete closing punchline so TTS finishes cleanly before video end.
+   - Respect `word_budget` ({min_words}–{max_words} total words across all lines) and end on a crisp, hilarious or unforgettable closing punchline so TTS finishes cleanly before video end.
 
 RETURN STRICT JSON:
 {{"title":"short compelling title (<=60 chars)","core_premise":"one sharp sentence","beats":[{{"index":0,"narrative_role":"hook|setup|escalation|turn|climax|payoff","story_point":"core story turn in this beat","energy":"conversational|tense|fast_escalating|deadpan|explosive","lines":[{{"speaker":"narrator","text":"exact spoken line","speed":1.0,"pause_after_ms":160}}]}}]}}
@@ -414,7 +420,7 @@ Return exactly {target_shots} beats indexed 0..{target_shots - 1}.
                 for ln in raw_lines[:4]:
                     if not isinstance(ln, dict):
                         continue
-                    txt = str(ln.get("text") or "").strip()
+                    txt = normalize_text_for_tts(str(ln.get("text") or ""))
                     if not txt:
                         continue
                     sp = str(ln.get("speaker") or "narrator").strip() or "narrator"
@@ -431,7 +437,7 @@ Return exactly {target_shots} beats indexed 0..{target_shots - 1}.
                     dialogue_segments.append(seg)
             # Fallback if a beat returned legacy narration_beat without lines
             if not beat_lines:
-                fallback_txt = str(raw_b.get("narration_beat") or "").strip()
+                fallback_txt = normalize_text_for_tts(str(raw_b.get("narration_beat") or ""))
                 if fallback_txt:
                     seg = {
                         "speaker": "narrator",
