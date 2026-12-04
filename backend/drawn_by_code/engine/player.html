@@ -43,9 +43,10 @@ const loadScript = (src) => new Promise((ok, ko) => {
     if (!scenePath) return showErr('Missing ?scene=path/to/scene.js');
     // Generated ShortClipr scene code can reference this helper at top level,
     // so it must exist before the scene script is evaluated (not after Motion.scene).
-    const loadedScripts = new Set(['styles/shortclipr.js', 'styles/comic-rig.js']);
+    const loadedScripts = new Set(['styles/shortclipr.js', 'styles/comic-rig.js', 'styles/draw-grammar.js']);
     await loadScript(root + 'styles/shortclipr.js');
     await loadScript(root + 'styles/comic-rig.js');
+    await loadScript(root + 'styles/draw-grammar.js');
     await loadScript(root + scenePath);
     const def = Motion.def;
     if (!def) return showErr('The scene did not call Motion.scene({...})');

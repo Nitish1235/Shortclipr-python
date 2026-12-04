@@ -76,17 +76,23 @@ CORE RUNTIME PRIMITIVES (pre-loaded globals — never redefine them):
 4. DETERMINISTIC STAGE FRAMING (`STAGE_GEO` — pre-loaded global, NEVER redefine it):
    - `STAGE_GEO.W`, `STAGE_GEO.H`, `STAGE_GEO.floorTopY` (65% H — floor starts here!), `STAGE_GEO.floorStandY` (77.5% H — grounded feet!), `STAGE_GEO.counterTopY` (66% H — foreground counter/table edge!), `STAGE_GEO.safeCaptionY`
    - `STAGE_GEO.frameChar(shotScale, yOffset = 0)` -> returns exact `{ y, scale, showShadow }` for `'extreme_closeup'`, `'close_up'`, `'medium'`, or `'wide'` so characters NEVER float in mid-air, NEVER stand on top of furniture, and NEVER hide behind captions!
-5. STUDIO COMIC & CARTOON CHARACTER ENGINE (`ComicRig` — pre-loaded global, NEVER redefine it!):
-   - `ComicRig.drawCharacter(g, x, y, spec, acting)` -> Broadcast-studio 2D cartoon/comic character (canonical 440px tall at `scale=1`, `(x,y)` at bottom of feet, ZERO broken joints, ZERO sliced faces, automatic breathing/blinking/panic tremor/laugh bounce/lip-sync when `t` is passed!):
-     • `spec`: `{ headStyle: 'expressive'|'angular'|'hero'|'grotesque'|'anime', hairStyle: 'bun_bangs'|'spiky'|'bob'|'curly'|'pompadour'|'long_wavy'|'short_messy', outfit: 'tshirt'|'apron'|'hoodie'|'jacket'|'suit'|'dress', glasses: bool, skin, hair, iris, shirt, accent, pants, shoe, ink, inkWidth }`
-     • `acting`: `{ t, speaking: bool, scale, facing, pose: 'idle'|'hold_prop'|'hands_on_head'|'point'|'hands_up'|'hands_on_hips'|'walk'|'recoil'|'shrug', expr: 'neutral'|'happy'|'laugh'|'shock'|'panic'|'rage'|'smug'|'sad'|'deadpan'|'determined', showShadow, lean, crouch, jumpY, squash, stride, armL, armR, elbowL, elbowR, headTilt, lookX, lookY, eyeScale, pupilScale, blink, browTilt, mouthOpen, jawDrop, drawHandProp: (g) => { ... } }`
-   - `ComicRig.act(t, shotDur, { setup: {...}, antic: { u: 0.30, ... }, action: { u: 0.48, ... }, settle: { u: 0.78, ... } })` -> 12-Principles Disney timeline blender (Setup -> Anticipation -> Overshoot Spring Action -> Settle)! Spread into acting: `{ ...f, ...ComicRig.act(t, dur, {...}), drawHandProp }`.
-   - `ComicRig.drawPet(g, x, y, { fur, belly, collar, ink }, { t, scale, facing, expr: 'happy'|'shock'|'sneeze'|'proud', headTilt, jumpY, showShadow })`
-   - `ComicRig.radialBurst(g, cx, cy, R, { t, spin, rays, color1, color2, core })` -> vibrant spinning comic sunburst backdrop for dramatic close-ups!
-   - `ComicRig.speedLines(g, cx, cy, R, t, { count, color, innerR })` -> energetic comic/anime action lines!
-   - `ComicRig.inkRibbon(g, [[x,y,pressure], ...], { width, color, taperStart, taperEnd })` -> variable-width tapered comic ink stroke!
-6. BESPOKE ENVIRONMENTS, PROPS & FX:
-   - Use `ComicRig.drawCharacter` / `ComicRig.drawPet` for recurring human/cartoon/pet cast (adding any custom hat, badge, cape, or held prop via `drawHandProp`) and write rich, custom Canvas 2D environments, furniture, lighting, props, and particle FX!
+5. PROCEDURAL DRAWING & ANIMATION PRIMITIVES (`DrawGrammar` + `ComicRig` — pre-loaded globals, NEVER redefine them!):
+   - **CRITICAL RULE — ZERO STOCK FACES OR CANNED BACKGROUNDS:** Every character's anatomy, face, hair/fur, clothing, and every environment/background/prop MUST be drawn uniquely in Canvas 2D bezier/Path2D code specifically for THIS input story and selected visual style! Use `DrawGrammar` purely as low-level illustration & animation primitives:
+     • `DrawGrammar.inkPath(g, pathOrSvgD, { fill, stroke, lineWidth })` -> crisp rounded ink + fill for organic silhouettes, facial features, props & clothing.
+     • `DrawGrammar.celShape(g, (ctx) => { /* trace bezier path */ }, { base, shade, shadeX, shadeY, shadeAlpha, ink, lineWidth })` -> clean painter's-order 2-tone cel shading with ZERO `g.clip()`.
+     • `DrawGrammar.halftone(g, x, y, w, h, { spacing, maxR, color, mode: 'vertical'|'radial'|'uniform' })` -> authentic comic/pop-art/manga screentone dots.
+     • `DrawGrammar.crosshatch(g, x, y, w, h, { spacing, color, lineWidth, double })` -> noir/seinen/engraving ink hatching.
+     • `DrawGrammar.squashStretch(g, anchorX, anchorY, amount)` -> volume-preserving `(1+s, 1/(1+s))` animation deformation (independent of visual style!).
+     • `DrawGrammar.smearTrail(g, (ctx, u) => { ... }, dx, dy, steps)` -> motion smear ghosts for fast chases, swings & wild takes.
+     • `DrawGrammar.speedLines(g, cx, cy, R, t, { count, innerR, color })` -> tapered anime/manga/comic focus lines.
+     • `DrawGrammar.comicSfx(g, x, y, text, { t, scale, pop, rot, outerColor, innerColor, textTop, textBot })` -> dynamic 3D comic sound-effect burst for ANY story-specific word!
+     • `DrawGrammar.dizzyOrbit(g, x, y, t, { rx, ry, count, starR, color })` & `DrawGrammar.energyAura(g, x, y, r, t, { color, core })`.
+     • `DrawGrammar.driftParticles(g, env.W, env.H, t, { shape: 'petal'|'ember'|'rain'|'snow'|'star'|'dust', count, color, speed })`.
+   - 12-Principles Acting & Ink Helpers (`ComicRig`):
+     • `ComicRig.act(t, shotDur, { setup: {...}, antic: { u: 0.30, ... }, action: { u: 0.48, ... }, settle: { u: 0.78, ... } })` -> smooth Setup -> Anticipation -> Overshoot Spring Action -> Settle timeline blender for ANY custom character!
+     • `ComicRig.radialBurst(g, cx, cy, R, { t, spin, rays, color1, color2, core })` & `ComicRig.inkRibbon(g, [[x,y,pressure], ...], { width, color, taperStart, taperEnd })`.
+6. 100% INPUT-DRIVEN BESPOKE CHARACTERS & ENVIRONMENTS:
+   - Design every character's exact species/proportions/face/costume and every room/landscape/city/world from scratch in code to match THIS story's script and visual style — never reuse generic stock templates!
 """.strip()
 
 _CRAFT_REFERENCE_SNIPPET = """
@@ -988,8 +994,6 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
         issues: list[str] = []
         masked = _mask_js_comments_and_strings(code)
         if re.search(r"\bComicRig\.(?:drawCharacter|drawPet)\s*\(", code):
-            # Delegating to the verified studio ComicRig engine guarantees all 10 expressions,
-            # 9 poses, outward arm kinematics, drawHandProp, and zero g.clip() artifacts.
             if re.search(r"\.\s*clip\s*\(", masked):
                 issues.append("Remove g.clip() calls around ComicRig.")
             return issues
@@ -1172,9 +1176,8 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             char_system_prompt = (
                 f"ROLE: Lead 2D Comic & Cartoon Character Illustrator writing ONE reusable, TV-animation-studio-grade Canvas 2D character rig for a `{style_id}` film.\n"
                 f"STYLE & MOTION DIRECTION:\n{art_direction_instructions}\n\n"
-                "STUDIO CARTOON / COMIC CHARACTER ILLUSTRATION CRAFT (USE `ComicRig` FOR HUMANOID / PET CAST!):\n"
-                "1. PREFERRED FOR HUMANOID / CARTOON / ANIME CHARACTERS: Wrap the pre-loaded studio `ComicRig.drawCharacter(g, x, y, SPEC, acting)` inside `function drawChar_<id>(g, x, y, acting = {})`! Lock the character's exact visual identity in `SPEC` (`headStyle`, `hairStyle`, `outfit`, `glasses`, `skin`, `hair`, `iris`, `shirt`, `accent`, `pants`, `shoe`, `ink`, `inkWidth`) from the Visual Bible, and optionally draw custom signature accessories (hat, apron logo, scarf, backpack, badge) cleanly in character-local space. For pets (dogs/cats), wrap `ComicRig.drawPet(g, x, y, SPEC, acting)`. This guarantees 10 studio facial expressions, real fingers/hands, zero twisted arms, zero sliced faces, and working `drawHandProp`!\n"
-                "2. FOR NON-HUMAN CREATURES (robots, aliens, monsters) drawn custom: NEVER draw primitive circles/stick limbs and NEVER call `g.clip()`. Draw ALL cel-shading cleanly in **painter's order**: back hair -> body/arms -> neck -> ears -> head base fill -> translucent shadow-side bezier crescent (`rgba(20,10,40,0.16)`) -> warm cheek blush -> nose -> eyes -> brows -> mouth -> front hair bangs/tufts -> crisp ink outlines!\n"
+                "100% BESPOKE, INPUT-DRIVEN CHARACTER ILLUSTRATION CRAFT (NEVER USE FIXED STOCK FACES OR GENERIC TEMPLATES!):\n"
+                "1. DRAW EVERY CHARACTER UNIQUELY FROM SCRATCH IN CANVAS 2D BEZIER/PATH2D CODE based specifically on THIS character's Visual Bible spec and THIS project's selected visual style (whether Slapstick Cartoon Cat/Mouse/Bug, Shonen/Shoujo/Chibi Anime, B&W Manga, Noir Detective, Sci-Fi Robot, Storybook Animal, Pixel Hero, or Human)! Do NOT delegate to a generic stock character template — sculpt their exact bespoke silhouette, head/jaw/snout/ears, eyes, hair/fur, outfit, hands/paws, and accessories directly in code using `DrawGrammar.inkPath` / `DrawGrammar.celShape` and painter's-order cel shading (ZERO `g.clip()`!).\n"
                 "2. BOLD VARIABLE-WEIGHT INK OUTLINES: Use dark tinted ink (`#181124`, `lineCap='round'`, `lineJoin='round'`), thick `5.0–6.2px` outer silhouette strokes, and crisp `2.0–2.5px` inner detail lines (collar seams, clothing folds, hair tufts, knuckles, chin creases).\n"
                 "3. HIGH-APPEAL 3/4 EXPRESSIVE FACE (`drawHead`):\n"
                 "   - Organic sculpted bezier cheeks, jawline, chin, distinct nose (bridge + tip shadow), and ears — NEVER a stiff symmetrical passport-photo oval.\n"
@@ -1370,7 +1373,8 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             "3. NATURAL POSES, HELD PROPS & 12-PRINCIPLES ACTING (USE `ComicRig.act(...)`!):\n"
             "   - ALWAYS drive hero character acting with `const a = ComicRig.act(t, shotDur, { setup: {...}, antic: { u: 0.30, ... }, action: { u: 0.50, ... }, settle: { u: 0.78, ... } });` and pass `{ ...a, scale: f.scale, showShadow: f.showShadow, speaking: true/false, drawHandProp }` into `drawChar_<id>(g, x, f.y, acting)`! That guarantees smooth Setup -> Anticipation -> Overshoot Action -> Settle + automatic living breathing, natural eye blinks, lip-sync, and panic tremor!\n"
             "   - Whenever a character holds or swings a prop (frying pan, plate, spatula, cup, phone), pass `drawHandProp: (g) => { ... }` inside `acting` so the prop is physically gripped IN their hand and moves with their arm!\n"
-            "   - On `extreme_closeup` / `close_up` panic/shock/rage beats, paint `ComicRig.radialBurst(...)` + `ComicRig.speedLines(...)` behind the hero and apply a motivated `ShortcliprStyles.cameraRig` push-in/punch/shake!\n"
+            "   - On `extreme_closeup` / `close_up` panic/shock/rage/impact beats, paint `ComicRig.radialBurst(...)` + `DrawGrammar.speedLines(...)` behind the hero, pop `DrawGrammar.comicSfx(g, x, y, '<STORY_SFX>', { t, pop })` on the punchline frame, and apply a motivated `ShortcliprStyles.cameraRig` push-in/punch/shake!\n"
+            "   - **100% BESPOKE INPUT-DRIVEN ENVIRONMENTS:** Paint EVERY room, city, canyon, rooftop, spaceship, lab, forest, or infographic layout uniquely from scratch in Canvas 2D code specifically for THIS shot's script and visual style — layered depth, custom props, lighting shafts, and `DrawGrammar` textures (`halftone`, `crosshatch`, `driftParticles`, `energyAura`, `smearTrail`, `squashStretch`) — NEVER reuse hardcoded stock backgrounds!\n"
             "4. Pair every `g.save()`/`g.restore()`. Use deterministic `Motion.rng` (NEVER `Math.random`, `g.filter`, `drawShotImage`, `mix()`, or `Motion.scene`).\n"
             "5. Return ONLY raw executable JS statements for the body of `drawShot_N(g, t, env, absoluteTime)` (no wrapper, no markdown).\n\n"
             f"SHARED HELPERS:\n{shared_api_doc}{constants_block}\n{_TOOLKIT_REFERENCE}\n\n{_CRAFT_REFERENCE_SNIPPET}"
