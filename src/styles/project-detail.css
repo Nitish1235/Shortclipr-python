@@ -62,12 +62,21 @@
   }
 }
 @media(max-width:620px){
+  .project-stage{
+    height:auto!important;
+    min-height:210px!important;
+    aspect-ratio:16/9!important;
+  }
   .project-stage[data-aspect-ratio="9:16"]{
-    width:min(100%, 38.25svh, 258.75px)!important;
-    height:min(68svh, 460px)!important;
+    width:min(100%, 38.25svh, 260px)!important;
+    height:min(64svh, 460px)!important;
+    min-height:320px!important;
+    aspect-ratio:9/16!important;
   }
   .project-stage[data-aspect-ratio="1:1"]{
-    width:min(100%, min(68svh, 460px))!important;
-    height:min(68svh, 460px)!important;
+    width:min(100%, 360px)!important;
+    height:auto!important;
+    min-height:260px!important;
+    aspect-ratio:1/1!important;
   }
 }

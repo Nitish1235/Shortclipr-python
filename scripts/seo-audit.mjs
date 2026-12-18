@@ -61,6 +61,7 @@ const allPublicFiles = await walk(join(root, 'public'));
 const publicPages = allPublicFiles.filter(file => file.endsWith(`${sep}index.html`) && !file.includes(`${sep}landing-demo${sep}`));
 const pages = [join(root, 'story-machine', 'index.html'), ...publicPages];
 const pageRoutes = new Set(pages.map(routeFor));
+const indexableRoutes = new Set();
 const seenTitles = new Map();
 const seenDescriptions = new Map();
 
@@ -72,6 +73,7 @@ for (const file of pages) {
   const title = titleOf(html);
   const description = attribute(tagWith(html, 'meta', 'name', 'description'), 'content');
   const robots = attribute(tagWith(html, 'meta', 'name', 'robots'), 'content');
+  const isNoindex = robots.includes('noindex');
   const canonical = attribute(tagWith(html, 'link', 'rel', 'canonical'), 'href');
   const ogTitle = attribute(tagWith(html, 'meta', 'property', 'og:title'), 'content');
   const ogDescription = attribute(tagWith(html, 'meta', 'property', 'og:description'), 'content');
@@ -84,7 +86,10 @@ for (const file of pages) {
   check(/<html\b[^>]*\blang=["']en["']/i.test(html), `${label}: missing English language declaration`);
   check(Boolean(title), `${label}: missing title`);
   check(Boolean(description), `${label}: missing meta description`);
-  check(robots.includes('index') && robots.includes('follow'), `${label}: is not explicitly indexable`);
+  if (!isNoindex) {
+    check(robots.includes('index') && robots.includes('follow'), `${label}: is not explicitly indexable`);
+    indexableRoutes.add(route);
+  }
   check(canonical === expectedCanonical, `${label}: canonical must be ${expectedCanonical}`);
   check(ogTitle === title, `${label}: og:title does not match the page title`);
   check(ogDescription === description, `${label}: og:description does not match the page description`);
@@ -124,12 +129,12 @@ for (const [, loc, lastmod] of sitemapEntries) {
   catch { problems.push(`sitemap.xml: invalid URL ${loc}`); continue; }
   check(url.origin === domain, `sitemap.xml: URL must use ${domain}: ${loc}`);
   check(/^\d{4}-\d{2}-\d{2}$/.test(lastmod) && !Number.isNaN(Date.parse(lastmod)), `sitemap.xml: invalid lastmod for ${loc}`);
-  check(pageRoutes.has(url.pathname), `sitemap.xml: ${loc} has no indexable page`);
+  check(indexableRoutes.has(url.pathname), `sitemap.xml: ${loc} has no indexable page`);
   check(!sitemapRoutes.has(url.pathname), `sitemap.xml: duplicate URL ${loc}`);
   sitemapRoutes.add(url.pathname);
 }
-check(sitemapEntries.length === pageRoutes.size, `sitemap.xml: expected ${pageRoutes.size} canonical URLs, found ${sitemapEntries.length}`);
-for (const route of pageRoutes) check(sitemapRoutes.has(route), `sitemap.xml: missing ${domain}${route}`);
+check(sitemapEntries.length === indexableRoutes.size, `sitemap.xml: expected ${indexableRoutes.size} canonical URLs, found ${sitemapEntries.length}`);
+for (const route of indexableRoutes) check(sitemapRoutes.has(route), `sitemap.xml: missing ${domain}${route}`);
 
 const robots = await readFile(join(root, 'public', 'robots.txt'), 'utf8');
 check(robots.includes('User-agent: *'), 'robots.txt: missing default crawler group');

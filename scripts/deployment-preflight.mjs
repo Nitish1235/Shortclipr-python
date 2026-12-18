@@ -58,7 +58,7 @@ check(/User-agent: ClaudeBot\r?\nAllow: \//.test(robots), 'ClaudeBot is not allo
 check(/User-agent: Google-Extended\r?\nAllow: \//.test(robots), 'Google-Extended is not allowed to crawl public pages');
 const guidePage = await read('public/guides/how-to-make-animated-explainer-video/index.html');
 check(guidePage.includes('"@type":"Article"'), 'Generated guides are missing Article structured data');
-check(guidePage.includes('ShortClipr Editorial Team'), 'Generated guides are missing visible authorship');
+check(guidePage.includes('Nitish, Founder of ShortClipr'), 'Generated guides are missing visible founder authorship');
 
 const deployments = [
   ['cloudbuild-frontend.yaml', 'shortclipr-frontend'],
