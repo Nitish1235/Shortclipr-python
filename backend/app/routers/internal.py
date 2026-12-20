@@ -79,7 +79,7 @@ def align_plan_scenes_to_timestamps(
     else:
         return False
 
-    word_times: list[tuple[float, float, int | None]] = []
+    word_times: list[tuple[float, float, int | None, str]] = []
     for item in words_raw:
         if not isinstance(item, dict):
             continue
@@ -90,7 +90,9 @@ def align_plan_scenes_to_timestamps(
             e_f = max(s_f + 0.04, float(end_v))
             b_idx = item.get("beat_index")
             b_int = int(b_idx) if isinstance(b_idx, int) and not isinstance(b_idx, bool) else None
-            word_times.append((s_f, e_f, b_int))
+            raw_word = str(item.get("word") or item.get("punctuated_word") or item.get("text") or "")
+            clean_word = re.sub(r"[^a-z0-9]+", "", raw_word.lower())
+            word_times.append((s_f, e_f, b_int, clean_word))
 
     if len(word_times) < len(scenes):
         return False
@@ -103,7 +105,7 @@ def align_plan_scenes_to_timestamps(
     # Prefer exact beat_index boundaries when present (multi-character Deepgram synthesis!)
     beat_end_times: dict[int, float] = {}
     beat_start_times: dict[int, float] = {}
-    for s_f, e_f, b_int in word_times:
+    for s_f, e_f, b_int, _w in word_times:
         if b_int is not None:
             beat_start_times.setdefault(b_int, s_f)
             beat_end_times[b_int] = max(beat_end_times.get(b_int, 0.0), e_f)
@@ -137,6 +139,22 @@ def align_plan_scenes_to_timestamps(
         scene["index"] = index
         scene["start_frame"] = cursor
         scene["end_frame"] = end
+
+        # Resolve exact local trigger_t (seconds inside this shot) for the shot's trigger_word
+        shot_start_s = cursor / 30.0
+        shot_end_s = end / 30.0
+        shot_dur_s = max(0.2, shot_end_s - shot_start_s)
+        target_token = re.sub(r"[^a-z0-9]+", "", str(scene.get("trigger_word") or "").lower())
+        matched_t: float | None = None
+        if target_token:
+            for s_f, _e_f, b_int, clean_w in word_times:
+                if not clean_w:
+                    continue
+                in_beat = (b_int == index) if has_exact_beats and b_int is not None else (shot_start_s - 0.08 <= s_f <= shot_end_s + 0.08)
+                if in_beat and (clean_w == target_token or target_token in clean_w or clean_w in target_token):
+                    matched_t = max(0.08, min(shot_dur_s - 0.15, s_f - shot_start_s))
+                    break
+        scene["trigger_t"] = round(matched_t if matched_t is not None else shot_dur_s * 0.36, 3)
         cursor = end
     return True
 

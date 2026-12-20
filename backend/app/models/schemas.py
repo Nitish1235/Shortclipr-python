@@ -161,13 +161,13 @@ class AuthResponse(ApiModel):
 
 class CreateProjectRequest(ApiModel):
     brief: str = Field(min_length=10, max_length=1600)
-    clip_type: ClipType
-    department: Department
-    language: str = Field(min_length=2, max_length=80)
-    voice_id: str = Field(min_length=1, max_length=120)
-    visual_style: str = Field(min_length=2, max_length=240)
-    duration_seconds: Literal[15, 20, 30, 45, 60]
-    aspect_ratio: AspectRatio
+    clip_type: ClipType = "AI Auto"
+    department: Department = "story"
+    language: str = Field(default="en", min_length=2, max_length=80)
+    voice_id: str = Field(default="ai_auto", min_length=1, max_length=120)
+    visual_style: str = Field(default="AI Auto", min_length=2, max_length=240)
+    duration_seconds: Literal[15, 20, 30, 45, 60] = 30
+    aspect_ratio: AspectRatio = "9:16"
 
 
 class ProjectResponse(ApiModel):

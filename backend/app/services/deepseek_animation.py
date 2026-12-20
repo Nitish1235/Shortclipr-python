@@ -53,63 +53,65 @@ async def _gather_cancel_on_error(*coroutines):
 
 
 _TOOLKIT_REFERENCE = """
-CORE RUNTIME PRIMITIVES (pre-loaded globals — never redefine them):
-1. Ease:
+CORE RUNTIME PRIMITIVES (pre-loaded globals — NEVER redefine them):
+1. Ease (timing curves):
    - Ease.clamp(x, a, b), Ease.seg(t, a, b), Ease.lerp(a, b, u), Ease.lerpPt(p, q, u)
-   - Ease.inOut(u), Ease.out(u), Ease.in(u), Ease.back(u)
-   (Never call bare mix() — use Ease.lerp(a, b, u).)
-2. Motion:
+   - Ease.inOut(u), Ease.out(u), Ease.in(u), Ease.back(u), Ease.elastic(u), Ease.bump(t, a, dur), Ease.pop(t, at, dur)
+   (NEVER call bare mix() — use Ease.lerp(a, b, u).)
+2. Motion (deterministic math, sprite caching & 2.5D compositing):
    - Motion.rng(seed) -> deterministic PRNG fn returning [0, 1)
-   - Motion.noise1(seed, x) -> smooth deterministic noise in [-1, 1]
-   - Motion.keys(frames, t, Ease.inOut) -> interpolates [[t0, v0], [t1, v1], ...]
-3. Core ShortcliprStyles (minimal lighting, shading & camera primitives):
-   - ShortcliprStyles.palette(styleId) -> { bg, bg2, ink, paper, primary, accent, secondary, shadow, highlight }
-   - ShortcliprStyles.backdrop(g, styleId, env, t) -> studio gradient backdrop
-   - ShortcliprStyles.shadedShape(g, (ctx) => { /* trace closed path */ }, { fill, stroke, lineWidth=2.5, shadowBlur=18, shadowY=9, highlight='rgba(255,255,255,0.34)', innerShadow='rgba(8,12,24,0.18)' })
-   - ShortcliprStyles.clayShape(g, (ctx) => { /* trace path */ }, { fill, stroke, lineWidth })
-   - ShortcliprStyles.paperLayer(g, (ctx) => { /* trace path */ }, { fill, edge, lineWidth, blur=12, offsetY=7 })
-   - ShortcliprStyles.glow(g, x, y, r, color='#ffdd99', alpha=0.35)
-   - ShortcliprStyles.lightBeam(g, x0, y0, x1, y1, r0=16, r1=150, color='#ffe8a3', alpha=0.24)
-   - ShortcliprStyles.particles(g, seed, count, t, { x: 0, y: 0, w: env.W, h: env.H }, { color: 'rgba(255,255,255,0.35)', minR: 2, maxR: 5, speed: 28, mode: 'drift'|'rise'|'fall'|'sparkle'|'stream', alpha: 0.7 })
-   - ShortcliprStyles.spring(t, start=0, stiffness=180, damping=14) -> damped spring 0 -> 1
-   - ShortcliprStyles.cameraRig(g, env, { cx, cy, zoom, rotation, shake, t }) -> smooth 2D zoom/pan camera (always wrap in g.save()/g.restore())
-4. DETERMINISTIC STAGE FRAMING (`STAGE_GEO` — pre-loaded global, NEVER redefine it):
-   - `STAGE_GEO.W`, `STAGE_GEO.H`, `STAGE_GEO.floorTopY` (65% H — floor starts here!), `STAGE_GEO.floorStandY` (77.5% H — grounded feet!), `STAGE_GEO.counterTopY` (66% H — foreground counter/table edge!), `STAGE_GEO.safeCaptionY`
-   - `STAGE_GEO.frameChar(shotScale, yOffset = 0)` -> returns exact `{ y, scale, showShadow }` for `'extreme_closeup'`, `'close_up'`, `'medium'`, or `'wide'` so characters NEVER float in mid-air, NEVER stand on top of furniture, and NEVER hide behind captions!
-5. PROCEDURAL DRAWING & ANIMATION PRIMITIVES (`DrawGrammar` + `ComicRig` — pre-loaded globals, NEVER redefine them!):
-   - **CRITICAL RULE — ZERO STOCK FACES OR CANNED BACKGROUNDS:** Every character's anatomy, face, hair/fur, clothing, and every environment/background/prop MUST be drawn uniquely in Canvas 2D bezier/Path2D code specifically for THIS input story and selected visual style! Use `DrawGrammar` purely as low-level illustration & animation primitives:
-     • `DrawGrammar.inkPath(g, pathOrSvgD, { fill, stroke, lineWidth })` -> crisp rounded ink + fill for organic silhouettes, facial features, props & clothing.
-     • `DrawGrammar.celShape(g, (ctx) => { /* trace bezier path */ }, { base, shade, shadeX, shadeY, shadeAlpha, ink, lineWidth })` -> clean painter's-order 2-tone cel shading with ZERO `g.clip()`.
-     • `DrawGrammar.halftone(g, x, y, w, h, { spacing, maxR, color, mode: 'vertical'|'radial'|'uniform' })` -> authentic comic/pop-art/manga screentone dots.
-     • `DrawGrammar.crosshatch(g, x, y, w, h, { spacing, color, lineWidth, double })` -> noir/seinen/engraving ink hatching.
-     • `DrawGrammar.squashStretch(g, anchorX, anchorY, amount)` -> volume-preserving `(1+s, 1/(1+s))` animation deformation (independent of visual style!).
-     • `DrawGrammar.smearTrail(g, (ctx, u) => { ... }, dx, dy, steps)` -> motion smear ghosts for fast chases, swings & wild takes.
-     • `DrawGrammar.speedLines(g, cx, cy, R, t, { count, innerR, color })` -> tapered anime/manga/comic focus lines.
-     • `DrawGrammar.comicSfx(g, x, y, text, { t, scale, pop, rot, outerColor, innerColor, textTop, textBot })` -> dynamic 3D comic sound-effect burst for ANY story-specific word!
-     • `DrawGrammar.dizzyOrbit(g, x, y, t, { rx, ry, count, starR, color })` & `DrawGrammar.energyAura(g, x, y, r, t, { color, core })`.
-     • `DrawGrammar.driftParticles(g, env.W, env.H, t, { shape: 'petal'|'ember'|'rain'|'snow'|'star'|'dust', count, color, speed })`.
-   - 12-Principles Acting & Ink Helpers (`ComicRig`):
-     • `ComicRig.act(t, shotDur, { setup: {...}, antic: { u: 0.30, ... }, action: { u: 0.48, ... }, settle: { u: 0.78, ... } })` -> smooth Setup -> Anticipation -> Overshoot Spring Action -> Settle timeline blender for ANY custom character!
-     • `ComicRig.radialBurst(g, cx, cy, R, { t, spin, rays, color1, color2, core })` & `ComicRig.inkRibbon(g, [[x,y,pressure], ...], { width, color, taperStart, taperEnd })`.
-6. 100% INPUT-DRIVEN BESPOKE CHARACTERS & ENVIRONMENTS:
-   - Design every character's exact species/proportions/face/costume and every room/landscape/city/world from scratch in code to match THIS story's script and visual style — never reuse generic stock templates!
+   - Motion.noise1(seed, x) -> smooth deterministic noise in [-1, 1] (great for subtle handheld camera drift!)
+   - Motion.keys(frames, t, Ease.inOut) -> multi-keyframe interpolation [[t0, v0], [t1, v1], ...]
+   - Motion.sprite(key, { x, y, w, h }, env.k, (g) => { /* paint complex static layer once */ }).draw(g) -> offscreen high-res cache so rich layered backgrounds/textures render at 30 FPS!
+   - Motion.layer(env, name, (g) => { ... }) + Motion.drawLayer(g, env, canvas) -> offscreen compositing for clean wipes/transitions
+   - Motion.quad(g, srcCanvas, [tl, tr, br, bl], 8) -> 2.5D perspective cards, tilted planes, page flips!
+3. MotionFX (STUDIO KINETIC MOTION & MAGIC-MOVE CONTINUITY — prefer these 1-line helpers!):
+   - MotionFX.popIn(g, t, at, (g, st) => { ... }, { x, y, scale=1, dur=0.36, overshoot=1.55, startRot=0, ringColor, ringMaxR=120, sparks=true, shadowW, shadowOffsetY })
+     -> crisp elastic pop entrance + subtle accent ring + sparks + dynamic shadow!
+   - MotionFX.slamIn(g, t, at, (g, st) => { ... }, { x, y, scale=1, dropH=260, fallDur=0.20, ringColor, dust=true, shadowW }) + MotionFX.slamShake(t, at + 0.20, amp=9, dur=0.28)
+     -> weighted drop-in "boom" + impact squash + dust + shockwave (USE SPARINGLY: peak accents only!).
+   - MotionFX.glide(t, [[t0, x0, y0, scale0, rot0], [t1, x1, y1, scale1, rot1], ...], { arc=0.14, bank=0.00018 })
+     -> returns { x, y, scale, rot, vx, vy, tilt, moving, u } along a graceful curved arc with velocity banking!
+   - MotionFX.glideTransform(g, t, keyframes, (g, pose) => { ... }, { arc=0.14, trail=false, trailColor, shadowW, shadowOffsetY })
+     -> 1-line "Magic Move": smoothly drags an object from its previous position/scale to its new layout!
+   - MotionFX.focusDim(g, env, cx, cy, r=220, amount=0.52, { rimColor }) -> soft spotlight scrim that dims surroundings and locks viewer focus!
+   - MotionFX.shockwave(g, x, y, t, at, { color, r0=16, maxR=140, dur=0.42, lineWidth=7, sparks=true })
+   - MotionFX.breathe(t, { rate=2.1, phase=0, ampY=5, ampScale=0.014, ampRot=0.012 }) -> { dy, scaleX, scaleY, rot, glowAlpha } for subtle living motion!
+   - MotionFX.dynamicShadow(g, x, y, w, h, lift=0, { alpha=0.28 }) -> grounded contact shadow that shrinks/softens as lift increases!
+   - MotionFX.splitReveal(g, t, at, leftFn, rightFn, coreFn, { x, y, spread=120, dur=0.55 }) -> cutaway outer-shell split revealing an animated core!
+   - MotionFX.staggerProgress(t, idx, start=0, step=0.09, dur=0.34) -> { raw, ease, pop, visible } for domino-cascade reveals!
+   - MotionFX.cinemaFrame(g, env, t, { lightColor, lightX, lightY, lightAlpha=0.16, vignette=0.28 }) -> subtle directional light + cinema vignette finish!
+4. ShortcliprStyles (lighting, shaders, explainers & FX):
+   - ShortcliprStyles.palette(styleId), ShortcliprStyles.backdrop(g, styleId, env, t)
+   - ShortcliprStyles.shadedShape(g, traceFn, { fill, stroke, lineWidth, shadowBlur, shadowY, highlight, innerShadow })
+   - ShortcliprStyles.clayShape(g, traceFn, opts), ShortcliprStyles.paperLayer(g, traceFn, opts)
+   - ShortcliprStyles.glow(g, x, y, r, color, alpha), ShortcliprStyles.lightBeam(g, x0, y0, x1, y1, r0, r1, color, alpha)
+   - ShortcliprStyles.particles(g, seed, count, t, box, { color, minR, maxR, speed, mode: 'drift'|'rise'|'fall'|'sparkle'|'stream', alpha })
+   - ShortcliprStyles.spring(t, start, stiffness=180, damping=14), ShortcliprStyles.cameraRig(g, env, { cx, cy, zoom, rotation, shake, t })
+   - ShortcliprStyles.flowPath(g, pts, t, { color, width, dash, pulseColor, speed }), ShortcliprStyles.strokeReveal(g, pts, u, opts)
+   - ShortcliprStyles.zoomLens(g, x, y, r, drawInsideFn, opts), ShortcliprStyles.calloutBracket(g, x0, y0, x1, y1, u, opts)
+   - ShortcliprStyles.impactShake(g, amp, t), ShortcliprStyles.impactFlash(g, env, u, color), ShortcliprStyles.smearStreak(g, x0, y0, x1, y1, opts)
+   - ShortcliprStyles.glassCard(g, x, y, w, h, opts), ShortcliprStyles.animatedChart(g, x, y, w, h, data, u, opts)
+5. DrawGrammar & STAGE_GEO:
+   - DrawGrammar.inkPath, DrawGrammar.celShape (zero g.clip!), DrawGrammar.halftone, DrawGrammar.crosshatch, DrawGrammar.squashStretch, DrawGrammar.smearTrail, DrawGrammar.speedLines, DrawGrammar.driftParticles, DrawGrammar.energyAura.
+   - STAGE_GEO.W, STAGE_GEO.H, STAGE_GEO.safeCaptionY (keep hero focal visuals cleanly above safeCaptionY).
+   - Use STAGE_GEO.frameChar(shotScale) ONLY when placing bipedal humanoid characters on a floor; never force it on objects, diagrams, cutaways, or aerial views.
 """.strip()
 
 _CRAFT_REFERENCE_SNIPPET = """
-BROADCAST 2D CARTOON / COMIC CINEMA CRAFT (PURE CANVAS 2D — ZERO FLAT CLIPART!):
-1. TV CARTOON FIGURE-GROUND SEPARATION (THE #1 SECRET OF STUDIO 2D ANIMATION):
-   - FAR BACKGROUND (walls, cabinets, distant windows, sky, rooms): Paint with RICH multi-stop gradients, soft tonal color blocks, warm directional light shafts (`ShortcliprStyles.lightBeam`), subtle atmospheric depth, and NO harsh black outlines (use lineless shapes or soft tinted strokes at 25% opacity!). NEVER draw flat pastel solid `fillRect` rooms with thin 1.5px black wireframe rectangles!
-   - HERO CHARACTERS & INTERACTIVE FOREGROUND PROPS: Draw with BOLD variable-weight dark-tinted ink contours (`5–6.5px` outer silhouette, `2px` inner detail lines, `lineCap='round'`, `lineJoin='round'`), rich saturated cel fills, painter's-order cel-shading overlays, warm rim-light strokes, and dark edge vignette framing so heroes POP off the background!
-2. MANDATORY `STAGE_GEO.frameChar(...)` PLACEMENT (ZERO FLOATING CHARACTERS — EVER!):
-   - ALWAYS compute character placement with `const f = STAGE_GEO.frameChar(shotScale);` and pass `f.y`, `scale: f.scale`, `showShadow: f.showShadow` into `drawChar_<id>(g, x, f.y, { ... })`!
-   - `extreme_closeup` / `close_up`: DO NOT draw a floor or full room elevation! Paint a bold comic radial speed-burst, diagonal speed lines, or moody blurred spotlight backdrop behind the huge expressive character face & hands!
-   - `medium` (waist-up / chest-up): Place character using `STAGE_GEO.frameChar('medium')`, then paint a bold foreground counter/table/prop edge AFTER `drawCharacters()` starting at `STAGE_GEO.counterTopY` (true occlusion, zero floating feet, hands holding props right at counter height!).
-   - `wide` / `establishing`: Draw a perspective floor starting at `STAGE_GEO.floorTopY` down to `STAGE_GEO.H`. Plant standing characters using `STAGE_GEO.frameChar('wide')` so feet land solidly on open floor at `STAGE_GEO.floorStandY` — NEVER place feet above `STAGE_GEO.floorTopY` and NEVER stand on top of a stove, counter, table, or wall!
-3. NATURAL KINEMATICS, HELD PROPS & ZERO BROKEN CLIPS:
-   - ALWAYS pass `pose` (`'idle'`, `'hold_prop'`, `'hands_on_head'`, `'point'`, `'hands_up'`, `'hands_on_hips'`, `'walk'`, `'recoil'`), bold `expr` (`'neutral'`, `'happy'`, `'shock'`, `'panic'`, `'rage'`, `'smug'`, `'sad'`, `'determined'`), and `drawHandProp: (g) => { ... }` when holding/swinging a prop so props move physically IN the character's hand!
-   - NEVER call `g.clip()` inside character faces/hair (prevents sliced-face artifacts!).
-4. Deterministic & 30 FPS CPU-Fast:
-   - Always pair `g.save()` / `g.restore()`. Use `Motion.rng` / `Motion.noise1` (never `Math.random`, `Date`, `performance`, `window`, `document`, `fetch`, `eval`, or `mix()`). Avoid `g.filter`, `getImageData`/`putImageData`, and `shadowBlur > 0` inside tight particle loops.
+STUDIO 2D ANIMATION CRAFT (SUBTLE, RICH, LIVING CINEMA — NEVER FLAT CLIPART OR NOISY SPAM):
+1. CINEMATIC FIGURE-GROUND & DEPTH:
+   - Paint atmospheric multi-stop backdrops, soft tonal depth planes, warm/cool lighting separation, directional light beams, and 30-40% clean negative space so hero subjects breathe and pop effortlessly.
+   - Every hero object/subject needs layered forms: base fill gradient, soft shadow side, crisp specular/rim highlight, grounded contact shadow (`MotionFX.dynamicShadow`), and subtle internal craft details.
+2. CONTRAST & RESTRAINT (THE SECRET OF GREAT ANIMATION):
+   - Keep 75% of motion smooth, weighted, and deliberate (`MotionFX.glideTransform`, `MotionFX.breathe`, `MotionFX.focusDim`, `MotionFX.staggerProgress`, gentle `cameraRig` drift).
+   - Reserve loud impact effects (`MotionFX.slamIn`, `MotionFX.slamShake`, crash-zoom, `impactFlash`) ONLY when `is_peak_accent` is true!
+3. PROGRESSIVE DISCLOSURE + WORD-SYNCED TIMING:
+   - Never dump every visual static on frame 0. Open clean or intriguing, then trigger the primary reveal/glide/cutaway right on `trigger_t`!
+   - When `entry_anchors` -> `exit_anchors` are supplied, start the object at its exact `entry_anchors` coordinates/scale and glide it smoothly (`MotionFX.glideTransform`) into its new spot as supporting visuals pop in around it!
+4. LIVING PAINTING MICRO-MOTION & DETERMINISM:
+   - Every frame feels alive: subtle camera breathing (`Motion.noise1`), drifting ambient motes, light shimmer, follow-through settle, and `MotionFX.cinemaFrame` polish.
+   - Always pair `g.save()`/`g.restore()`. NEVER use `Math.random`, `Date`, `performance`, `window`, `document`, `fetch`, `eval`, `g.filter`, `g.clip()` inside character faces, or bare `mix()`.
 """.strip()
 
 
@@ -1098,31 +1100,35 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
         shot_image_bytes: dict[int, tuple[bytes, str]] | None = None,
         image_analyzer: Any = None,
     ) -> tuple[str, list[dict[str, Any]]]:
-        """3-Pass screenshot-to-code -> Joint Image+Code Analysis -> Surgical Animation pipeline."""
-        assets_map = shot_assets or {}
-        image_bytes_map = shot_image_bytes or {}
+        """Unified Asset-First + Kinetic Shot Choreography compiler for studio-grade Canvas 2D animation."""
+        del shot_assets, shot_image_bytes, image_analyzer  # Legacy hybrid-image hooks unused in pure codegen
+        W, H = int(logical[0]), int(logical[1])
+        safe_caption_y = round(H * (0.72 if aspect == "9:16" else 0.74))
         vd_json = json.dumps(visual_direction, ensure_ascii=False, separators=(",", ":"))
-        bible_summary = json.dumps({
-            "style_id": visual_bible.get("style_id"),
-            "style_notes": str(visual_bible.get("style_notes", ""))[:260],
-            "characters": [{"id": c.get("id"), "name": c.get("name"), "design": c.get("design", {})} for c in visual_bible.get("characters", [])],
-        }, ensure_ascii=False, separators=(",", ":"))
+        motion_personality = visual_bible.get("motion_personality") if isinstance(visual_bible.get("motion_personality"), dict) else {}
+        visual_metaphor = str(visual_bible.get("visual_metaphor") or "").strip()
 
+        def _safe_fn(prefix: str, raw_id: str) -> str:
+            cleaned = re.sub(r"[^a-zA-Z0-9_]+", "_", str(raw_id or "").strip()).strip("_") or "item"
+            return f"{prefix}_{cleaned[:28]}"
+
+        # ── 1. Shared Foundation (PALETTE, STAGE, subtle shading/lighting helpers) ──
         shared_prompt = (
-            f"Write a concise shared Canvas 2D JS foundation for a {logical[0]}x{logical[1]} ({aspect}) `{style_id}` film.\n"
+            f"Write a concise shared Canvas 2D JS foundation for a {W}x{H} ({aspect}) `{style_id}` animated film.\n"
             "Define:\n"
-            f"1. `const PALETTE = ...;` and `const STAGE = {{ W:{logical[0]}, H:{logical[1]}, horizonY:..., safeCaptionY:{round(logical[1] * (0.72 if aspect == '9:16' else 0.74))} }};`\n"
-            "2. 2-4 lightweight reusable shading/shadow/atmosphere helpers with a 1-line `//` comment above each.\n"
+            f"1. `const PALETTE = ...;` (from VISUAL DIRECTION palette) and `const STAGE = {{ W:{W}, H:{H}, safeCaptionY:{safe_caption_y} }};`\n"
+            "2. 2-3 lightweight reusable atmospheric/shading/rim-light helpers tailored to this film's aesthetic (each with a 1-line `//` comment above it).\n"
             "3. Do NOT call `Motion.scene(...)`. Return raw executable JavaScript only.\n\n"
-            f"{_TOOLKIT_REFERENCE}\n\n"
+            f"VISUAL METAPHOR: {visual_metaphor or 'topic-native animated world'}\n"
+            f"MOTION PERSONALITY: {json.dumps(motion_personality, ensure_ascii=False, separators=(',', ':'))}\n"
             f"VISUAL DIRECTION: {vd_json}\n"
-            f"VISUAL BIBLE: {bible_summary}"
+            f"{_TOOLKIT_REFERENCE}"
         )
 
         shared_js = await self._code_completion(
-            "You are a senior Canvas 2D engineer. Return concise, clean, executable JavaScript only.",
+            "You are a senior Canvas 2D visual engineer. Return concise, clean, executable JavaScript only.",
             shared_prompt,
-            min(self.max_output_tokens, 8192),
+            min(self.max_output_tokens, 6144),
             label="Shared visual kit",
             enable_thinking=self.enable_thinking,
         )
@@ -1130,185 +1136,168 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
         if not isinstance(shared_js, str) or len(shared_js) > MAX_SHARED_SOURCE:
             raise ValueError("Shared visual kit source length is outside allowed bounds")
 
-        # ── Reusable Master Character Rig Compilation (Code-Driven Character Consistency) ──
-        # For every recurring character (appearing in 2+ shots), compile ONE high-craft, unified
-        # Canvas 2D function `drawChar_<id>(g, x, y, acting)` from its FIRST appearance Runware image
-        # into `shared_js`. Proceeding scenes adapt their new Runware backgrounds/angles/props and
-        # place this exact character into the scene, while any NEW characters are drawn fresh at full quality.
-        def _safe_char_fn(cid: str) -> str:
-            cleaned = re.sub(r"[^a-zA-Z0-9_]+", "_", cid.strip()).strip("_") or "hero"
-            return f"drawChar_{cleaned[:28]}"
-
+        # ── 2. Parallel Reusable Asset Library: Environments + Hero Props + Characters ──
+        # Every recurring world, hero object/mechanism, and character gets its OWN dedicated
+        # Canvas 2D rig so visuals are richly sculpted and 100% consistent across shots.
+        env_counts: dict[str, int] = {}
+        prop_appearances: dict[str, list[int]] = {}
         char_appearances: dict[str, list[int]] = {}
         for sc in scenes:
             s_idx = int(sc["index"])
-            for raw_cid in sc.get("characters") or []:
-                cid = str(raw_cid or "").strip()
-                if cid:
-                    char_appearances.setdefault(cid, []).append(s_idx)
+            eid = str(sc.get("environment") or "").strip()
+            if eid:
+                env_counts[eid] = env_counts.get(eid, 0) + 1
+            for pid in sc.get("props") or []:
+                clean_p = str(pid or "").strip()
+                if clean_p:
+                    prop_appearances.setdefault(clean_p, []).append(s_idx)
+            for cid in sc.get("characters") or []:
+                clean_c = str(cid or "").strip()
+                if clean_c:
+                    char_appearances.setdefault(clean_c, []).append(s_idx)
 
-        bible_chars_by_id: dict[str, dict[str, Any]] = {}
-        for c in visual_bible.get("characters") or []:
-            if isinstance(c, dict):
-                cid = str(c.get("id") or "").strip()
-                if cid:
-                    bible_chars_by_id[cid] = c
+        envs_by_id = {str(e.get("id")).strip(): e for e in (visual_bible.get("environments") or []) if isinstance(e, dict) and e.get("id")}
+        props_by_id = {str(p.get("id")).strip(): p for p in (visual_bible.get("props") or []) if isinstance(p, dict) and p.get("id")}
+        chars_by_id = {str(c.get("id")).strip(): c for c in (visual_bible.get("characters") or []) if isinstance(c, dict) and c.get("id")}
 
-        recurring_cast: dict[str, dict[str, Any]] = {}
-        for cid, shot_list in char_appearances.items():
-            if len(shot_list) < 2:
-                continue
-            first_img_shot = next((idx for idx in shot_list if idx in image_bytes_map), None)
-            recurring_cast[cid] = {
-                "id": cid,
-                "fn_name": _safe_char_fn(cid),
-                "first_shot": first_img_shot if first_img_shot is not None else shot_list[0],
-                "has_ref_image": first_img_shot is not None,
-                "shots": shot_list,
-                "spec": bible_chars_by_id.get(cid, {"id": cid, "name": cid}),
-            }
-            if len(recurring_cast) >= 4:
-                break
+        # Select top reusable environments (up to 2), hero props (up to 4, even 1-shot hero props if few total), and characters (up to 3)
+        reusable_envs: dict[str, dict[str, Any]] = {}
+        for eid, _cnt in sorted(env_counts.items(), key=lambda kv: -kv[1])[:2]:
+            if eid in envs_by_id:
+                reusable_envs[eid] = {"id": eid, "fn_name": _safe_fn("drawEnv", eid), "spec": envs_by_id[eid]}
+
+        reusable_props: dict[str, dict[str, Any]] = {}
+        for pid, shots_used in sorted(prop_appearances.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:4]:
+            if pid in props_by_id:
+                reusable_props[pid] = {
+                    "id": pid,
+                    "fn_name": _safe_fn("drawProp", pid),
+                    "shots": shots_used,
+                    "spec": props_by_id[pid],
+                }
+
+        reusable_chars: dict[str, dict[str, Any]] = {}
+        for cid, shots_used in sorted(char_appearances.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:3]:
+            if cid in chars_by_id:
+                reusable_chars[cid] = {
+                    "id": cid,
+                    "fn_name": _safe_fn("drawChar", cid),
+                    "shots": shots_used,
+                    "spec": chars_by_id[cid],
+                }
 
         semaphore = asyncio.Semaphore(self.max_parallel_shots)
+        shared_constants_seed = self._extract_shared_constants(shared_js)
+        seed_const_block = f"\nSHARED CONSTANTS ALREADY DEFINED:\n{shared_constants_seed}\n" if shared_constants_seed else ""
 
-        if recurring_cast:
-            char_system_prompt = (
-                f"ROLE: Lead 2D Comic & Cartoon Character Illustrator writing ONE reusable, TV-animation-studio-grade Canvas 2D character rig for a `{style_id}` film.\n"
-                f"STYLE & MOTION DIRECTION:\n{art_direction_instructions}\n\n"
-                "100% BESPOKE, INPUT-DRIVEN CHARACTER ILLUSTRATION CRAFT (NEVER USE FIXED STOCK FACES OR GENERIC TEMPLATES!):\n"
-                "1. DRAW EVERY CHARACTER UNIQUELY FROM SCRATCH IN CANVAS 2D BEZIER/PATH2D CODE based specifically on THIS character's Visual Bible spec and THIS project's selected visual style (whether Slapstick Cartoon Cat/Mouse/Bug, Shonen/Shoujo/Chibi Anime, B&W Manga, Noir Detective, Sci-Fi Robot, Storybook Animal, Pixel Hero, or Human)! Do NOT delegate to a generic stock character template — sculpt their exact bespoke silhouette, head/jaw/snout/ears, eyes, hair/fur, outfit, hands/paws, and accessories directly in code using `DrawGrammar.inkPath` / `DrawGrammar.celShape` and painter's-order cel shading (ZERO `g.clip()`!).\n"
-                "2. BOLD VARIABLE-WEIGHT INK OUTLINES: Use dark tinted ink (`#181124`, `lineCap='round'`, `lineJoin='round'`), thick `5.0–6.2px` outer silhouette strokes, and crisp `2.0–2.5px` inner detail lines (collar seams, clothing folds, hair tufts, knuckles, chin creases).\n"
-                "3. HIGH-APPEAL 3/4 EXPRESSIVE FACE (`drawHead`):\n"
-                "   - Organic sculpted bezier cheeks, jawline, chin, distinct nose (bridge + tip shadow), and ears — NEVER a stiff symmetrical passport-photo oval.\n"
-                "   - Layered Hair: full back hair volume behind head + sculpted overlapping front bangs/spikes/bun with pointed bezier tips and a bright specular hair highlight band.\n"
-                "   - BIG Expressive Cartoon Eyes (each eye ~30–35% of face width!): sculpted bright white sclera, colored iris + darker outer ring, dynamic pupil (`pupilScale` shrinks to tiny comic pinpoint dots in `'shock'`/`'panic'`/`'rage'` with subtle red sclera stress lines!), bright white specular catchlights, thick upper lash/lid arc, and bold floating eyebrows (`browTilt`) that slam down in anger, arch high in shock, or tilt up in worry.\n"
-                "   - BOLD Sculpted Mouth (`expr`, `mouthOpen`, `jawDrop`): closed smirk/frown/grit-teeth, active talking mouth, and huge comic open scream/shock mouth with dark throat (`#3a0e1a`), sculpted white upper tooth ridge, wavy coral-pink tongue (`#e85a68`), and chin stress creases!\n"
-                "4. UNAMBIGUOUS ARM KINEMATICS, SEMANTIC `pose` PRESETS & HELD PROP HOOK (ZERO STRAITJACKET CROSSED ARMS!):\n"
-                "   - Support `acting.pose` with clean natural defaults BEFORE adding `armL`/`armR` fine-tune offsets:\n"
-                "     • `'idle'`: arms relaxed gently outward at sides (upper arm ~0.18 rad outward, forearm slightly bent naturally — NEVER crossed over chest!).\n"
-                "     • `'hold_prop'`: right arm reaches forward/outward at waist-chest height with elbow bent smoothly holding a prop in the right palm; left arm balanced naturally at side.\n"
-                "     • `'hands_on_head'`: BOTH arms lifted wide outward and elbows bent sharply inward so hands with fingers grip the sides of the head in comic panic!\n"
-                "     • `'point'`: right arm lifted forward/outward pointing clearly with extended index finger.\n"
-                "     • `'hands_up'`: both arms flung high overhead in shock/celebration.\n"
-                "     • `'hands_on_hips'`: confident/annoyed akimbo stance.\n"
-                "     • `'walk'`: opposite arm & leg swing driven cleanly by `stride`.\n"
-                "     • `'recoil'`: torso leans back, arms thrown defensively up/outward.\n"
-                "   - EXACT ANGLE SIGN RULE (CRITICAL): At `angle = 0`, an arm hangs straight DOWN (`+y`). On the left shoulder (`-62, -280`), `g.rotate(+a)` rotates OUTWARD & UP to the viewer's left (`+1.5` = horizontal left, `+2.5` = raised high). On the right shoulder (`+62, -280`), `g.rotate(-a)` rotates OUTWARD & UP to the viewer's right (`+1.5` = horizontal right, `+2.5` = raised high). NEVER twist arms inward across the chest!\n"
-                "   - REQUIRED KINEMATIC & EXPRESSION SKELETON (FOLLOW THIS EXACT STRUCTURE INSIDE YOUR CHARACTER FUNCTION):\n"
-                "     ```js\n"
-                "     const POSES = {\n"
-                "       idle:          { aL: 0.16, eL: -0.18, aR: 0.16, eR:  0.18 },\n"
-                "       hold_prop:     { aL: 0.20, eL: -0.25, aR: 0.85, eR: -0.75 },\n"
-                "       hands_on_head: { aL: 2.15, eL: -1.55, aR: 2.15, eR:  1.55 },\n"
-                "       point:         { aL: 0.18, eL: -0.20, aR: 1.45, eR:  0.12 },\n"
-                "       hands_up:      { aL: 2.65, eL: -0.25, aR: 2.65, eR:  0.25 },\n"
-                "       hands_on_hips: { aL: 0.68, eL: -1.15, aR: 0.68, eR:  1.15 },\n"
-                "       walk:          { aL: 0.15 + Math.sin(stride)*0.55, eL: -0.35, aR: 0.15 - Math.sin(stride)*0.55, eR: 0.35 },\n"
-                "       recoil:        { aL: 1.25, eL: -0.65, aR: 1.25, eR:  0.65 },\n"
-                "     };\n"
-                "     const EXPRS = {\n"
-                "       neutral:    { eH: 1.0,  pS: 1.0,  bY: 0,   bS:  0.0,  mMode: 'smile',  veins: false, sweat: false, blush: 0.15 },\n"
-                "       happy:      { eH: 0.85, pS: 1.05, bY: -6,  bS: -0.15, mMode: 'grin',   veins: false, sweat: false, blush: 0.40 },\n"
-                "       shock:      { eH: 1.38, pS: 0.28, bY: -14, bS: -0.22, mMode: 'scream', veins: true,  sweat: true,  blush: 0.05 },\n"
-                "       panic:      { eH: 1.45, pS: 0.24, bY: -16, bS:  0.25, mMode: 'scream', veins: true,  sweat: true,  blush: 0.0  },\n"
-                "       rage:       { eH: 1.05, pS: 0.40, bY:  7,  bS:  0.48, mMode: 'grit',   veins: true,  sweat: false, blush: 0.45 },\n"
-                "       smug:       { eH: 0.72, pS: 0.95, bY: -4,  bS: -0.20, mMode: 'smirk',  veins: false, sweat: false, blush: 0.15 },\n"
-                "       sad:        { eH: 0.92, pS: 1.0,  bY: -7,  bS: -0.38, mMode: 'frown',  veins: false, sweat: true,  blush: 0.20 },\n"
-                "       determined: { eH: 0.86, pS: 0.85, bY:  4,  bS:  0.30, mMode: 'grit',   veins: false, sweat: false, blush: 0.10 },\n"
-                "     };\n"
-                "     // Left arm rotates +aL (outward left); right arm rotates -aR (outward right)! NEVER cross chest!\n"
-                "     ```\n"
-                "   - HELD PROP PALM HOOK: Inside the right hand's local transform at palm `(0, 0)`, ALWAYS check `if (typeof acting.drawHandProp === 'function') { g.save(); acting.drawHandProp(g); g.restore(); }` so frying pans, plates, tools, and props sit physically gripped IN the hand and move with the arm!\n"
-                "5. CANONICAL GEOMETRY CONTRACT (440px TALL AT `scale = 1.0`):\n"
-                "   - Define ONE top-level function: `function drawChar_<id>(g, x, y, acting = {}) { ... }` where `(x, y)` is the bottom of the feet.\n"
-                "   - Draw a subtle grounded contact shadow ellipse right at `(0, 0)` ONLY when `acting.showShadow !== false` (so close-ups/behind-counter shots stay clean).\n"
-                "   - Legs/shoes `y = 0..-155` (solid tapered trousers/legs + detailed shoes with soles, hinged at hip/knee), Torso/tailored outfit `y = -150..-295` (~130px wide with collar/cuffs/folds), Shoulders `(±62, -280)` with real hands (palm + thumb + fingers), Head at neck `(0, -300)` spanning `y = -300..-440` (~140px tall head!).\n"
-                "   - Full `acting` defaults: `{ scale=1, facing=1, pose='idle', showShadow=true, lean=0, crouch=0, jumpY=0, squash=0, stride=0, armL=0, armR=0, elbowL=0, elbowR=0, headTilt=0, lookX=0, expr='neutral', eyeScale=1, pupilScale=1, blink=0, browTilt=0, jawDrop=0, mouthOpen=0, drawHandProp=null }`.\n"
-                "6. Keep the function clean (~180-260 lines, clean helper curves, no verbose comments) and put a 1-line `//` comment above the function. NEVER call `Motion.scene`, `drawShotImage`, `Math.random`, `g.filter`, or `g.clip`. Return raw executable JS only.\n\n"
-                f"{_TOOLKIT_REFERENCE}"
-            )
+        env_system_prompt = (
+            f"ROLE: Lead 2D Environment & Lighting Artist writing ONE reusable, atmospheric Canvas 2D backdrop function for a {W}x{H} `{style_id}` film.\n"
+            f"ART DIRECTION:\n{art_direction_instructions}\n"
+            f"VISUAL DIRECTION: {vd_json}{seed_const_block}\n"
+            "ENVIRONMENT CRAFT RULES:\n"
+            "1. Signature: `function drawEnv_<id>(g, t, env, opts = {}) { ... }` with a 1-line `//` comment above it.\n"
+            "2. MULTI-PLANE DEPTH & ATMOSPHERE: Paint rich multi-stop sky/wall gradients, distant atmospheric silhouettes (lineless or ultra-soft tinted strokes), "
+            "midground architectural/natural landmarks with subtle parallax driven by `opts.panX || 0` and `opts.panY || 0`, and motivated key-light shafts (`ShortcliprStyles.lightBeam`) or subtle drifting motes.\n"
+            "3. PERFORMANCE: Cache expensive static background texture/geometry with `Motion.sprite('env_<id>_static', { x: 0, y: 0, w: env.W, h: env.H }, env.k, (sg) => { ... }).draw(g)` "
+            "and animate living light, drifting clouds/dust, or parallax layers live on top!\n"
+            "4. Keep the center/upper-middle clean and uncluttered (30-40% breathing room) so foreground hero objects pop off the backdrop.\n"
+            "5. Never call `Motion.scene`, `Math.random`, `g.filter`, or `mix()`. Always pair `g.save()`/`g.restore()`. Return raw executable JS only (~90-160 lines).\n\n"
+            f"{_TOOLKIT_REFERENCE}"
+        )
 
-            async def _compile_master_char(entry: dict[str, Any]) -> str:
-                ref_img = image_bytes_map.get(entry["first_shot"]) if entry.get("has_ref_image") else None
-                char_user = (
-                    f"Write `function {entry['fn_name']}(g, x, y, acting = {{}})` for character `{entry['id']}` "
-                    f"(appearing in shots {', '.join(str(s + 1) for s in entry['shots'])}).\n"
-                    "Draw this character at FULL comic/anime studio illustration quality — sculpted bezier head/jaw/hair/face/eyes/mouth/hands/clothes, "
-                    "variable-weight ink outlines, painter's-order 2-tone cel shading (ZERO g.clip!), full POSES + EXPRS tables, and acting.drawHandProp(g).\n"
+        prop_system_prompt = (
+            f"ROLE: Lead 2D Prop, Mechanism & Concept Illustrator writing ONE reusable, studio-grade parametric Canvas 2D object rig for a `{style_id}` film.\n"
+            f"ART DIRECTION:\n{art_direction_instructions}\n"
+            f"VISUAL DIRECTION: {vd_json}{seed_const_block}\n"
+            "HERO OBJECT CRAFT RULES:\n"
+            "1. Signature: `function drawProp_<id>(g, x, y, state = {}) { ... }` centered cleanly around local `(0, 0)` (about 220-320px diameter/width at `state.scale = 1`), with a 1-line `//` comment above it.\n"
+            "2. STUDIO VISUAL DEPTH (NEVER FLAT CLIPART!): Sculpt every object with multi-stop gradients, beveled/layered sub-components, soft shadow plane, crisp specular/rim highlight, and topic-authentic surface texture or detail lines.\n"
+            "3. PARAMETRIC ANIMATION CONTROLS: Support `state.scale = 1`, `state.rot = 0`, `state.t = 0`, `state.glow = 0`, `state.openAmt = 0`, `state.highlight = 0`, "
+            "PLUS every custom parameter in `animation_params` / `moving_parts` so shots can animate internal parts smoothly without redrawing the object!\n"
+            "4. Never call `Motion.scene`, `Math.random`, `g.filter`, or `mix()`. Always pair `g.save()`/`g.restore()`. Return raw executable JS only (~110-190 lines).\n\n"
+            f"{_TOOLKIT_REFERENCE}"
+        )
+
+        char_system_prompt = (
+            f"ROLE: Lead 2D Character Illustrator writing ONE reusable, expressive Canvas 2D character rig tailored specifically to this `{style_id}` film.\n"
+            f"ART DIRECTION:\n{art_direction_instructions}\n"
+            f"VISUAL DIRECTION: {vd_json}{seed_const_block}\n"
+            "BESPOKE CHARACTER CRAFT RULES:\n"
+            "1. Signature: `function drawChar_<id>(g, x, y, acting = {}) { ... }` where `(x, y)` is the grounded base/feet at `scale = 1` (~360-440px tall for bipeds, or natural proportion for creatures/robots), with a 1-line `//` comment above it.\n"
+            "2. 100% TOPIC-NATIVE DESIGN: Match this film's exact aesthetic (lineless editorial, tactile paper, noir silhouette, expressive cartoon, anime, creature, or robot) — NEVER default to generic clipart.\n"
+            "3. SCULPTED FORMS & CLEAN SHADING: Layered silhouettes, multi-stop gradients or painter's-order 2-tone cel shading (ZERO `g.clip()` inside faces/heads!), expressive eyes/brows/mouth (or mechanical indicators for non-humans), and optional `acting.showShadow !== false` grounded shadow.\n"
+            "4. SMOOTH ACTING PARAMETERS: Support `acting = { scale=1, facing=1, t=0, pose='idle', expr='neutral', lean=0, headTilt=0, armL=0, armR=0, stride=0, squash=0, mouthOpen=0, drawHandProp=null }` with natural outward arm rotations and subtle idle breathing.\n"
+            "5. Never call `Motion.scene`, `Math.random`, `g.filter`, `g.clip()`, or `mix()`. Always pair `g.save()`/`g.restore()`. Return raw executable JS only (~130-210 lines).\n\n"
+            f"{_TOOLKIT_REFERENCE}"
+        )
+
+        async def _compile_asset(kind: str, entry: dict[str, Any]) -> tuple[str, str, str]:
+            fn_name = entry["fn_name"]
+            if kind == "env":
+                sys_p = env_system_prompt
+                usr_p = (
+                    f"Write `function {fn_name}(g, t, env, opts = {{}})` for environment `{entry['id']}`.\n"
+                    f"ENVIRONMENT SPEC: {json.dumps(entry['spec'], ensure_ascii=False, separators=(',', ':'))}"
+                )
+            elif kind == "prop":
+                sys_p = prop_system_prompt
+                usr_p = (
+                    f"Write `function {fn_name}(g, x, y, state = {{}})` for hero object `{entry['id']}` "
+                    f"(appears in shots {', '.join(str(s + 1) for s in entry['shots'])}).\n"
+                    f"OBJECT SPEC: {json.dumps(entry['spec'], ensure_ascii=False, separators=(',', ':'))}"
+                )
+            else:
+                sys_p = char_system_prompt
+                usr_p = (
+                    f"Write `function {fn_name}(g, x, y, acting = {{}})` for character `{entry['id']}` "
+                    f"(appears in shots {', '.join(str(s + 1) for s in entry['shots'])}).\n"
                     f"CHARACTER SPEC: {json.dumps(entry['spec'], ensure_ascii=False, separators=(',', ':'))}"
                 )
-                async with semaphore:
-                    try:
-                        code = await self._code_completion(
-                            char_system_prompt,
-                            char_user,
-                            min(self.max_output_tokens, 12288),
-                            label=f"Master character {entry['fn_name']}",
-                            enable_thinking=self.enable_thinking,
-                            images=[ref_img] if ref_img is not None else None,
-                            image_detail="high" if ref_img is not None else "low",
-                        )
-                    except Exception as char_err:
-                        if "OPENAI_API_KEY" in str(char_err):
-                            raise
-                        logger.warning(
-                            "deepseek.animation.master_char_failed_fallback_to_per_shot",
-                            extra={"expected_fn": entry["fn_name"], "error": str(char_err)[:300]},
-                        )
-                        return ""
-                code = self._strip_motion_scene_call(code)
-                if f"function {entry['fn_name']}" not in code:
-                    logger.warning(
-                        "deepseek.animation.master_char_missing_fn",
-                        extra={"expected_fn": entry["fn_name"]},
+            async with semaphore:
+                try:
+                    code = await self._code_completion(
+                        sys_p,
+                        usr_p,
+                        min(self.max_output_tokens, 10240),
+                        label=f"Asset {fn_name}",
+                        enable_thinking=self.enable_thinking,
                     )
-                    return ""
-                # Compile-time structural audit + 1 automatic self-repair for real LLM outputs
-                if len(code) >= 250 and ref_img is None:
-                    char_issues = self._audit_master_char(code, entry["fn_name"])
-                    if char_issues:
-                        logger.info(
-                            "deepseek.animation.master_char_audit_repair",
-                            extra={"fn_name": entry["fn_name"], "issues": char_issues},
-                        )
-                        repair_user = (
-                            f"Fix the following structural defects in `function {entry['fn_name']}(g, x, y, acting = {{}})`:\n"
-                            + "\n".join(f"- {iss}" for iss in char_issues)
-                            + f"\n\nCHARACTER SPEC: {json.dumps(entry['spec'], ensure_ascii=False, separators=(',', ':'))}\n\n"
-                            + f"CURRENT CODE TO FIX:\n```js\n{code}\n```\nReturn ONLY the complete fixed function."
-                        )
-                        async with semaphore:
-                            try:
-                                fixed = await self._code_completion(
-                                    char_system_prompt,
-                                    repair_user,
-                                    min(self.max_output_tokens, 12288),
-                                    label=f"Master character {entry['fn_name']} repair",
-                                    enable_thinking=self.enable_thinking,
-                                )
-                                fixed = self._strip_motion_scene_call(fixed)
-                                if f"function {entry['fn_name']}" in fixed:
-                                    code = fixed
-                            except Exception:
-                                logger.warning(
-                                    "deepseek.animation.master_char_repair_failed_keeping_original",
-                                    extra={"fn_name": entry["fn_name"]},
-                                    exc_info=True,
-                                )
-                return code
+                except Exception as err:
+                    if "OPENAI_API_KEY" in str(err):
+                        raise
+                    logger.warning(
+                        "deepseek.animation.asset_compile_failed",
+                        extra={"fn_name": fn_name, "kind": kind, "error": str(err)[:300]},
+                    )
+                    return kind, entry["id"], ""
+            code = self._strip_motion_scene_call(code)
+            if f"function {fn_name}" not in code:
+                logger.warning("deepseek.animation.asset_missing_fn", extra={"expected_fn": fn_name, "kind": kind})
+                return kind, entry["id"], ""
+            return kind, entry["id"], code.strip()
 
-            master_char_blocks = await _gather_cancel_on_error(
-                *(_compile_master_char(entry) for entry in recurring_cast.values())
+        asset_jobs: list[tuple[str, dict[str, Any]]] = (
+            [("env", e) for e in reusable_envs.values()]
+            + [("prop", p) for p in reusable_props.values()]
+            + [("char", c) for c in reusable_chars.values()]
+        )
+        if asset_jobs:
+            asset_results = await _gather_cancel_on_error(
+                *(_compile_asset(kind, entry) for kind, entry in asset_jobs)
             )
             valid_blocks: list[str] = []
-            for (cid, entry), block in zip(list(recurring_cast.items()), master_char_blocks, strict=True):
-                if block and block.strip():
-                    valid_blocks.append(block.strip())
+            for kind, eid, code in asset_results:
+                if code:
+                    valid_blocks.append(code)
                 else:
-                    recurring_cast.pop(cid, None)
+                    if kind == "env":
+                        reusable_envs.pop(eid, None)
+                    elif kind == "prop":
+                        reusable_props.pop(eid, None)
+                    else:
+                        reusable_chars.pop(eid, None)
             if valid_blocks:
-                combined_shared = shared_js + "\n\n// ── Master Reusable Cast Functions ──\n" + "\n\n".join(valid_blocks)
+                combined_shared = shared_js + "\n\n// ── Reusable Animated Asset Library ──\n" + "\n\n".join(valid_blocks)
                 if len(combined_shared) <= MAX_SHARED_SOURCE:
                     shared_js = combined_shared
 
@@ -1316,76 +1305,86 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
         shared_api_doc = "\n".join(
             f"- {item['signature']}" + (f" // {item['doc']}" if item["doc"] else "")
             for item in shared_signatures
-        ) or "(Draw directly with Canvas 2D + ShortcliprStyles.)"
+        ) or "(Draw directly with Canvas 2D + MotionFX + ShortcliprStyles.)"
         shared_constants = self._extract_shared_constants(shared_js)
         constants_block = f"\nSHARED CONSTANTS:\n{shared_constants}\n" if shared_constants else ""
 
-        safe_caption_y = round(logical[1] * (0.72 if aspect == "9:16" else 0.74))
-
-        # Pass 1 (screenshot-to-code): 100% static prompt across all shots for OpenAI prompt caching!
-        replicate_system_prompt = (
-            f"ROLE: Expert screenshot-to-code Canvas 2D engineer replicating a reference keyframe onto a {logical[0]}x{logical[1]} canvas.\n"
-            "GOAL (PASS 1 — STATIC VISUAL REPLICATION + REALISTIC CHARACTER PLACEMENT & SCALE, NO ANIMATION YET):\n"
-            "1. Faithfully replicate the attached image's exact scene, background, camera framing, furniture, props, lighting, and shadows in clean Canvas 2D JS.\n"
-            "2. Structure the body into named semantic local helper functions called in back-to-front order (e.g., `drawBgSky()`, `drawMidground()`, `drawCharacters()`, `drawForegroundProps()`, `drawLighting()`).\n"
-            "3. CHARACTER CONTINUITY, GROUNDING & REALISTIC SCALE (CRITICAL — NEVER TINY OR FLOATING!):\n"
-            "   - Every shared `drawChar_<id>(g, x, y, acting)` is **440px tall at `scale: 1.0`** with `(x, y)` at the **bottom of their feet**.\n"
-            f"   - ALWAYS plant standing characters ON the actual floor/rug/ground plane (`y` around `{round(logical[1]*0.68)}`–`{round(logical[1]*0.78)}`, `scale: 0.95`–`1.35` for medium/full shots; `scale: 1.5`–`2.1` with base `y` around `{round(logical[1]*0.82)}`–`{round(logical[1]*0.92)}` for close-up reaction shots!).\n"
-            "   - Characters MUST be proportional to the room & furniture (a standing person is taller than a backpack, table, or armchair — NEVER draw tiny miniature dolls, NEVER float characters near the ceiling, NEVER place characters inside a TV screen, on a window sill, or floating on walls/bookshelves!).\n"
-            "   - When sitting on a couch/bed or standing behind a table, paint the foreground table/armrest AFTER the character's lower body for true occlusion.\n"
-            "   - If `REUSE_EXISTING_CHARACTERS` lists shared `drawChar_<id>(...)`, PLACE those exact shared functions with matching `scale`, `facing`, `expr`, and pose! If `NEW_CHARACTERS_TO_DRAW` lists new character(s), draw them at the same full 440px-proportional studio quality with nested pivots.\n"
-            "4. Keep code concise (~100-180 lines, no verbose comments), deterministic (use `Motion.rng`), and CPU-fast. NEVER call `drawShotImage`, `Math.random`, `g.filter`, or `Motion.scene`.\n"
-            "5. Return ONLY raw JavaScript statements for the body of `drawShot_N(g, t, env, absoluteTime)` (no wrapper, no markdown).\n\n"
-            f"SHARED HELPERS:\n{shared_api_doc}{constants_block}\n{_TOOLKIT_REFERENCE}"
-        )
-
-        # Pass 3 (Surgical Animation): Text-only (0 image tokens!) & 100% static prompt for OpenAI prompt caching!
-        animate_system_prompt = (
-            f"ROLE: Senior 2D Motion Director animating faithful static Canvas 2D shot code on a {logical[0]}x{logical[1]} canvas (30 FPS).\n"
-            "GOAL (PASS 3 — SURGICAL ANIMATION ON TOP OF PASS 1 CODE):\n"
-            "1. SELF-CONTAINED COMPLETE OUTPUT (CRITICAL): Your output COMPLETELY REPLACES Pass 1 inside `drawShot_N`. You MUST include EVERY local helper function definition (`function drawBgSky() { ... }`, etc.) from Pass 1 in full inside your returned code — NEVER omit function bodies or assume Pass 1 functions exist outside your output! Preserve 100% of Pass 1's visual artwork, colors, silhouettes, and shared `drawChar_<id>` calls (only apply `visual_fixes` if listed).\n"
-            "2. 2.5D PARALLAX: Offset/scale background vs midground vs foreground layer functions using `depth_estimates.layers` (`parallax_speed`) and `background_regions` (`parallax_factor`) driven by `t`.\n"
-            "3. STRICT GROUNDING, SCALE & OCCLUSION: Verify every `drawChar_<id>(g, x, y, acting)` has realistic scale (`>= 0.9` for standing/medium, `>= 1.4` for close-ups) and grounded feet `(x, y)` on a real floor/surface (NEVER floating near the ceiling, NEVER tiny dolls, NEVER inside TVs/walls!). Keep draw call order faithful to `occlusion_relationships` (`back_id` ALWAYS before `front_id`).\n"
-            "4. FULL PHYSICAL CHARACTER ACTING & EXPRESSIONS (NO STIFF BLINKING STATUES!): Actively animate EVERY character's limbs, body, and face across `t` using Setup → Anticipation → Action/Reaction beats: swing/raise/point arms (`armL`, `armR`, `elbowL`, `elbowR`), walk/shift weight/recoil (`stride`, `lean`, `crouch`, `jumpY`, `squash`), tilt/nod head (`headTilt`, `lookX`), animate speaking/reacting mouth (`mouthOpen`, `jawDrop`), and push bold cartoon/anime expressions (`expr`, `browTilt`, `eyeScale`, `pupilScale`) matching the narration beat!\n"
-            "5. INDEPENDENT OBJECTS & ANCHORS: Animate every movable entry in `objects[]` around its exact `pivot` with `motion_type`/`motion_vector`, and originate light beams/particles from `animation_anchors[]` & `light_source`.\n"
-            f"6. Keep characters' faces cleanly above y={safe_caption_y} while their feet rest naturally on the ground/floor. Pair every `g.save()`/`g.restore()`. NEVER call `drawShotImage`, `Math.random`, `g.filter`, or `mix()`.\n"
-            "7. Return ONLY raw JavaScript statements for the body of `drawShot_N(g, t, env, absoluteTime)` (no wrapper, no markdown).\n\n"
-            f"STYLE & MOTION DIRECTION:\n{art_direction_instructions}\n\n"
-            f"SHARED HELPERS:\n{shared_api_doc}{constants_block}\n{_TOOLKIT_REFERENCE}"
-        )
-
-        # Pure coded shots (100% prompt-to-code studio 2D animation)
-        coded_system_prompt = (
-            f"ROLE: Lead 2D Animation Director & Illustrator writing ONE complete, TV-broadcast-quality Canvas 2D shot ({logical[0]}x{logical[1]}, 30 FPS, `{style_id}`).\n"
+        # ── 3. Parallel Shot Choreographers (Pure Animation, Magic Move & Word Sync) ──
+        shot_system_prompt = (
+            f"ROLE: Lead 2D Motion Director & Cinematographer writing ONE studio-grade animated shot ({W}x{H}, 30 FPS, `{style_id}`).\n"
+            f"VISUAL METAPHOR: {visual_metaphor or 'evolving topic-native world'}\n"
+            f"MOTION PERSONALITY: {json.dumps(motion_personality, ensure_ascii=False, separators=(',', ':'))}\n"
             f"VISUAL DIRECTION: {vd_json}\n"
-            f"STYLE & MOTION DIRECTION:\n{art_direction_instructions}\n\n"
-            "PURE-CODE STUDIO 2D ILLUSTRATION, FRAMING & ANIMATION RULES (CRITICAL):\n"
-            "1. TV CARTOON FIGURE-GROUND SEPARATION (ZERO FLAT 2005 FLASH CLIPART!):\n"
-            "   - `drawBackground()`: Paint rich multi-stop gradients, soft atmospheric room/sky planes, warm window glow/sunbeams, or dynamic spinning orange/gold comic radial speed-bursts for intense close-ups — NEVER flat solid pastel `fillRect` walls with harsh thin black wireframe cabinet rectangles! Keep far background details soft/lineless (or low-opacity tinted strokes) so foreground characters POP!\n"
-            "   - `drawMidground()` & `drawForegroundOcclusion()`: Paint richly shaded perspective furniture/counters/props with warm/cool gradients, cel shadow planes, and dark edge vignette.\n"
-            "   - `drawCharacters()`: Reuse shared `drawChar_<id>(g, x, y, acting)` (and draw any shot-only new character/pet at the SAME sculpted bezier comic quality with bold `5px` ink outlines, big expressive eyes, and ZERO `g.clip()`).\n"
-            "   - `drawLightingAndFX()`: Motivated key-light shafts (`ShortcliprStyles.lightBeam`), warm rim glow, steam/dust particles, comic speed lines, sweat drops, or impact bursts synced to the peak beat!\n"
-            "2. MANDATORY `STAGE_GEO.frameChar(...)` FRAMING (ZERO FLOATING CHARACTERS — EVER!):\n"
-            "   - ALWAYS compute every character's `y`, `scale`, and `showShadow` via `const f = STAGE_GEO.frameChar(SHOT_SCALE);` — NEVER guess random y numbers!\n"
-            "   - `extreme_closeup` / `close_up`: **DO NOT draw a floor or full room elevation!** Use `const f = STAGE_GEO.frameChar('extreme_closeup')` (or `'close_up'`) so the character's chest, expressive face & hands fill 70%–88% of screen cleanly above `STAGE_GEO.safeCaptionY`, over a dramatic spinning comic radial burst / speed-line / moody spotlight backdrop!\n"
-            "   - `medium` (waist-up / chest-up): Use `const f = STAGE_GEO.frameChar('medium')`, then paint a bold foreground counter/table/stove edge AFTER `drawCharacters()` starting at `STAGE_GEO.counterTopY` so they stand naturally behind it with hands interacting right at counter level!\n"
-            "   - `wide` / `establishing`: Draw a perspective floor from `STAGE_GEO.floorTopY` down to `STAGE_GEO.H`. Plant standing characters using `const f = STAGE_GEO.frameChar('wide')` so feet land solidly on the open floor at `STAGE_GEO.floorStandY` — **NEVER place feet above `STAGE_GEO.floorTopY` and NEVER stand on top of a stove, counter, table, or wall!** If behind furniture, draw the character FIRST at `STAGE_GEO.floorStandY`, then paint the stove/counter AFTER!\n"
-            "3. NATURAL POSES, HELD PROPS & 12-PRINCIPLES ACTING (USE `ComicRig.act(...)`!):\n"
-            "   - ALWAYS drive hero character acting with `const a = ComicRig.act(t, shotDur, { setup: {...}, antic: { u: 0.30, ... }, action: { u: 0.50, ... }, settle: { u: 0.78, ... } });` and pass `{ ...a, scale: f.scale, showShadow: f.showShadow, speaking: true/false, drawHandProp }` into `drawChar_<id>(g, x, f.y, acting)`! That guarantees smooth Setup -> Anticipation -> Overshoot Action -> Settle + automatic living breathing, natural eye blinks, lip-sync, and panic tremor!\n"
-            "   - Whenever a character holds or swings a prop (frying pan, plate, spatula, cup, phone), pass `drawHandProp: (g) => { ... }` inside `acting` so the prop is physically gripped IN their hand and moves with their arm!\n"
-            "   - On `extreme_closeup` / `close_up` panic/shock/rage/impact beats, paint `ComicRig.radialBurst(...)` + `DrawGrammar.speedLines(...)` behind the hero, pop `DrawGrammar.comicSfx(g, x, y, '<STORY_SFX>', { t, pop })` on the punchline frame, and apply a motivated `ShortcliprStyles.cameraRig` push-in/punch/shake!\n"
-            "   - **100% BESPOKE INPUT-DRIVEN ENVIRONMENTS:** Paint EVERY room, city, canyon, rooftop, spaceship, lab, forest, or infographic layout uniquely from scratch in Canvas 2D code specifically for THIS shot's script and visual style — layered depth, custom props, lighting shafts, and `DrawGrammar` textures (`halftone`, `crosshatch`, `driftParticles`, `energyAura`, `smearTrail`, `squashStretch`) — NEVER reuse hardcoded stock backgrounds!\n"
-            "4. Pair every `g.save()`/`g.restore()`. Use deterministic `Motion.rng` (NEVER `Math.random`, `g.filter`, `drawShotImage`, `mix()`, or `Motion.scene`).\n"
-            "5. Return ONLY raw executable JS statements for the body of `drawShot_N(g, t, env, absoluteTime)` (no wrapper, no markdown).\n\n"
+            f"ART DIRECTION:\n{art_direction_instructions}\n\n"
+            "SHOT CHOREOGRAPHY RULES (CRITICAL — MAKE IT FEEL ALIVE, SUBTLE & MAGNETIC):\n"
+            "1. REUSE THE SHARED ASSET LIBRARY FIRST: Call the pre-built `drawEnv_<id>`, `drawProp_<id>`, and `drawChar_<id>` functions listed under `SHARED HELPERS`! "
+            "Spend your code budget on **choreography, smooth movement, lighting, secondary motion, and visual storytelling**, NOT crudely redrawing assets from scratch.\n"
+            "2. MAGIC MOVE CONTINUITY (`ENTRY_ANCHORS` -> `EXIT_ANCHORS`): When pixel anchors are provided for an object, start it at its EXACT `entry` `(x, y, scale, rot)` "
+            "and smoothly glide it with `MotionFX.glideTransform(g, t, [[0, ...], [triggerT, ...], [dur, ...]], (g, pose) => ...)` to its `exit` `(x, y, scale, rot)` as new explanatory visuals pop in around it!\n"
+            "3. PROGRESSIVE DISCLOSURE & WORD-SYNCED REVEAL (`TRIGGER_T`): Never show every detail static on frame 0! Open clean/intriguing, then land the main reveal, glide, cutaway (`MotionFX.splitReveal`), "
+            "spotlight (`MotionFX.focusDim`), or staggered cascade (`MotionFX.staggerProgress` + `MotionFX.popIn`) right on `TRIGGER_T`!\n"
+            "4. SUBTLETY + CONTRAST (RESPECT `IS_PEAK_ACCENT`):\n"
+            "   - When `IS_PEAK_ACCENT` is `false`: keep motion graceful, weighted, and spacious (`MotionFX.glideTransform`, `MotionFX.popIn`, `MotionFX.breathe`, `MotionFX.focusDim`, `ShortcliprStyles.flowPath`, `ShortcliprStyles.zoomLens`, slow 4-8% `ShortcliprStyles.cameraRig` drift with `Motion.noise1`).\n"
+            "   - When `IS_PEAK_ACCENT` is `true`: you may land ONE memorable high-impact beat (`MotionFX.slamIn` + `MotionFX.slamShake` or a crisp camera punch-in + `MotionFX.shockwave`) synced to `TRIGGER_T`!\n"
+            f"5. CLEAN COMPOSITION & FINISH: Keep focal visuals cleanly above `y = {safe_caption_y}` (caption safe zone) with 30-40% negative space. "
+            "Always wrap camera transforms in `g.save()`/`g.restore()` and finish with subtle `MotionFX.cinemaFrame(g, env, t, { lightColor, vignette: 0.24 })`.\n"
+            "6. DETERMINISTIC & SAFE: Pair every `g.save()`/`g.restore()`. NEVER use `Math.random`, `g.filter`, `drawShotImage`, `mix()`, or `Motion.scene`.\n"
+            "7. Return ONLY raw executable JS statements for the body of `drawShot_N(g, t, env, absoluteTime)` (no function wrapper, no markdown).\n\n"
             f"SHARED HELPERS:\n{shared_api_doc}{constants_block}\n{_TOOLKIT_REFERENCE}\n\n{_CRAFT_REFERENCE_SNIPPET}"
         )
+
+        def _anchors_to_pixels(raw_anchors: Any) -> dict[str, dict[str, Any]]:
+            if not isinstance(raw_anchors, dict):
+                return {}
+            out: dict[str, dict[str, Any]] = {}
+            for eid, spec in raw_anchors.items():
+                if not isinstance(spec, dict):
+                    continue
+                out[str(eid)] = {
+                    "x": round(float(spec.get("x", 0.5)) * W),
+                    "y": round(float(spec.get("y", 0.45)) * H),
+                    "scale": round(float(spec.get("scale", 1.0)), 3),
+                    "rot": round(float(spec.get("rot", 0.0)), 3),
+                }
+            return out
 
         async def compile_one(scene: dict[str, Any]) -> dict[str, Any]:
             start_s = scene["start_frame"] / 30
             end_s = scene["end_frame"] / 30
-            shot_dur = end_s - start_s
+            shot_dur = max(0.2, end_s - start_s)
+            shot_idx = int(scene["index"])
             shot_visual_context = self._shot_visual_context(visual_bible, scene)
             compact_scene = self._compact_scene_for_prompt(scene)
+
+            trigger_t = scene.get("trigger_t")
+            if not isinstance(trigger_t, (int, float)) or isinstance(trigger_t, bool):
+                trigger_t = round(shot_dur * 0.36, 3)
+            trigger_word = str(scene.get("trigger_word") or "").strip()
+            is_peak = bool(scene.get("is_peak_accent", False))
+
+            reuse_lines: list[str] = []
+            eid = str(scene.get("environment") or "").strip()
+            if eid in reusable_envs:
+                reuse_lines.append(f"ENVIRONMENT: `{reusable_envs[eid]['fn_name']}(g, t, env, {{ panX, panY }})`")
+            shot_props = [str(p).strip() for p in (scene.get("props") or []) if str(p).strip()]
+            prop_calls = [f"`{reusable_props[p]['fn_name']}(g, x, y, state)` (for '{p}')" for p in shot_props if p in reusable_props]
+            if prop_calls:
+                reuse_lines.append("HERO OBJECTS TO REUSE: " + ", ".join(prop_calls))
+            shot_chars = [str(c).strip() for c in (scene.get("characters") or []) if str(c).strip()]
+            char_calls = [f"`{reusable_chars[c]['fn_name']}(g, x, y, acting)` (for '{c}')" for c in shot_chars if c in reusable_chars]
+            if char_calls:
+                reuse_lines.append("CHARACTERS TO REUSE: " + ", ".join(char_calls))
+            reuse_block = ("\n" + "\n".join(reuse_lines) + "\n") if reuse_lines else ""
+
+            entry_px = _anchors_to_pixels(scene.get("entry_anchors"))
+            exit_px = _anchors_to_pixels(scene.get("exit_anchors"))
+            anchors_block = ""
+            if entry_px or exit_px:
+                anchors_block = (
+                    f"\nMAGIC MOVE PIXEL ANCHORS (logical {W}x{H}):\n"
+                    f"  ENTRY_ANCHORS: {json.dumps(entry_px, separators=(',', ':'))}\n"
+                    f"  EXIT_ANCHORS:  {json.dumps(exit_px, separators=(',', ':'))}\n"
+                )
 
             mechanism_rules = ""
             if scene.get("mechanism_actions"):
@@ -1393,137 +1392,24 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
                     f"\nMECHANISMS: `mechanismActions`/`mechanisms` injected; use `const rawP = Ease.clamp(Ease.seg(t, 0, {shot_dur:.3f}));`.\n"
                 )
 
-            shot_idx = int(scene["index"])
-            ref_image = image_bytes_map.get(shot_idx)
-
-            # Build explicit per-shot Character Signal: which characters to REUSE via shared code vs draw NEW!
-            shot_char_ids = [str(c).strip() for c in (scene.get("characters") or []) if str(c).strip()]
-            reuse_calls = [
-                f"{recurring_cast[cid]['fn_name']}(g, x, y, acting) [for character '{cid}']"
-                for cid in shot_char_ids
-                if cid in recurring_cast
-            ]
-            new_char_ids = [cid for cid in shot_char_ids if cid not in recurring_cast]
-            char_signal_lines: list[str] = []
-            if reuse_calls:
-                char_signal_lines.append("REUSE_EXISTING_CHARACTERS: " + "; ".join(reuse_calls))
-            if new_char_ids:
-                char_signal_lines.append(
-                    "NEW_CHARACTERS_TO_DRAW: " + ", ".join(new_char_ids) + " (draw fresh at full sculpted comic/anime studio illustration quality from the character spec — never geometric shapes)"
-                )
-            char_signal_block = ("\n" + "\n".join(char_signal_lines) + "\n") if char_signal_lines else ""
+            shot_user_prompt = (
+                f"Write `drawShot_{shot_idx}` ({start_s:.2f}s-{end_s:.2f}s, local duration `t` in 0..{shot_dur:.2f}s).\n"
+                f"TRIGGER_T = {trigger_t:.2f}s (spoken trigger word: '{trigger_word or 'key reveal'}') | IS_PEAK_ACCENT = {str(is_peak).lower()}\n"
+                f"SHOT_SCALE = '{scene.get('shot_scale', 'medium')}' | TRANSITION_OUT = '{scene.get('transition_out', 'match_glide')}'"
+                f"{reuse_block}{anchors_block}{mechanism_rules}\n"
+                f"REFS: {json.dumps(shot_visual_context, ensure_ascii=False, separators=(',', ':'))}\n"
+                f"SHOT BLUEPRINT: {json.dumps(compact_scene, ensure_ascii=False, separators=(',', ':'))}"
+            )
 
             async with semaphore:
-                if ref_image is not None:
-                    # PASS 1: Pure screenshot-to-code static layered Canvas 2D replication (detail="high")
-                    pass1_user = (
-                        f"Replicate this reference image's scene faithfully as static layered Canvas 2D code for `drawShot_{shot_idx}` "
-                        f"({logical[0]}x{logical[1]}). Plant standing characters' feet on the floor/ground (`y` ~ 1080–1240, `scale` 0.95–1.35 for medium/full or 1.5–2.1 for close-ups) "
-                        f"so their faces stay cleanly above y={safe_caption_y} — NEVER shrink characters or float them near the ceiling, windows, TV screens, or shelves.\n"
-                        f"Purpose: {scene.get('purpose', '')} | Pose/Expr: {scene.get('subject_pose', '')}"
-                        f"{char_signal_block}"
-                    )
-                    static_body = await self._code_completion(
-                        replicate_system_prompt,
-                        pass1_user,
-                        min(self.max_output_tokens, 12288),
-                        label=f"Shot {shot_idx + 1} pass1 screenshot-to-code",
-                        enable_thinking=self.enable_thinking,
-                        images=[ref_image],
-                        image_detail="high",
-                    )
-                    static_body = self._unwrap_shot_body(static_body, shot_idx)
-
-                    # PASS 2: Joint Image (detail="low", 85 tokens) + Pass 1 Code Analysis
-                    va: dict[str, Any] = {}
-                    if image_analyzer is not None and hasattr(image_analyzer, "analyze_image_and_code"):
-                        va = await image_analyzer.analyze_image_and_code(
-                            shot_index=shot_idx,
-                            image_bytes=ref_image[0],
-                            mime_type=ref_image[1],
-                            static_code=static_body,
-                            scene=scene,
-                        )
-                        if str(shot_idx) in assets_map and isinstance(assets_map[str(shot_idx)], dict):
-                            assets_map[str(shot_idx)]["visual_analysis"] = va
-                    elif isinstance(assets_map.get(str(shot_idx)), dict):
-                        va = assets_map[str(shot_idx)].get("visual_analysis") or {}
-
-                    # PASS 3: Surgical Animation (TEXT-ONLY, 0 image tokens!)
-                    va_json = json.dumps(va, ensure_ascii=False, separators=(",", ":")) if va else "{}"
-                    pass3_user = (
-                        f"Animate `drawShot_{shot_idx}` ({start_s:.2f}s–{end_s:.2f}s, local duration {shot_dur:.2f}s).\n"
-                        f"Beat: {scene.get('narration_beat', '')} | Camera: {scene.get('camera_motion', scene.get('camera', ''))} | "
-                        f"Visual change: {scene.get('visual_change', '')}"
-                        f"{char_signal_block}{mechanism_rules}\n"
-                        f"IMAGE+CODE ANALYSIS BLUEPRINT:\n{va_json}\n\n"
-                        f"PASS 1 STATIC CANVAS 2D CODE TO ANIMATE:\n```js\n{static_body}\n```"
-                    )
-                    body = await self._code_completion(
-                        animate_system_prompt,
-                        pass3_user,
-                        min(self.max_output_tokens, 12288),
-                        label=f"Shot {shot_idx + 1} pass3 animate",
-                        enable_thinking=self.enable_thinking,
-                        images=None,
-                    )
-                    body = self._unwrap_shot_body(body, shot_idx)
-                    body = self._ensure_pass1_helpers_preserved(static_body, body)
-                else:
-                    # Pure coded Canvas 2D shot (100% prompt-to-code)
-                    shot_scale_str = str(scene.get("shot_scale") or "medium").strip().lower()
-                    shot_user_prompt = (
-                        f"Write `drawShot_{shot_idx}` ({start_s:.2f}s–{end_s:.2f}s, dur {shot_dur:.2f}s, shot_scale='{shot_scale_str}').\n"
-                        f"MANDATORY FRAMING: Use `const f = STAGE_GEO.frameChar('{shot_scale_str}');` for hero character placement, pass semantic `pose` + vivid `expr` + `drawHandProp` when holding any prop."
-                        f"{char_signal_block}{mechanism_rules}\n"
-                        f"REFS: {json.dumps(shot_visual_context, ensure_ascii=False, separators=(',', ':'))}\n"
-                        f"SHOT: {json.dumps(compact_scene, ensure_ascii=False, separators=(',', ':'))}"
-                    )
-                    body = await self._code_completion(
-                        coded_system_prompt,
-                        shot_user_prompt,
-                        min(self.max_output_tokens, 12288),
-                        label=f"Shot {shot_idx + 1} (coded)",
-                        enable_thinking=self.enable_thinking,
-                    )
-                    body = self._unwrap_shot_body(body, shot_idx)
-                    # Compile-time grounding & framing audit + 1 automatic self-repair for real LLM outputs
-                    shot_char_fns = [
-                        recurring_cast[cid]["fn_name"]
-                        for cid in shot_char_ids
-                        if cid in recurring_cast
-                    ]
-                    if len(body) >= 250 and shot_char_fns:
-                        shot_issues = self._audit_shot_code(body, scene, logical, shot_char_fns)
-                        if shot_issues:
-                            logger.info(
-                                "deepseek.animation.shot_audit_repair",
-                                extra={"shot_index": shot_idx, "issues": shot_issues},
-                            )
-                            repair_shot_user = (
-                                f"Fix these framing/grounding/acting defects in `drawShot_{shot_idx}` (shot_scale='{shot_scale_str}'):\n"
-                                + "\n".join(f"- {iss}" for iss in shot_issues)
-                                + f"\n\nSHOT SPEC: {json.dumps(compact_scene, ensure_ascii=False, separators=(',', ':'))}\n\n"
-                                + f"CURRENT CODE TO FIX:\n```js\n{body}\n```\nReturn ONLY the complete fixed statements for `drawShot_{shot_idx}`."
-                            )
-                            try:
-                                fixed_body = await self._code_completion(
-                                    coded_system_prompt,
-                                    repair_shot_user,
-                                    min(self.max_output_tokens, 12288),
-                                    label=f"Shot {shot_idx + 1} (coded audit repair)",
-                                    enable_thinking=self.enable_thinking,
-                                )
-                                fixed_body = self._unwrap_shot_body(fixed_body, shot_idx)
-                                if fixed_body and len(fixed_body) <= MAX_SHOT_SOURCE:
-                                    body = fixed_body
-                            except Exception:
-                                logger.warning(
-                                    "deepseek.animation.shot_audit_repair_failed_keeping_original",
-                                    extra={"shot_index": shot_idx},
-                                    exc_info=True,
-                                )
-
+                body = await self._code_completion(
+                    shot_system_prompt,
+                    shot_user_prompt,
+                    min(self.max_output_tokens, 12288),
+                    label=f"Shot {shot_idx + 1} choreography",
+                    enable_thinking=self.enable_thinking,
+                )
+                body = self._unwrap_shot_body(body, shot_idx)
                 if not isinstance(body, str) or len(body) > MAX_SHOT_SOURCE:
                     raise ValueError(f"Shot {shot_idx + 1} source length is outside allowed bounds")
 
@@ -1671,7 +1557,7 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
         function_specs, function_registry = self._build_function_metadata(final_signatures, compiled)
 
         result = {
-            "compiler_version": "studio-image-to-code-v5",
+            "compiler_version": "unified-motionfx-studio-v6",
             "runtime_contract_version": 2,
             "scene_js": source,
             "style": style_id,
@@ -1944,23 +1830,34 @@ RULES:
                 f"function drawShot_{index}(g,t,env,absoluteTime) {{\n"
                 f"const mechanismActions = {mechanism_actions_js};\n"
                 f"const mechanisms = {mechanisms_js};\n"
-                f"__shortcliprBaseBackdrop(g, env);\n"
+                f"__shortcliprBaseBackdrop(g, env, absoluteTime);\n"
                 f"{shot['draw_body']}\n}}"
             )
             name = re.sub(r"[^a-zA-Z0-9 _-]", "", shot["name"]).replace("'", "")[:60]
             ranges.append(f"[{start:.6f},{end:.6f},'{name}']")
-            transition = shot.get("transition_out", "cut")
-            if transition not in {"cut", "wipe", "iris", "paper", "fade", "zoom", "whip"}:
-                transition = "cut"
+            raw_transition = str(shot.get("transition_out") or "cut").strip().lower()
+            transition_aliases = {
+                "zoom_through": ("zoom", 0.36),
+                "whip_pan": ("whip", 0.32),
+                "crossfade": ("fade", 0.38),
+                "match_glide": ("fade", 0.18),
+            }
+            if raw_transition in transition_aliases:
+                transition, trans_dur = transition_aliases[raw_transition]
+            elif raw_transition in {"cut", "wipe", "iris", "paper", "fade", "zoom", "whip"}:
+                transition, trans_dur = raw_transition, 0.40
+            else:
+                transition, trans_dur = "cut", 0.0
             is_last = idx == len(shots) - 1
             cond = f"t >= {start:.6f}" if is_last else f"t >= {start:.6f} && t < {end:.6f}"
             block = f"if ({cond}) {{ const local=Math.max(0,t-{start:.6f}); drawShot_{index}(g,local,env,t); "
-            if not is_last and transition != "cut":
-                transition_start = max(0.0, end - start - 0.42)
+            if not is_last and transition != "cut" and trans_dur > 0:
+                eff_dur = min(trans_dur, max(0.08, (end - start) * 0.35))
+                transition_start = max(0.0, end - start - eff_dur)
                 next_index = shots[idx + 1]["index"]
                 block += (
                     f"if(local>{transition_start:.6f}){{const p=Ease.seg(local,{transition_start:.6f},{end-start:.6f});"
-                    f"const next=Motion.layer(env,'transition-{index}',(ng)=>drawShot_{next_index}(ng,p*0.42,env,t));"
+                    f"const next=Motion.layer(env,'transition-{index}',(ng)=>drawShot_{next_index}(ng,p*{eff_dur:.3f},env,t));"
                     f"ShortcliprStyles.transition(g,env,next,p,'{transition}');}}"
                 )
             dispatch.append(block + "return; }")
@@ -2008,7 +1905,7 @@ RULES:
                 "roundedCard", "badge", "zoomLens", "compareCard", "graphGrid", "kineticHighlight",
                 "animatedChart", "timelineTrack", "calloutBracket", "morphPoly",
                 "flowPath", "particles", "camera", "cameraRig",
-                "speedLines", "dustBurst", "impactFlash", "impactShake", "rackFocus",
+                "speedLines", "dustBurst", "impactFlash", "impactShake", "rackFocus", "smearStreak",
                 "editorialShape", "editorialLight", "isoProject", "isoBox", "isoLine",
                 "paperLayer", "paperPolygon", "paperEllipse", "paperParallax",
                 "halftone", "pixelSnap", "mechanismPose", "paperBackground", "paperShadow",
@@ -2033,7 +1930,7 @@ RULES:
             if "mix" not in shared_declared else ""
         )
         motion_exports = [
-            name for name in ("rng", "noise1", "keys", "shake")
+            name for name in ("rng", "noise1", "keys", "shake", "sprite", "layer", "drawLayer", "quad")
             if name not in shared_declared and name not in style_exports and name not in ease_exports
         ]
         motion_bindings = (
@@ -2419,7 +2316,7 @@ RULES:
             f"// Visual style: {style_id}\n"
             f"{preamble}{shared_js}\n{function_source}\n"
             "Motion.scene({\n"
-            "  uses: ['styles/shortclipr.js'],\n"
+            "  uses: ['styles/shortclipr.js', 'styles/motion-fx.js'],\n"
             "  fps: 30,\n"
             f"  duration: {duration},\n"
             f"  logical: {json.dumps(logical)},\n"
