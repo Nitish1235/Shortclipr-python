@@ -79,6 +79,8 @@ VISUAL_LANGUAGES: dict[str, VisualLanguageSpec] = {
         primitives=(
             "- `StudioKit.roomBackdrop(g, env, t, 'cozy_living_room' | 'night_bedroom' | 'sunny_park')` (floor line at y=1382)\n"
             "- `ComicRig.drawCharacter(g, x, y, spec, acting)` — origin `(x, y)` is FEET on floor (`y` ~1460..1540), `scale: 1.5..1.8`\n"
+            "  - **Unique FaceDNA (`spec.dna`)**: sculpt a bespoke face per character while keeping full auto-blink/gaze/lip-sync/expression control:\n"
+            "    `dna: { headWidth: 0.78..1.24, headHeight: 0.82..1.25, jawWidth: 0.58..1.22, cheekFullness: 0.68..1.25, chinRoundness: 0.25..1.15, eyeShape: 'round'|'almond'|'narrow'|'minimal_dot'|'wide_oval', noseShape: 'button'|'sharp_anime'|'straight_bridge'|'minimal_shadow'|'wide_round'|'hooked', browWeight: 0.6..1.7, wrinkles: 0..1, mustache: 'none'|'handlebar'|'walrus'|'thin', beard: 'none'|'stubble'|'goatee'|'full', glasses: 'none'|'round'|'square', hat: 'none'|'toque'|'beanie'|'fedora'|'cap'|'crown', hatColor, renderStyle: 'cel_ink'|'editorial_flat'|'painterly_soft'|'anime_crisp' }` (plus `hairStyle: 'bald'|'spiky'|'bob'|'bun'|'ponytail'|'swept'|'curly'` and optional `spec.drawOverlay(g, anchors, acting)` for scars/monocles/earrings)\n"
             "  - `expr`: 'neutral'|'happy'|'laugh'|'shock'|'panic'|'rage'|'smug'|'sad'|'deadpan'|'determined'\n"
             "  - `pose`: 'idle'|'hold_prop'|'hands_on_head'|'point'|'hands_up'|'hands_on_hips'|'walk'|'recoil'|'shrug'\n"
             "- `ComicRig.drawPet(g, x, y, { fur, belly, collar }, { t, scale: 1.3, expr: 'happy'|'shock'|'proud' })`\n"

@@ -462,9 +462,49 @@
         g.restore();
     }
 
-    /* ── Helper: Sculpted Expressive Comic/Cartoon Head & Face (ZERO g.clip()!) ── */
+    /* ── Helper: Continuous Parametric FaceDNA Rig (Infinite Face Structures, 100% Code-Controlled Animation) ── */
+    function resolveFaceDNA(spec) {
+        const s = spec || {};
+        const d = (s.dna && typeof s.dna === 'object') ? s.dna : {};
+        const preset = String(s.faceStyle || s.headStyle || d.faceStyle || 'round_cartoon').toLowerCase().trim();
+        const base =
+            (preset === 'anime' || preset === 'anime_sharp')
+                ? { headWidth: 0.94, headHeight: 1.04, jawWidth: 0.36, cheekFullness: 0.86, chinRoundness: 0.12, eyeShape: 'almond', eyeScaleX: 1.0, eyeScaleY: 0.78, eyeTilt: 0.09, eyeSpacing: 1.0, noseShape: 'minimal_shadow', browWeight: 0.85, renderStyle: 'anime_crisp' }
+            : (preset === 'editorial' || preset === 'minimal' || preset === 'editorial_minimal')
+                ? { headWidth: 0.88, headHeight: 1.02, jawWidth: 0.72, cheekFullness: 0.88, chinRoundness: 0.82, eyeShape: 'minimal_dot', eyeScaleX: 0.85, eyeScaleY: 0.95, eyeTilt: 0, eyeSpacing: 0.92, noseShape: 'minimal_shadow', browWeight: 0.72, renderStyle: 'editorial_flat' }
+            : (preset === 'angular' || preset === 'hero' || preset === 'angular_comic')
+                ? { headWidth: 1.0, headHeight: 1.04, jawWidth: 0.96, cheekFullness: 0.90, chinRoundness: 0.88, eyeShape: 'narrow', eyeScaleX: 0.95, eyeScaleY: 0.62, eyeTilt: 0.04, eyeSpacing: 1.0, noseShape: 'straight_bridge', browWeight: 1.35, renderStyle: 'cel_ink' }
+            : (preset === 'oval' || preset === 'indie' || preset === 'storybook' || preset === 'oval_indie')
+                ? { headWidth: 0.92, headHeight: 1.12, jawWidth: 0.62, cheekFullness: 1.04, chinRoundness: 0.62, eyeShape: 'wide_oval', eyeScaleX: 0.72, eyeScaleY: 0.82, eyeTilt: 0, eyeSpacing: 0.92, noseShape: 'button', browWeight: 0.95, renderStyle: 'painterly_soft' }
+            : { headWidth: 1.0, headHeight: 1.0, jawWidth: 0.70, cheekFullness: 1.06, chinRoundness: 0.58, eyeShape: 'round', eyeScaleX: 1.0, eyeScaleY: 1.0, eyeTilt: 0, eyeSpacing: 1.0, noseShape: 'button', browWeight: 1.0, renderStyle: 'cel_ink' };
+
+        const num = (v, fb, lo, hi) => clamp(Number.isFinite(Number(v)) ? Number(v) : fb, lo, hi);
+        return {
+            headWidth: num(d.headWidth, base.headWidth, 0.76, 1.24),
+            headHeight: num(d.headHeight, base.headHeight, 0.84, 1.26),
+            jawWidth: num(d.jawWidth, base.jawWidth, 0.28, 1.08),
+            cheekFullness: num(d.cheekFullness, base.cheekFullness, 0.65, 1.30),
+            chinRoundness: num(d.chinRoundness, base.chinRoundness, 0.0, 1.0),
+            eyeShape: String(d.eyeShape || base.eyeShape).toLowerCase(),
+            eyeScaleX: num(d.eyeScaleX, base.eyeScaleX, 0.55, 1.38),
+            eyeScaleY: num(d.eyeScaleY, base.eyeScaleY, 0.45, 1.38),
+            eyeTilt: num(d.eyeTilt, base.eyeTilt, -0.24, 0.24),
+            eyeSpacing: num(d.eyeSpacing, base.eyeSpacing, 0.78, 1.24),
+            noseShape: String(d.noseShape || base.noseShape).toLowerCase(),
+            browWeight: num(d.browWeight, base.browWeight, 0.45, 2.0),
+            wrinkles: num(d.wrinkles ?? s.wrinkles, 0, 0, 1),
+            mustache: String(d.mustache || s.mustache || 'none').toLowerCase(),
+            beard: String(d.beard || s.beard || 'none').toLowerCase(),
+            glasses: d.glasses ?? s.glasses ?? 'none',
+            hat: String(d.hat || s.hat || 'none').toLowerCase(),
+            hatColor: d.hatColor || s.hatColor || '#ffffff',
+            freckles: Boolean(d.freckles ?? s.freckles),
+            renderStyle: String(d.renderStyle || base.renderStyle).toLowerCase(),
+        };
+    }
+
     function drawHead(g, spec, acting, ink) {
-        const headStyle = spec.headStyle || 'expressive';
+        const dna = resolveFaceDNA(spec);
         const hairStyle = spec.hairStyle || 'short_messy';
         const skin = spec.skin || '#f4c29f';
         const skinShade = spec.skinShade || shadeHex(skin, -0.18);
@@ -472,14 +512,19 @@
         const hairDark = shadeHex(hair, -0.26);
         const hairLight = shadeHex(hair, 0.34);
         const irisColor = spec.iris || '#3b7dd8';
-        const inkW = Number(spec.inkWidth) || 5.2;
+        const baseInkW = Number(spec.inkWidth) || 5.2;
+        const inkW = dna.renderStyle === 'editorial_flat'
+            ? Math.min(2.2, baseInkW * 0.42)
+            : dna.renderStyle === 'painterly_soft'
+                ? Math.min(3.4, baseInkW * 0.68)
+                : baseInkW;
+        const lineInk = dna.renderStyle === 'painterly_soft' ? shadeHex(skin, -0.52) : ink;
 
         const exprKey = String(acting.expr || 'neutral').toLowerCase();
         const ex = EXPRS[exprKey] || EXPRS.neutral;
         const t = Number(acting.t) || 0;
         const eyeScale = Number.isFinite(acting.eyeScale) ? acting.eyeScale : 1;
         const pupilScale = Number.isFinite(acting.pupilScale) ? acting.pupilScale : 1;
-        // Automatic natural 120ms blink every ~3.2s when acting.blink isn't explicitly set
         let blink = Number.isFinite(acting.blink) ? clamp(acting.blink, 0, 1) : 0;
         if (!Number.isFinite(acting.blink) && t > 0 && !ex.arcEyes && exprKey !== 'shock' && exprKey !== 'panic') {
             const phase = (t + (Number(acting._seed) || 0)) % 3.2;
@@ -490,147 +535,281 @@
         const lookX = clamp(Number(acting.lookX) || 0, -1, 1);
         const lookY = clamp(Number(acting.lookY) || 0, -1, 1);
         const browTilt = Number(acting.browTilt) || 0;
-        // Automatic multi-harmonic syllable talking mouth when acting.speaking is true
         const speakWave = acting.speaking
             ? clamp(0.18 + Math.abs(Math.sin(t * 11.5) * 0.48 + Math.sin(t * 23.0) * 0.24), 0, 0.88)
             : 0;
         const mouthOpen = clamp(Math.max(Number(acting.mouthOpen) || 0, speakWave), 0, 1);
         const jawDrop = clamp(Number(acting.jawDrop) || 0, 0, 1);
-
-        // Stretch jaw downward on big shock/panic/scream!
         const jawStretch = (ex.mouth === 'scream' ? 18 : ex.mouth === 'shock' ? 12 : 0) + jawDrop * 22;
+
+        // Parametric skull geometry & computed anatomical anchors
+        const hw = 58 * dna.headWidth;
+        const topY = -124 * dna.headHeight;
+        const templeY = -82 * dna.headHeight;
+        const cheekX = hw * dna.cheekFullness;
+        const jawX = hw * dna.jawWidth;
+        const chinY = 16 * dna.headHeight + jawStretch;
+        const chinFlatX = jawX * 0.55 * dna.chinRoundness;
+        const earX = hw + 2;
 
         g.save();
         g.lineCap = 'round';
         g.lineJoin = 'round';
 
         // 1. Back Hair Layer
-        drawHairBack(g, hairStyle, hair, hairDark, ink, inkW);
+        if (hairStyle !== 'bald') {
+            drawHairBack(g, hairStyle, hair, hairDark, lineInk, inkW);
+        }
 
-        // 2. Sculpted Ears (with inner fold)
+        // 2. Sculpted Ears anchored cleanly to skull width
+        const earRx = dna.renderStyle === 'editorial_flat' ? 10 : 12.5;
+        const earRy = dna.renderStyle === 'editorial_flat' ? 15 : 18;
         g.fillStyle = skin;
-        g.strokeStyle = ink;
+        g.strokeStyle = lineInk;
         g.lineWidth = inkW * 0.9;
         for (const side of [-1, 1]) {
             g.beginPath();
-            g.ellipse(side * 62, -48, 13, 18, side * 0.16, 0, Math.PI * 2);
+            g.ellipse(side * earX, -48, earRx, earRy, side * 0.16, 0, Math.PI * 2);
             g.fill();
             g.stroke();
-            g.lineWidth = inkW * 0.45;
-            g.beginPath();
-            g.arc(side * 60, -48, 6, side < 0 ? -0.9 : 2.2, side < 0 ? 1.1 : 4.2);
-            g.stroke();
-            g.lineWidth = inkW * 0.9;
+            if (dna.renderStyle !== 'editorial_flat') {
+                g.lineWidth = inkW * 0.45;
+                g.beginPath();
+                g.arc(side * (earX - 2), -48, 5.5, side < 0 ? -0.9 : 2.2, side < 0 ? 1.1 : 4.2);
+                g.stroke();
+                g.lineWidth = inkW * 0.9;
+            }
         }
 
-        // 3. Sculpted Organic Head Silhouette (5 distinct comic styles)
+        // 3. Continuous Parametric Bézier Skull (infinite distinct head/jaw silhouettes!)
         const traceHead = () => {
             g.beginPath();
-            if (headStyle === 'angular') {
-                g.moveTo(-60, -82);
-                g.bezierCurveTo(-56, -124, 56, -124, 60, -82);
-                g.lineTo(64, -36);
-                g.lineTo(44, -2 + jawStretch);
-                g.lineTo(0, 16 + jawStretch);
-                g.lineTo(-44, -2 + jawStretch);
-                g.lineTo(-64, -36);
-                g.closePath();
-            } else if (headStyle === 'hero') {
-                g.moveTo(-58, -80);
-                g.bezierCurveTo(-58, -126, 58, -126, 58, -80);
-                g.lineTo(58, -24 + jawStretch * 0.5);
-                g.quadraticCurveTo(54, 8 + jawStretch, 26, 12 + jawStretch);
-                g.lineTo(-26, 12 + jawStretch);
-                g.quadraticCurveTo(-54, 8 + jawStretch, -58, -24 + jawStretch * 0.5);
-                g.closePath();
-            } else if (headStyle === 'grotesque') {
-                g.moveTo(-66, -78);
-                g.bezierCurveTo(-64, -126, 64, -126, 66, -78);
-                g.bezierCurveTo(76, -34, 72, 10 + jawStretch, 32, 16 + jawStretch);
-                g.quadraticCurveTo(0, 22 + jawStretch, -32, 16 + jawStretch);
-                g.bezierCurveTo(-72, 10 + jawStretch, -76, -34, -66, -78);
-                g.closePath();
-            } else if (headStyle === 'anime') {
-                g.moveTo(-58, -82);
-                g.bezierCurveTo(-58, -126, 58, -126, 58, -82);
-                g.bezierCurveTo(58, -36, 46, -8 + jawStretch * 0.6, 0, 14 + jawStretch);
-                g.bezierCurveTo(-46, -8 + jawStretch * 0.6, -58, -36, -58, -82);
-                g.closePath();
-            } else {
-                // 'expressive' (modern Western TV cartoon: full cheeks + sculpted tapered chin!)
-                g.moveTo(-60, -82);
-                g.bezierCurveTo(-60, -128, 60, -128, 60, -82);
-                g.bezierCurveTo(66, -42, 62, 0 + jawStretch * 0.8, 28, 12 + jawStretch);
-                g.quadraticCurveTo(0, 18 + jawStretch, -28, 12 + jawStretch);
-                g.bezierCurveTo(-62, 0 + jawStretch * 0.8, -66, -42, -60, -82);
-                g.closePath();
-            }
+            g.moveTo(-hw, templeY);
+            g.bezierCurveTo(-hw, topY, hw, topY, hw, templeY);
+            g.bezierCurveTo(cheekX, -40, cheekX * 0.96, -8 + jawStretch * 0.55, jawX, 4 + jawStretch * 0.8);
+            g.quadraticCurveTo(chinFlatX, chinY, 0, chinY + (1 - dna.chinRoundness) * 6);
+            g.quadraticCurveTo(-chinFlatX, chinY, -jawX, 4 + jawStretch * 0.8);
+            g.bezierCurveTo(-cheekX * 0.96, -8 + jawStretch * 0.55, -cheekX, -40, -hw, templeY);
+            g.closePath();
         };
 
-        // Base skin fill
-        g.fillStyle = skin;
+        // Base skin fill (soft radial gradient for painterly_soft, crisp flat for cel/editorial)
+        if (dna.renderStyle === 'painterly_soft') {
+            const sg = g.createRadialGradient(-hw * 0.25, -72, 10, 0, -45, hw * 1.65);
+            sg.addColorStop(0, shadeHex(skin, 0.10));
+            sg.addColorStop(0.65, skin);
+            sg.addColorStop(1, skinShade);
+            g.fillStyle = sg;
+        } else {
+            g.fillStyle = skin;
+        }
         traceHead();
         g.fill();
 
-        // Painter's-order cel-shading shadow crescent along right/lower cheek (ZERO g.clip!)
-        g.fillStyle = rgbaHex(skinShade, 0.52);
+        // Painter's-order directional shadow crescent hugging exact parametric cheek/jaw
+        g.fillStyle = rgbaHex(skinShade, dna.renderStyle === 'editorial_flat' ? 0.30 : 0.48);
         g.beginPath();
-        g.moveTo(46, -92);
-        g.bezierCurveTo(60, -54, 58, -6 + jawStretch * 0.7, 26, 10 + jawStretch);
-        g.quadraticCurveTo(6, 15 + jawStretch, -18, 11 + jawStretch);
-        g.bezierCurveTo(22, 2 + jawStretch * 0.6, 42, -30, 38, -88);
+        g.moveTo(hw * 0.74, templeY - 4);
+        g.bezierCurveTo(cheekX * 0.94, -44, cheekX * 0.88, -6 + jawStretch * 0.6, jawX * 0.92, 4 + jawStretch * 0.78);
+        g.quadraticCurveTo(chinFlatX * 0.8, chinY - 1, -jawX * 0.25, chinY - 3);
+        g.bezierCurveTo(jawX * 0.45, -2 + jawStretch * 0.5, hw * 0.66, -30, hw * 0.62, templeY);
         g.closePath();
         g.fill();
 
-        // Dramatic upper-face dread shadow band in panic/rage/shock (just like modern-expressive-cartoon!)
+        // Optional Beard / Stubble hugging exact parametric jawWidth
+        if (dna.beard === 'full' || dna.beard === 'stubble') {
+            g.save();
+            g.fillStyle = dna.beard === 'stubble' ? rgbaHex(hairDark, 0.26) : hairDark;
+            g.beginPath();
+            g.moveTo(-cheekX * 0.86, -32);
+            g.quadraticCurveTo(-jawX * 0.95, chinY - 2, 0, chinY + 4);
+            g.quadraticCurveTo(jawX * 0.95, chinY - 2, cheekX * 0.86, -32);
+            g.quadraticCurveTo(jawX * 0.45, -18, 0, -20);
+            g.quadraticCurveTo(-jawX * 0.45, -18, -cheekX * 0.86, -32);
+            g.closePath();
+            g.fill();
+            g.restore();
+        } else if (dna.beard === 'goatee') {
+            g.save();
+            g.fillStyle = hairDark;
+            g.beginPath();
+            g.ellipse(0, chinY - 10, Math.max(15, jawX * 0.42), 13, 0, 0, Math.PI * 2);
+            g.fill();
+            g.restore();
+        }
+
+        // Dramatic upper-face dread shadow band in panic/rage/shock
         if (ex.dreadShadow > 0.01) {
             g.fillStyle = `rgba(34, 24, 58, ${ex.dreadShadow})`;
             g.beginPath();
-            g.moveTo(-59, -82);
-            g.bezierCurveTo(-56, -122, 56, -122, 59, -82);
-            g.lineTo(61, -44);
-            g.quadraticCurveTo(0, -34, -61, -44);
+            g.moveTo(-hw * 0.95, templeY);
+            g.bezierCurveTo(-hw * 0.9, topY + 4, hw * 0.9, topY + 4, hw * 0.95, templeY);
+            g.lineTo(cheekX * 0.94, -44);
+            g.quadraticCurveTo(0, -34, -cheekX * 0.94, -44);
             g.closePath();
             g.fill();
         }
 
-        // Warm cheek blush ovals
+        // Warm cheek blush, optional freckles, and optional age wrinkles
         if (ex.blush > 0.02) {
-            g.fillStyle = `rgba(235, 96, 106, ${ex.blush})`;
+            g.fillStyle = `rgba(235, 96, 106, ${ex.blush * (dna.eyeShape === 'narrow' ? 0.45 : 1)})`;
             g.beginPath();
-            g.ellipse(-36, -30, 13, 7.5, -0.1, 0, Math.PI * 2);
-            g.ellipse(36, -30, 13, 7.5, 0.1, 0, Math.PI * 2);
+            g.ellipse(-hw * 0.56, -30, 12, 7, -0.1, 0, Math.PI * 2);
+            g.ellipse(hw * 0.56, -30, 12, 7, 0.1, 0, Math.PI * 2);
             g.fill();
         }
+        if (dna.freckles) {
+            g.fillStyle = rgbaHex(skinShade, 0.85);
+            for (const side of [-1, 1]) {
+                for (const [fx, fy] of [[24, -32], [32, -29], [28, -24], [38, -33]]) {
+                    g.beginPath(); g.arc(side * fx, fy, 1.9, 0, Math.PI * 2); g.fill();
+                }
+            }
+        }
+        if (dna.wrinkles > 0.05) {
+            g.save();
+            g.strokeStyle = rgbaHex(skinShade, 0.65 * dna.wrinkles);
+            g.lineWidth = 2.0;
+            for (const side of [-1, 1]) {
+                // Crow's feet beside eyes & warm smile folds
+                g.beginPath();
+                g.moveTo(side * (hw * 0.72), -56); g.lineTo(side * (hw * 0.86), -60);
+                g.moveTo(side * (hw * 0.72), -50); g.lineTo(side * (hw * 0.86), -48);
+                g.moveTo(side * 22, -24); g.quadraticCurveTo(side * 34, -14, side * 26, -4);
+                g.stroke();
+            }
+            g.restore();
+        }
 
-        // Crisp outer head ink contour
-        g.strokeStyle = ink;
+        // Crisp outer head contour
+        g.strokeStyle = lineInk;
         g.lineWidth = inkW;
         traceHead();
         g.stroke();
 
-        // 4. BIG Expressive Cartoon Eyes (overlapping bold sclera + iris + pinpoint shock pupils + veins!)
+        // 4. Parametric Eyes (driven by dna.eyeShape + eyeScaleX/Y + eyeTilt + eyeSpacing)
         const eyeY = -54;
-        const eyeOffset = 23;
-        const rx = 22 * ex.eyeW * eyeScale;
-        const ry = Math.max(2.5, 22 * ex.eyeH * eyeScale * (1 - blink * 0.92));
+        const eyeOffset = 22.5 * dna.eyeSpacing * clamp(dna.headWidth, 0.86, 1.12);
+        const baseRx = dna.eyeShape === 'minimal_dot' ? 8.5 : dna.eyeShape === 'wide_oval' ? 16 : 21;
+        const baseRy = dna.eyeShape === 'minimal_dot' ? 10.5 : dna.eyeShape === 'narrow' ? 13 : 20;
+        const rx = baseRx * dna.eyeScaleX * ex.eyeW * eyeScale;
+        const ry = Math.max(2.5, baseRy * dna.eyeScaleY * ex.eyeH * eyeScale * (1 - blink * 0.92));
+
+        // Reuse existing eye renderer keyed cleanly off dna.eyeShape
+        const faceStyle =
+            dna.eyeShape === 'minimal_dot' ? 'editorial_minimal'
+            : dna.eyeShape === 'almond' ? 'anime_sharp'
+            : dna.eyeShape === 'narrow' ? 'angular_comic'
+            : dna.eyeShape === 'wide_oval' ? 'oval_indie'
+            : 'round_cartoon';
 
         for (const side of [-1, 1]) {
             const exX = side * eyeOffset;
             g.save();
             if (ex.arcEyes || blink > 0.82) {
-                // Happy laughing crescent eyes or closed blink
                 g.strokeStyle = ink;
-                g.lineWidth = inkW * 0.95;
+                g.lineWidth = Math.max(3.2, inkW * 0.95);
                 g.beginPath();
                 if (ex.arcEyes) {
-                    g.arc(exX, eyeY + 4, rx * 0.72, Math.PI * 1.12, Math.PI * 1.88);
+                    g.arc(exX, eyeY + 4, Math.max(10, rx * 0.72), Math.PI * 1.12, Math.PI * 1.88);
                 } else {
-                    g.arc(exX, eyeY - 2, rx * 0.72, Math.PI * 0.12, Math.PI * 0.88);
+                    g.arc(exX, eyeY - 2, Math.max(10, rx * 0.72), Math.PI * 0.12, Math.PI * 0.88);
                 }
                 g.stroke();
+            } else if (faceStyle === 'editorial_minimal') {
+                // Sleek Kurzgesagt / Vox minimalist dark oval eyes with crisp catchlight
+                const px = exX + lookX * 4;
+                const py = eyeY + lookY * 3;
+                g.fillStyle = ink;
+                g.beginPath();
+                g.ellipse(px, py, rx * 0.85, ry * 0.95, 0, 0, Math.PI * 2);
+                g.fill();
+                g.fillStyle = '#ffffff';
+                g.beginPath();
+                g.arc(px - rx * 0.28, py - ry * 0.3, Math.max(2, rx * 0.24), 0, Math.PI * 2);
+                g.fill();
+            } else if (faceStyle === 'anime_sharp') {
+                // Sleek angled almond anime eye + thick sweeping upper lash + gradient iris + dual sparkle
+                g.translate(exX, eyeY);
+                g.rotate(side * (-0.09 + (dna.eyeTilt || 0)));
+                g.fillStyle = '#ffffff';
+                g.beginPath();
+                g.moveTo(-rx, 2);
+                g.quadraticCurveTo(0, -ry * 1.25, rx, -2);
+                g.quadraticCurveTo(0, ry * 1.05, -rx, 2);
+                g.closePath();
+                g.fill();
+
+                // Tall glossy anime iris
+                const ix = lookX * rx * 0.25;
+                const iy = lookY * ry * 0.2;
+                const irW = rx * 0.48 * clamp(ex.pupilS * pupilScale, 0.28, 1.15);
+                const irH = ry * 0.76 * clamp(ex.pupilS * pupilScale, 0.28, 1.15);
+                const ig = g.createLinearGradient(ix, iy - irH, ix, iy + irH);
+                ig.addColorStop(0, shadeHex(irisColor, -0.35));
+                ig.addColorStop(0.55, irisColor);
+                ig.addColorStop(1, shadeHex(irisColor, 0.35));
+                g.fillStyle = ig;
+                g.beginPath();
+                g.ellipse(ix, iy, irW, irH, 0, 0, Math.PI * 2);
+                g.fill();
+                g.fillStyle = ink;
+                g.beginPath();
+                g.ellipse(ix, iy, irW * 0.48, irH * 0.48, 0, 0, Math.PI * 2);
+                g.fill();
+                // Dual anime catchlights
+                g.fillStyle = '#ffffff';
+                g.beginPath();
+                g.arc(ix - irW * 0.36, iy - irH * 0.36, Math.max(2.6, irW * 0.32), 0, Math.PI * 2);
+                g.arc(ix + irW * 0.30, iy + irH * 0.30, Math.max(1.6, irW * 0.16), 0, Math.PI * 2);
+                g.fill();
+
+                // Bold sweeping anime upper lash arch
+                g.strokeStyle = ink;
+                g.lineWidth = inkW * 1.15;
+                g.beginPath();
+                g.moveTo(-rx - 2, 2);
+                g.quadraticCurveTo(0, -ry * 1.32, rx + side * 4, -4);
+                g.stroke();
+                g.lineWidth = inkW * 0.45;
+                g.beginPath();
+                g.moveTo(-rx * 0.65, ry * 0.78);
+                g.quadraticCurveTo(0, ry * 1.02, rx * 0.7, ry * 0.72);
+                g.stroke();
+            } else if (faceStyle === 'angular_comic') {
+                // Chiseled intense graphic-novel eye with heavy upper brow shadow
+                g.fillStyle = '#ffffff';
+                g.strokeStyle = ink;
+                g.lineWidth = inkW * 0.78;
+                g.beginPath();
+                g.moveTo(exX - rx, eyeY - ry * 0.55);
+                g.lineTo(exX + rx, eyeY - ry * 0.75);
+                g.lineTo(exX + rx * 0.82, eyeY + ry * 0.85);
+                g.lineTo(exX - rx * 0.82, eyeY + ry * 0.85);
+                g.closePath();
+                g.fill();
+
+                const px = exX + lookX * rx * 0.28;
+                const py = eyeY + lookY * ry * 0.2;
+                const ir = Math.min(rx, ry) * 0.62 * clamp(ex.pupilS * pupilScale, 0.22, 1.15);
+                g.fillStyle = irisColor;
+                g.beginPath(); g.arc(px, py, ir, 0, Math.PI * 2); g.fill();
+                g.fillStyle = ink;
+                g.beginPath(); g.arc(px, py, ir * 0.55, 0, Math.PI * 2); g.fill();
+                g.fillStyle = '#ffffff';
+                g.beginPath(); g.arc(px - ir * 0.32, py - ir * 0.32, Math.max(2, ir * 0.26), 0, Math.PI * 2); g.fill();
+
+                g.strokeStyle = ink;
+                g.lineWidth = inkW * 0.82;
+                g.beginPath();
+                g.moveTo(exX - rx, eyeY - ry * 0.55);
+                g.lineTo(exX + rx, eyeY - ry * 0.75);
+                g.lineTo(exX + rx * 0.82, eyeY + ry * 0.85);
+                g.lineTo(exX - rx * 0.82, eyeY + ry * 0.85);
+                g.closePath();
+                g.stroke();
             } else {
-                // Sculpted white sclera
+                // 'round_cartoon' & 'oval_indie' sculpted sclera + iris + eyelids
                 g.fillStyle = '#ffffff';
                 g.strokeStyle = ink;
                 g.lineWidth = inkW * 0.78;
@@ -638,7 +817,6 @@
                 g.ellipse(exX, eyeY, rx, ry, 0, 0, Math.PI * 2);
                 g.fill();
 
-                // Soft pinkish rim / bloodshot stress veins in panic/shock/rage!
                 if (ex.veins) {
                     g.strokeStyle = 'rgba(225, 42, 52, 0.82)';
                     g.lineWidth = 2.0;
@@ -652,42 +830,29 @@
                     g.stroke();
                 }
 
-                // Pupil / Iris (clamped inside sclera)
                 const px = exX + lookX * rx * 0.32;
                 const py = eyeY + lookY * ry * 0.25;
                 const pRatio = clamp(ex.pupilS * pupilScale, 0.14, 1.25);
 
                 if (pRatio < 0.42) {
-                    // Comic pinpoint shock/panic pupil!
                     g.fillStyle = ink;
                     g.beginPath();
                     g.arc(px, py, Math.max(3.2, rx * pRatio * 0.65), 0, Math.PI * 2);
                     g.fill();
                 } else {
-                    // Full colored iris + dark pupil + specular catchlights
-                    const ir = Math.min(rx, ry) * 0.52 * pRatio;
+                    const ir = Math.min(rx, ry) * 0.54 * pRatio;
                     g.fillStyle = irisColor;
-                    g.beginPath();
-                    g.arc(px, py, ir, 0, Math.PI * 2);
-                    g.fill();
-                    g.strokeStyle = shadeHex(irisColor, -0.45);
-                    g.lineWidth = 2;
-                    g.stroke();
-
+                    g.beginPath(); g.arc(px, py, ir, 0, Math.PI * 2); g.fill();
+                    g.strokeStyle = shadeHex(irisColor, -0.45); g.lineWidth = 2; g.stroke();
                     g.fillStyle = ink;
-                    g.beginPath();
-                    g.arc(px, py, ir * 0.54, 0, Math.PI * 2);
-                    g.fill();
-
-                    // Bright studio catchlights
+                    g.beginPath(); g.arc(px, py, ir * 0.54, 0, Math.PI * 2); g.fill();
                     g.fillStyle = '#ffffff';
                     g.beginPath();
-                    g.arc(px - ir * 0.34, py - ir * 0.34, Math.max(2.6, ir * 0.30), 0, Math.PI * 2);
-                    g.arc(px + ir * 0.26, py + ir * 0.28, Math.max(1.5, ir * 0.14), 0, Math.PI * 2);
+                    g.arc(px - ir * 0.34, py - ir * 0.34, Math.max(2.4, ir * 0.30), 0, Math.PI * 2);
+                    g.arc(px + ir * 0.26, py + ir * 0.28, Math.max(1.4, ir * 0.14), 0, Math.PI * 2);
                     g.fill();
                 }
 
-                // Upper eyelid cover (for smug / deadpan / rage / determined)
                 if (ex.lidTop > 0.02) {
                     const lidY = eyeY - ry + ry * 2 * ex.lidTop;
                     g.fillStyle = skin;
@@ -699,7 +864,6 @@
                     g.fill();
                 }
 
-                // Crisp eye outline + thick upper lash accent
                 g.strokeStyle = ink;
                 g.lineWidth = inkW * 0.76;
                 g.beginPath();
@@ -715,25 +879,38 @@
                     g.stroke();
                 }
 
-                // Expressive outer lashes
-                g.lineWidth = inkW * 0.55;
-                g.beginPath();
-                g.moveTo(exX + side * (rx - 1), eyeY - 4);
-                g.lineTo(exX + side * (rx + 8), eyeY - 9);
-                g.stroke();
+                if (faceStyle === 'oval_indie') {
+                    // Gentle storybook upper eyelid crease
+                    g.lineWidth = inkW * 0.42;
+                    g.beginPath();
+                    g.arc(exX, eyeY - 3, rx * 0.95, Math.PI * 1.18, Math.PI * 1.82);
+                    g.stroke();
+                } else {
+                    g.lineWidth = inkW * 0.55;
+                    g.beginPath();
+                    g.moveTo(exX + side * (rx - 1), eyeY - 4);
+                    g.lineTo(exX + side * (rx + 8), eyeY - 9);
+                    g.stroke();
+                }
             }
             g.restore();
         }
 
-        // Optional stylish glasses (drawn cleanly around the big eyes!)
-        if (spec.glasses) {
+        // Optional stylish glasses ('round' | 'square' | true)
+        if (dna.glasses && dna.glasses !== 'none') {
             g.save();
-            g.strokeStyle = spec.glassesColor || ink;
+            g.strokeStyle = spec.glassesColor || dna.glassesColor || lineInk;
             g.lineWidth = 4.0;
+            const grx = Math.max(19, rx + 5);
+            const gry = Math.max(17, ry + 5);
             for (const side of [-1, 1]) {
                 g.fillStyle = 'rgba(255,255,255,0.14)';
                 g.beginPath();
-                g.roundRect(side * eyeOffset - rx - 4, eyeY - ry - 3, (rx + 4) * 2, (ry + 3) * 2, 10);
+                if (dna.glasses === 'round') {
+                    g.arc(side * eyeOffset, eyeY, Math.max(grx, gry) * 0.92, 0, Math.PI * 2);
+                } else {
+                    g.roundRect(side * eyeOffset - grx, eyeY - gry, grx * 2, gry * 2, 10);
+                }
                 g.fill();
                 g.stroke();
             }
@@ -744,18 +921,64 @@
             g.restore();
         }
 
-        // 5. Sculpted Nose (3/4 charm — bridge + soft tip shadow)
+        // 5. Parametric Sculpted Nose (driven by dna.noseShape)
         g.save();
-        g.fillStyle = rgbaHex(skinShade, 0.72);
-        g.beginPath();
-        g.ellipse(3, -36, 7.5, 5.5, 0.1, 0, Math.PI * 2);
-        g.fill();
-        g.strokeStyle = ink;
-        g.lineWidth = inkW * 0.58;
-        g.beginPath();
-        g.moveTo(0, -45);
-        g.quadraticCurveTo(9, -37, 2, -32);
-        g.stroke();
+        if (dna.noseShape === 'sharp_anime') {
+            g.fillStyle = rgbaHex(skinShade, 0.72);
+            g.beginPath();
+            g.moveTo(0, -40); g.lineTo(5, -33); g.lineTo(-1, -33); g.closePath();
+            g.fill();
+            g.strokeStyle = lineInk; g.lineWidth = Math.max(1.8, inkW * 0.45);
+            g.beginPath(); g.moveTo(1, -39); g.lineTo(4, -33); g.stroke();
+        } else if (dna.noseShape === 'minimal_shadow') {
+            g.fillStyle = rgbaHex(skinShade, 0.85);
+            g.beginPath();
+            g.moveTo(0, -46); g.lineTo(6, -33); g.lineTo(-2, -33); g.closePath();
+            g.fill();
+        } else if (dna.noseShape === 'straight_bridge') {
+            g.fillStyle = rgbaHex(skinShade, 0.78);
+            g.beginPath();
+            g.moveTo(-1, -48); g.lineTo(9, -32); g.lineTo(-2, -31); g.closePath();
+            g.fill();
+            g.strokeStyle = lineInk; g.lineWidth = Math.max(2.0, inkW * 0.62);
+            g.beginPath(); g.moveTo(-1, -48); g.lineTo(8, -33); g.lineTo(0, -31); g.stroke();
+        } else if (dna.noseShape === 'wide_round') {
+            g.fillStyle = rgbaHex(skinShade, 0.78);
+            g.beginPath();
+            g.ellipse(1, -35, 11, 7.2, 0.04, 0, Math.PI * 2);
+            g.fill();
+            g.strokeStyle = lineInk; g.lineWidth = Math.max(2.0, inkW * 0.58);
+            g.beginPath();
+            g.moveTo(-8, -37);
+            g.quadraticCurveTo(1, -27, 10, -37);
+            g.stroke();
+        } else if (dna.noseShape === 'hooked') {
+            g.fillStyle = rgbaHex(skinShade, 0.76);
+            g.beginPath();
+            g.moveTo(-2, -49);
+            g.quadraticCurveTo(13, -41, 6, -30);
+            g.lineTo(-2, -32);
+            g.closePath();
+            g.fill();
+            g.strokeStyle = lineInk; g.lineWidth = Math.max(2.0, inkW * 0.60);
+            g.beginPath();
+            g.moveTo(-2, -49);
+            g.quadraticCurveTo(13, -41, 6, -30);
+            g.quadraticCurveTo(1, -29, -2, -32);
+            g.stroke();
+        } else {
+            // 'button' (default friendly sculpted button nose)
+            g.fillStyle = rgbaHex(skinShade, 0.72);
+            g.beginPath();
+            g.ellipse(3, -36, 7.5, 5.5, 0.1, 0, Math.PI * 2);
+            g.fill();
+            g.strokeStyle = lineInk;
+            g.lineWidth = Math.max(2.0, inkW * 0.58);
+            g.beginPath();
+            g.moveTo(0, -45);
+            g.quadraticCurveTo(9, -37, 2, -32);
+            g.stroke();
+        }
         g.restore();
 
         // 6. Sculpted Expressive Mouth (Teeth, Wavy Tongue, Dark Throat, Chin Creases!)
@@ -906,11 +1129,134 @@
         }
         g.restore();
 
-        // 7. Front Hair Bangs & Specular Shine
-        drawHairFront(g, hairStyle, hair, hairDark, hairLight, ink, inkW);
+        // 6b. Optional Parametric Mustache (handlebar | walrus | thin) seated between nose and mouth
+        if (dna.mustache && dna.mustache !== 'none') {
+            g.save();
+            const mFill = dna.mustache === 'thin' ? hairDark : hair;
+            g.fillStyle = mFill;
+            g.strokeStyle = lineInk;
+            g.lineWidth = Math.max(2.2, inkW * 0.55);
+            const my = mY - 12;
+            if (dna.mustache === 'handlebar') {
+                g.beginPath();
+                g.moveTo(0, my - 3);
+                g.bezierCurveTo(14, my - 10, 32, my - 6, 42, my + 4);
+                g.bezierCurveTo(50, my + 12, 56, my + 2, 50, my - 4);
+                g.bezierCurveTo(54, my + 10, 38, my + 18, 18, my + 10);
+                g.quadraticCurveTo(6, my + 6, 0, my + 5);
+                g.quadraticCurveTo(-6, my + 6, -18, my + 10);
+                g.bezierCurveTo(-38, my + 18, -54, my + 10, -50, my - 4);
+                g.bezierCurveTo(-56, my + 2, -50, my + 12, -42, my + 4);
+                g.bezierCurveTo(-32, my - 6, -14, my - 10, 0, my - 3);
+                g.closePath();
+                g.fill(); g.stroke();
+            } else if (dna.mustache === 'walrus') {
+                g.beginPath();
+                g.moveTo(-34, my + 10);
+                g.quadraticCurveTo(-24, my - 10, 0, my - 6);
+                g.quadraticCurveTo(24, my - 10, 34, my + 10);
+                g.quadraticCurveTo(16, my + 14, 0, my + 8);
+                g.quadraticCurveTo(-16, my + 14, -34, my + 10);
+                g.closePath();
+                g.fill(); g.stroke();
+            } else {
+                g.beginPath();
+                g.moveTo(-24, my + 3);
+                g.quadraticCurveTo(-10, my - 5, 0, my - 1);
+                g.quadraticCurveTo(10, my - 5, 24, my + 3);
+                g.lineWidth = 4.2;
+                g.strokeStyle = mFill;
+                g.stroke();
+            }
+            g.restore();
+        }
 
-        // 8. Dynamic Quadratic Bézier Eyebrows (drawn OVER bangs — Gravity Falls / Anime readability trick!)
+        // 7. Front Hair Bangs & Specular Shine
+        if (hairStyle !== 'bald') {
+            drawHairFront(g, hairStyle, hair, hairDark, hairLight, lineInk, inkW);
+        }
+
+        // 7b. Mathematically Grounded Hats (seated flush on skull scalpTop — ZERO floating hats!)
+        const scalpY = topY + 26;
+        if (dna.hat && dna.hat !== 'none') {
+            g.save();
+            const hCol = dna.hatColor || '#ffffff';
+            const hDark = shadeHex(hCol, -0.20);
+            g.strokeStyle = lineInk;
+            g.lineWidth = Math.max(2.6, inkW * 0.72);
+            if (dna.hat === 'toque') {
+                // Pleated white chef toque seated directly on scalp (seamless cloud silhouette)
+                g.fillStyle = hCol;
+                g.beginPath();
+                g.moveTo(-hw * 0.78, scalpY - 22);
+                g.bezierCurveTo(-hw * 1.18, scalpY - 46, -hw * 0.96, scalpY - 82, -hw * 0.44, scalpY - 76);
+                g.bezierCurveTo(-hw * 0.34, scalpY - 104, hw * 0.34, scalpY - 104, hw * 0.44, scalpY - 76);
+                g.bezierCurveTo(hw * 0.96, scalpY - 82, hw * 1.18, scalpY - 46, hw * 0.78, scalpY - 22);
+                g.closePath();
+                g.fill(); g.stroke();
+                g.strokeStyle = hDark; g.lineWidth = 2.2;
+                for (const px of [-20, 0, 20]) {
+                    g.beginPath(); g.moveTo(px, scalpY - 24); g.lineTo(px * 0.9, scalpY - 62); g.stroke();
+                }
+                g.strokeStyle = lineInk; g.lineWidth = Math.max(2.6, inkW * 0.72);
+                g.fillStyle = hCol;
+                g.beginPath();
+                g.roundRect(-hw * 0.86, scalpY - 26, hw * 1.72, 34, 8);
+                g.fill(); g.stroke();
+            } else if (dna.hat === 'beanie') {
+                g.fillStyle = hCol;
+                g.beginPath();
+                g.arc(0, scalpY + 4, hw * 0.98, Math.PI, 0);
+                g.closePath();
+                g.fill(); g.stroke();
+                g.fillStyle = hDark;
+                g.beginPath();
+                g.roundRect(-hw * 1.02, scalpY - 8, hw * 2.04, 22, 10);
+                g.fill(); g.stroke();
+            } else if (dna.hat === 'fedora') {
+                g.fillStyle = hCol;
+                g.beginPath();
+                g.moveTo(-hw * 0.82, scalpY + 4);
+                g.lineTo(-hw * 0.62, scalpY - 44);
+                g.quadraticCurveTo(0, scalpY - 34, hw * 0.62, scalpY - 44);
+                g.lineTo(hw * 0.82, scalpY + 4);
+                g.closePath();
+                g.fill(); g.stroke();
+                g.fillStyle = hDark;
+                g.fillRect(-hw * 0.80, scalpY - 10, hw * 1.60, 12);
+                g.fillStyle = hCol;
+                g.beginPath();
+                g.ellipse(0, scalpY + 4, hw * 1.32, 14, 0, 0, Math.PI * 2);
+                g.fill(); g.stroke();
+            } else if (dna.hat === 'cap') {
+                g.fillStyle = hCol;
+                g.beginPath();
+                g.arc(0, scalpY + 6, hw * 0.96, Math.PI, 0);
+                g.closePath();
+                g.fill(); g.stroke();
+                g.fillStyle = hDark;
+                g.beginPath();
+                g.ellipse(hw * 0.35, scalpY + 6, hw * 0.92, 12, -0.06, 0, Math.PI * 2);
+                g.fill(); g.stroke();
+            } else if (dna.hat === 'crown') {
+                g.fillStyle = dna.hatColor || '#facc15';
+                g.beginPath();
+                g.moveTo(-hw * 0.68, scalpY + 4);
+                g.lineTo(-hw * 0.72, scalpY - 42);
+                g.lineTo(-hw * 0.30, scalpY - 16);
+                g.lineTo(0, scalpY - 52);
+                g.lineTo(hw * 0.30, scalpY - 16);
+                g.lineTo(hw * 0.72, scalpY - 42);
+                g.lineTo(hw * 0.68, scalpY + 4);
+                g.closePath();
+                g.fill(); g.stroke();
+            }
+            g.restore();
+        }
+
+        // 8. Dynamic Quadratic Bézier Eyebrows (scaled by dna.browWeight)
         const baseBrowY = eyeY - ry - 8 + ex.browY * 0.65;
+        const browColor = dna.wrinkles > 0.35 ? hair : ink;
         for (const side of [-1, 1]) {
             const asym = ex.asymBrow && side === 1 ? -7 : 0;
             const slant = (ex.browSlant + browTilt) * 15;
@@ -921,11 +1267,28 @@
             const cx = (bx0 + bx1) * 0.5;
             const cy = Math.min(by0, by1) - 6;
             inkRibbon(g, [[bx0, by0, 0.9], [cx, cy, 1.25], [bx1, by1, 0.75]], {
-                width: 7.5,
-                color: ink,
+                width: 7.2 * dna.browWeight,
+                color: browColor,
                 taperStart: 0.45,
                 taperEnd: 0.25,
             });
+        }
+
+        // 8b. Optional custom head overlay hook with computed anatomical anchors
+        if (typeof spec.drawOverlay === 'function') {
+            const anchors = {
+                scalpTop: [0, scalpY],
+                earL: [-earX, -48],
+                earR: [earX, -48],
+                eyeL: [-eyeOffset, eyeY],
+                eyeR: [eyeOffset, eyeY],
+                noseBase: [0, -32],
+                mouthCenter: [0, mY],
+                jawBottom: [0, chinY],
+            };
+            g.save();
+            spec.drawOverlay(g, anchors, acting);
+            g.restore();
         }
 
         // 9. Expressive Comic Face FX (Animated Sliding Sweat Drop / Pulsing Anger Cross-Vein)
@@ -993,10 +1356,10 @@
 
         const skin = spec.skin || '#f4c29f';
         const skinShade = spec.skinShade || shadeHex(skin, -0.18);
-        const shirt = spec.shirt || '#3b82f6';
+        const shirt = spec.shirt || spec.topColor || '#3b82f6';
         const shirtDark = shadeHex(shirt, -0.22);
         const accent = spec.accent || '#facc15';
-        const pants = spec.pants || '#2d3748';
+        const pants = spec.pants || spec.bottomColor || '#2d3748';
         const pantsDark = shadeHex(pants, -0.25);
         const shoe = spec.shoe || '#dc2626';
         const ink = spec.ink || '#181124';
@@ -1456,6 +1819,7 @@
         inkRibbon,
         radialBurst,
         speedLines,
+        resolveFaceDNA,
         drawCharacter,
         drawPet,
         act,

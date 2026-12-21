@@ -109,6 +109,10 @@ CORE RUNTIME PRIMITIVES (pre-loaded globals — NEVER redefine them):
    - DrawGrammar.inkPath, DrawGrammar.celShape (zero g.clip!), DrawGrammar.halftone, DrawGrammar.crosshatch, DrawGrammar.squashStretch, DrawGrammar.smearTrail, DrawGrammar.speedLines, DrawGrammar.driftParticles, DrawGrammar.energyAura.
    - STAGE_GEO.W, STAGE_GEO.H, STAGE_GEO.safeCaptionY (keep hero focal visuals cleanly above safeCaptionY).
    - Use STAGE_GEO.frameChar(shotScale) ONLY when placing bipedal humanoid characters on a floor; never force it on objects, diagrams, cutaways, or aerial views.
+6. ComicRig (Parametric FaceDNA Character Rig — auto-blink, gaze, lip-sync, 10 expressions, 9 poses, grounded hats):
+   - ComicRig.drawCharacter(g, x, y, spec, acting) — origin `(x, y)` is feet on floor; pass unique `spec.dna` (`headWidth`, `headHeight`, `jawWidth`, `cheekFullness`, `chinRoundness`, `eyeShape`, `noseShape`, `browWeight`, `wrinkles`, `mustache`, `beard`, `glasses`, `hat`, `hatColor`, `renderStyle`), `hairStyle`, `shirt`/`pants`, and optional `spec.drawOverlay(g, anchors, acting)`.
+   - ComicRig.act(t, dur, beats) -> smoothly interpolated `acting` state (`pose`, `expr`, `speaking`, `lookX`, `lookY`, `lean`, `headTilt`, `stride`) across beat keyframes!
+   - ComicRig.drawPet(g, x, y, { fur, belly, collar }, acting) | ComicRig.speedLines | ComicRig.radialBurst
 """.strip()
 
 _CRAFT_REFERENCE_SNIPPET = """
@@ -135,8 +139,8 @@ class DeepSeekAnimationCompiler:
         self.model = settings.OPENAI_LUNA_MODEL or "gpt-6-luna"
         self.max_output_tokens = settings.DEEPSEEK_MAX_OUTPUT_TOKENS
         self.max_parallel_shots = max(1, min(8, settings.DEEPSEEK_MAX_PARALLEL_SHOTS))
-        self.enable_thinking = False
-        self.shared_reasoning_effort = "none"
+        self.enable_thinking = True
+        self.shared_reasoning_effort = "low"
         self.client = (
             AsyncOpenAI(
                 api_key=settings.OPENAI_API_KEY,
@@ -1239,7 +1243,7 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             "BESPOKE CHARACTER CRAFT RULES:\n"
             "1. Signature: `function drawChar_<id>(g, x, y, acting = {}) { ... }` where `(x, y)` is the grounded base/feet at `scale = 1` (~360-440px tall for bipeds), with a 1-line `//` comment above it.\n"
             "2. LANGUAGE-NATIVE CHARACTER RIGS (NEVER STICK FIGURES!):\n"
-            "   - For `cartoon_world` or `comic_pop` humans/pets: wrap `ComicRig.drawCharacter(g, x, y, spec, acting)` or `ComicRig.drawPet(g, x, y, spec, acting)` directly so characters get broadcast-grade expressions, hair, outfits, hands, and breathing!\n"
+            "   - For `cartoon_world` or `comic_pop` humans/pets: wrap `ComicRig.drawCharacter(g, x, y, spec, acting)` or `ComicRig.drawPet(g, x, y, spec, acting)` directly! Sculpt a UNIQUE face per character using `spec.dna` (`headWidth`, `headHeight`, `jawWidth`, `cheekFullness`, `chinRoundness`, `eyeShape`, `noseShape`, `browWeight`, `wrinkles`, `mustache`, `beard`, `glasses`, `hat`, `hatColor`, `renderStyle`), plus `hairStyle` (`'bald'|'spiky'|'bob'|'bun'|'ponytail'|'swept'|'curly'`), `outfit`, and optional `spec.drawOverlay(g, anchors, acting)` — characters must NEVER look like clones!\n"
             "   - For `retro_pixel_arcade`: use `StudioKit.pixelSprite(...)`.\n"
             "   - For `storybook_myth` / `noir_documentary` / `paper_cutout`: sculpt bold draped cloaked silhouettes via `StudioKit.styledPath(g, svgD, ...)` — NEVER thin stick-figure legs!\n"
             "3. SMOOTH ACTING PARAMETERS: Support `acting = { scale=1, facing=1, t=0, pose='idle', expr='neutral', lean=0, headTilt=0, armL=0, armR=0, stride=0, squash=0, mouthOpen=0, drawHandProp=null }`.\n"
@@ -1588,6 +1592,8 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             "runtime_contract_version": 2,
             "scene_js": source,
             "style": style_id,
+            "visual_language": visual_language,
+            "secondary_visual_language": plan.get("secondary_visual_language"),
             "caption_style": caption_style,
             "model": self.model,
             "shot_count": len(compiled),

@@ -79,6 +79,9 @@ class DrawnByCodeRenderer:
             self.root / "engine" / "browser.mjs",
             self.root / "engine" / "player.html",
             self.root / "engine" / "core.js",
+            self.root / "styles" / "studio-kit.js",
+            self.root / "styles" / "comic-rig.js",
+            self.root / "styles" / "motion-fx.js",
             self.root / "node_modules" / "playwright-core",
         ]
         missing = [str(path) for path in required if not path.exists()]

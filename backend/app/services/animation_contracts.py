@@ -781,7 +781,7 @@ def validate_draw_helper_definitions(
             r"\bg\.(?:beginPath|closePath|moveTo|lineTo|bezierCurveTo|quadraticCurveTo|"
             r"arc|ellipse|rect|roundRect|fillRect|strokeRect|clearRect|fill|stroke|"
             r"fillText|strokeText|drawImage|clip|createLinearGradient|createRadialGradient)\s*\("
-            r"|\bShortcliprStyles\.[A-Za-z_$][\w$]*\s*\("
+            r"|\b(?:StudioKit|StudioCam|ComicRig|MotionFX|DrawGrammar|ShortcliprStyles)\.[A-Za-z_$][\w$]*\s*\("
             r"|\bdraw[A-Z][A-Za-z0-9_]*\s*\(",
             body,
         )

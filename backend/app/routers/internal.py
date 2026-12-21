@@ -670,6 +670,7 @@ async def run_planning(
                 "compiler_version": compiled_film.get("compiler_version"),
                 "runtime_contract_version": compiled_film.get("runtime_contract_version"),
                 "scene_js": compiled_film["scene_js"], "style": compiled_film["style"],
+                "visual_language": compiled_film.get("visual_language") or plan.get("visual_language"),
                 "shot_assets": {},
                 "quality_review": compiled_film.get("quality_review", {}),
                 "shot_manifest": compiled_film.get("shot_manifest", []),
@@ -683,6 +684,7 @@ async def run_planning(
             ctx["animation_source_chars"] = len(compiled_film["scene_js"])
             ctx["compiled_shot_count"] = compiled_film.get("shot_count", len(plan["scenes"]))
             ctx["visual_style"] = compiled_film.get("style", "unknown")
+            ctx["visual_language"] = compiled_film.get("visual_language") or plan.get("visual_language", "cosmos")
             ctx["quality_review"] = compiled_film.get("quality_review", {})
             ctx["audio_object"] = audio_object
             ctx["timestamps_object"] = timestamps_object
