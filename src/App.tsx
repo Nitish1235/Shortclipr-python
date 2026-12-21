@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, apiConfigured, demoMode } from './lib/api'
-import { animeMoreSubgroups, buildVisualStyleString, captionStyles, clipTypes, comicStyleModifiers, departmentCopy, estimateCredits, styleCategories, type AnimeMoreSubgroupId, type StyleCategoryId } from './data/catalog'
+import { buildVisualStyleString, captionStyles, departmentCopy, estimateCredits } from './data/catalog'
 import { allPlans, formatRenderTime, paidPlans, type PaidPlanId } from './data/plans'
 import { track, trackPage } from './lib/tracking'
 import type { AdminJob, AspectRatio, CreateProjectInput, CreditBalance, Department, FormatPromptItem, FormatPromptPlaceholder, LandingMedia, LandingMediaRevision, LandingMediaSlot, Project, ShowcaseClip, User, Voice, WorkerFleetStatus } from './types'
@@ -17,6 +17,10 @@ const navItems = [
 
 const statusName = (status:Project['status']) => ({queued:'Queued',planning:'Planning',rendering:'Rendering',complete:'Complete',failed:'Cancelled',cancelled:'Cancelled',draft:'Draft'}[status])
 const departmentName = (department:Department) => departmentCopy[department].title
+const formatStyleLabel = (raw?:string) => {
+  const base=(raw||'AI Auto').split('|',1)[0].trim()
+  return !base||base.toLowerCase()==='ai auto'?'AI Animation Director':base
+}
 
 function usePathname(){
   const [path,setPath]=useState(location.pathname)
@@ -162,7 +166,7 @@ function AdminShell({user,activeSection,onSelectSection,children,onSignOut}:{use
 function ProjectRows({projects,limit}:{projects:Project[];limit?:number}){
   const shown=limit?projects.slice(0,limit):projects
   if(!shown.length)return <div className="empty-row">No productions in this view yet.</div>
-  return <div className="project-table">{shown.map(project=><article className="project-row" key={project.id} onClick={()=>go(`/studio/projects/${project.id}`)}><div className="project-thumb">{project.clipType.slice(0,2).toUpperCase()}</div><div className="project-title"><b>{project.title}</b><small>{project.clipType}</small></div><div className="project-cell">{project.aspectRatio}<small>{project.durationSeconds} sec</small></div><div className="project-cell">{new Date(project.updatedAt).toLocaleDateString()}<small>Last updated</small></div><div><span className={`status-pill ${project.status}`}>{statusName(project.status)}</span>{project.status!=='complete'&&<div className="progress-track"><i style={{width:`${project.progress}%`}}/></div>}</div><button className="row-more" aria-label="Project actions">•••</button></article>)}</div>
+  return <div className="project-table">{shown.map(project=>{const label=formatStyleLabel(project.clipType);const badge=label==='AI Animation Director'?'✦':label.slice(0,2).toUpperCase();return <article className="project-row" key={project.id} onClick={()=>go(`/studio/projects/${project.id}`)}><div className="project-thumb">{badge}</div><div className="project-title"><b>{project.title}</b><small>{label}</small></div><div className="project-cell">{project.aspectRatio}<small>{project.durationSeconds} sec</small></div><div className="project-cell">{new Date(project.updatedAt).toLocaleDateString()}<small>Last updated</small></div><div><span className={`status-pill ${project.status}`}>{statusName(project.status)}</span>{project.status!=='complete'&&<div className="progress-track"><i style={{width:`${project.progress}%`}}/></div>}</div><button className="row-more" aria-label="Project actions">•••</button></article>})}</div>
 }
 
 function Poster({clip,className='video-poster'}:{clip:ShowcaseClip;className?:string}){
@@ -215,144 +219,121 @@ function VoicePicker({voices,value,onChange}:{voices:Voice[];value:string;onChan
   return <fieldset className="voice-picker-field"><legend>Narration &amp; character voices</legend><div className={`voice-picker ${open?'open':''}`} ref={rootRef}><div className="voice-picker-control"><button type="button" className="voice-picker-trigger" aria-haspopup="listbox" aria-expanded={open} onClick={()=>setOpen(current=>!current)}><span><b>{selected?.name??'Choose a voice'}</b><small>{metaTag(selected)?`${metaTag(selected)} — ${selected?.description??''}`:(selected?.description??selected?.language??'Select from Deepgram Flux voices')}</small></span><i aria-hidden="true">⌄</i></button>{selected?.previewUrl&&<button type="button" className={`voice-selected-play ${playingId===selected.id?'playing':''}`} onClick={()=>togglePreview(selected)} aria-label={`${playingId===selected.id?'Stop':'Preview'} ${selected.name}`}>{playingId===selected.id?'■':'▶'}</button>}</div>{open&&<div className="voice-options" role="listbox" aria-label="Deepgram Flux voices"><div className="voice-filter-bar">{(['All','Female','Male'] as const).map(g=><button key={g} type="button" className={`voice-filter-chip ${genderFilter===g?'is-active':''}`} onClick={()=>setGenderFilter(g)}>{g}</button>)}{ages.length>1&&ages.map(a=><button key={a} type="button" className={`voice-filter-chip is-secondary ${ageFilter===a?'is-active':''}`} onClick={()=>setAgeFilter(a)}>{a==='All'?'All ages':a}</button>)}</div>{filtered.map(voice=><div className={`voice-option ${voice.id===selected?.id?'selected':''}`} role="option" aria-selected={voice.id===selected?.id} key={voice.id}><button type="button" className="voice-option-select" onClick={()=>{onChange(voice.id);setOpen(false)}}><b>{voice.name}{metaTag(voice)&&<span className="voice-option-meta">{metaTag(voice)}</span>}</b><small>{voice.description||voice.language}</small></button><button type="button" className={`voice-option-play ${playingId===voice.id?'playing':''}`} onClick={()=>togglePreview(voice)} disabled={!voice.previewUrl} aria-label={voice.previewUrl?`${playingId===voice.id?'Stop':'Preview'} ${voice.name}`:`Preview unavailable for ${voice.name}`} title={voice.previewUrl?'Play voice preview':'Preview not generated yet'}>{voice.previewUrl?(playingId===voice.id?'■':'▶'):'—'}</button></div>)}</div>}</div></fieldset>
 }
 
-const GENRE_PLACEHOLDERS: Record<StyleCategoryId, string> = {
-  ai_auto: 'Example: Explain how our kidneys filter blood non-stop, or tell a witty story about why people procrastinate.',
-  comic: 'Example: A dramatic toaster has a full meltdown when someone puts a cold bagel inside it at 7 AM.',
-  anime_more: 'Example: A lone courier dashes across rain-soaked rooftops in 1988 Neo-Tokyo to deliver a mysterious cassette tape.',
-  educational: 'Example: Explain how GPS satellites use Einstein’s relativity so your phone map never drifts by kilometers.',
-  documentary: 'Example: The true unsolved mystery of the lighthouse keepers who vanished without leaving a single clue.'
-}
+const TOPIC_STARTERS: ReadonlyArray<{ label: string; prompt: string }> = [
+  { label: 'Black holes & time', prompt: 'Explain how a black hole bends time so a single hour near its event horizon can equal years on Earth.' },
+  { label: 'How jet engines work', prompt: 'Show what actually happens inside a commercial jet engine as air is sucked in, compressed, ignited, and turned into thrust.' },
+  { label: 'Compound interest', prompt: 'Explain why compound interest feels invisible at first, then suddenly explodes like a chain of growing dominoes.' },
+  { label: 'Why we procrastinate', prompt: 'Tell a sharp, witty story about why the human brain chooses scrolling at 11 PM over finishing a 10-minute task.' },
+  { label: 'Inside a microchip', prompt: 'Zoom inside a smartphone processor to show how billions of tiny switches turn electricity into video and music.' },
+  { label: 'Lighthouse mystery', prompt: 'Tell the eerie true mystery of the Flannan Isles lighthouse keepers who vanished in 1900 without leaving a single clue.' },
+]
+
+const DIRECTOR_STAGES: ReadonlyArray<{ step: string; title: string; detail: string }> = [
+  { step: '01', title: 'Story & visual metaphor', detail: 'Finds the strongest visual hook and one evolving world for your topic.' },
+  { step: '02', title: 'Reusable animated cast', detail: 'Builds sculpted environments, hero objects, and characters once so every shot stays consistent.' },
+  { step: '03', title: 'Word-synced MotionFX', detail: 'Times pops, Magic Move glides, spotlights, and camera pushes to exact spoken words.' },
+  { step: '04', title: '30 FPS cinema assembly', detail: 'Renders smooth 2D animation with Deepgram voiceover and crisp captions.' },
+]
 
 function CreatePage({voices,credits,user,onCreated}:{voices:Voice[];credits:CreditBalance;user:User;onCreated:(project:Project)=>void}){
-  const initialQuery=useMemo(()=>{
+  const initialPrompt=useMemo(()=>{
     const params=new URLSearchParams(location.search)
-    const qPrompt=params.get('prompt')??''
-    const qGenre=params.get('genre') as StyleCategoryId|null
-    const validGenre=qGenre&&styleCategories.some(c=>c.id===qGenre)?qGenre:(qPrompt?'ai_auto':null)
-    const qStyle=params.get('style')
-    const matchedStyle=qStyle?clipTypes.find(t=>t.name.toLowerCase()===qStyle.toLowerCase()):undefined
-    const resolvedGenre:StyleCategoryId|null=matchedStyle?matchedStyle.category:validGenre
-    const resolvedClipType=matchedStyle?matchedStyle.name:(resolvedGenre&&resolvedGenre!=='ai_auto'?(clipTypes.find(t=>t.category===resolvedGenre)?.name??clipTypes[0].name):clipTypes[0].name)
-    return {prompt:qPrompt||sessionStorage.getItem('shortclipr.pendingBrief')||'',genre:resolvedGenre,clipType:resolvedClipType}
+    return params.get('prompt')||sessionStorage.getItem('shortclipr.pendingBrief')||''
   },[])
-  const [brief,setBrief]=useState(initialQuery.prompt);const [category,setCategory]=useState<StyleCategoryId|null>(initialQuery.genre);const [animeSubgroup,setAnimeSubgroup]=useState<AnimeMoreSubgroupId>('all');const [clipType,setClipType]=useState(initialQuery.clipType);const [modifiers,setModifiers]=useState<Record<'expr'|'move'|'bg'|'tone',string>>({expr:'auto',move:'auto',bg:'auto',tone:'auto'});const [captionStyle,setCaptionStyle]=useState<string>('hormozi_gold');const [language,setLanguage]=useState('English (US)');const [voiceId,setVoiceId]=useState('ai_auto');const [duration,setDuration]=useState(30);const [aspect,setAspect]=useState<AspectRatio>('9:16');const [busy,setBusy]=useState(false);const [error,setError]=useState('')
-  const activeCategoryMeta=category?styleCategories.find(c=>c.id===category):undefined
-  const categoryStyles=category?clipTypes.filter(type=>type.category===category&&(category!=='anime_more'||animeSubgroup==='all'||type.subgroup===animeSubgroup)):[]
-  const selectedFormat=clipTypes.find(type=>type.name===clipType)??clipTypes[0];const department:Department=selectedFormat.department;const style=buildVisualStyleString(selectedFormat.name,captionStyle,category&&category!=='ai_auto'?modifiers:undefined)
-  function selectCategory(nextCat:StyleCategoryId){
-    setCategory(nextCat)
-    setAnimeSubgroup('all')
-    if(nextCat==='ai_auto'){setClipType('AI Auto');return}
-    const matching=clipTypes.filter(t=>t.category===nextCat)
-    if(!matching.some(s=>s.name===clipType)&&matching[0])setClipType(matching[0].name)
-    window.scrollTo({top:0,behavior:'smooth'})
-  }
-  const isFreePlan=user.plan.toLowerCase()==='free';const durationOptions=[15,30,45,60];const cost=estimateCredits(clipType,duration,style);const visibleVoices=voices.filter(voice=>voice.id==='ai_auto'||voice.language===language);const languages=[...new Set(voices.map(voice=>voice.language).filter(l=>l!=='All'))]
+  const [brief,setBrief]=useState(initialPrompt)
+  const [captionStyle,setCaptionStyle]=useState<string>('hormozi_gold')
+  const [language,setLanguage]=useState('English (US)')
+  const [voiceId,setVoiceId]=useState('ai_auto')
+  const [duration,setDuration]=useState(30)
+  const [aspect,setAspect]=useState<AspectRatio>('9:16')
+  const [busy,setBusy]=useState(false)
+  const [error,setError]=useState('')
+
+  const clipType='AI Auto'
+  const department:Department='story'
+  const style=buildVisualStyleString(clipType,captionStyle)
+  const isFreePlan=user.plan.toLowerCase()==='free'
+  const durationOptions=[15,30,45,60]
+  const cost=estimateCredits(clipType,duration,style)
+  const visibleVoices=voices.filter(voice=>voice.id==='ai_auto'||voice.language===language)
+  const languages=[...new Set(voices.map(voice=>voice.language).filter(l=>l!=='All'))]
+
   useEffect(()=>{if(!visibleVoices.some(voice=>voice.id===voiceId)&&visibleVoices[0])setVoiceId(visibleVoices[0].id)},[language,voiceId,visibleVoices])
   const needsUpgrade=isFreePlan||(user.subscriptionStatus!==undefined&&user.subscriptionStatus!=='active')||credits.remaining<cost
-  async function submit(event:FormEvent){event.preventDefault();setError('');if(needsUpgrade){sessionStorage.setItem('shortclipr.pendingBrief',brief);go('/studio/credits?intent=create');return}setBusy(true);try{const input:CreateProjectInput={brief,clipType,department,language,voiceId,visualStyle:style,durationSeconds:duration,aspectRatio:aspect};const project=await api.createProject(input);sessionStorage.removeItem('shortclipr.pendingBrief');track('CreateProject',{clipType,duration,aspect});onCreated(project);go(`/studio/projects/${project.id}`)}catch(reason){if(reason instanceof Error&&/(credits|render time|plan|402)/i.test(reason.message)){sessionStorage.setItem('shortclipr.pendingBrief',brief);go('/studio/credits?intent=create')}else setError(reason instanceof Error?reason.message:'Could not start production')}finally{setBusy(false)}}
 
-  if(category===null){
-    return (
-      <section className="studio-page create-page genre-landing-page">
-        <div className="page-intro create-intro">
-          <div><p className="kicker">02 / THE CREATION DESK</p><h1>CHOOSE YOUR<br/><em>ANIMATION WORLD.</em></h1></div>
-          <p>Select one of the 5 genres below to open its dedicated visual styles, animation controls, and production brief.</p>
-        </div>
-        <div className="genre-chooser-grid">
-          {styleCategories.map((cat,index)=>(
-            <button type="button" key={cat.id} className="type-card genre-card genre-entry-card" onClick={()=>selectCategory(cat.id)}>
-              <img className="clip-type-art" src={cat.image} alt="" aria-hidden="true" loading="lazy"/>
-              <span>{String(index+1).padStart(2,'0')} / {cat.tag}</span>
-              <b>{cat.name}</b>
-              <small>{cat.description}</small>
-              <em className="genre-enter-cta">{cat.id==='ai_auto'?'Start with AI Auto →':'Open styles →'}</em>
-            </button>
-          ))}
-        </div>
-      </section>
-    )
+  async function submit(event:FormEvent){
+    event.preventDefault()
+    setError('')
+    if(needsUpgrade){sessionStorage.setItem('shortclipr.pendingBrief',brief);go('/studio/credits?intent=create');return}
+    setBusy(true)
+    try{
+      const input:CreateProjectInput={brief,clipType,department,language,voiceId,visualStyle:style,durationSeconds:duration,aspectRatio:aspect}
+      const project=await api.createProject(input)
+      sessionStorage.removeItem('shortclipr.pendingBrief')
+      track('CreateProject',{clipType,duration,aspect})
+      onCreated(project)
+      go(`/studio/projects/${project.id}`)
+    }catch(reason){
+      if(reason instanceof Error&&/(credits|render time|plan|402)/i.test(reason.message)){
+        sessionStorage.setItem('shortclipr.pendingBrief',brief)
+        go('/studio/credits?intent=create')
+      }else setError(reason instanceof Error?reason.message:'Could not start production')
+    }finally{setBusy(false)}
   }
 
   return (
     <section className="studio-page create-page">
-      <div className="create-genre-bar">
-        <button type="button" className="topbar-back genre-back-btn" onClick={()=>setCategory(null)}>← All 5 genres</button>
-        <div className="active-genre-chip">
-          <span>ACTIVE GENRE</span>
-          <b>{activeCategoryMeta?.name}</b>
+      <div className="page-intro create-intro">
+        <div>
+          <p className="kicker">02 / THE CREATION DESK</p>
+          <h1>ONE TOPIC.<br/><em>ONE ANIMATED FILM.</em></h1>
         </div>
+        <p>Write any idea, explainer, or story. Our AI Animation Director invents the visual world, sculpted objects, camera motion, and 30 FPS animation automatically.</p>
       </div>
-      <div className="page-intro create-intro"><div><p className="kicker">02 / {activeCategoryMeta?.name.toUpperCase()}</p><h1>ONE BRIEF.<br/><em>ONE FINISHED FILM.</em></h1></div><p>{activeCategoryMeta?.description}</p></div>
       {error&&<div className="error-banner">{error}</div>}
       <form className="creation-form" onSubmit={submit}>
-        <section className="brief-panel numbered-panel"><span className="panel-number">01</span><div className="form-heading"><p className="kicker">THE SPARK</p><h2>WHAT SHOULD<br/>THE FILM SAY?</h2></div><label className="brief-field"><span>Topic or creative brief</span><textarea required maxLength={1600} value={brief} onChange={event=>setBrief(event.target.value)} placeholder={GENRE_PLACEHOLDERS[category]}/><small>{brief.length.toLocaleString()} / 1,600</small></label></section>
-        <section className="library-panel numbered-panel">
+        <section className="brief-panel numbered-panel">
+          <span className="panel-number">01</span>
+          <div className="form-heading">
+            <p className="kicker">THE SPARK</p>
+            <h2>WHAT SHOULD<br/>WE ANIMATE?</h2>
+          </div>
+          <label className="brief-field">
+            <span>Topic or animation brief</span>
+            <textarea required minLength={10} maxLength={1600} value={brief} onChange={event=>setBrief(event.target.value)} placeholder="Example: Explain how a black hole bends time, how a jet engine works, or tell a sharp 30-second animated story."/>
+            <small>{brief.length.toLocaleString()} / 1,600</small>
+          </label>
+          <div className="topic-starter-row" aria-label="Example topics">
+            <span className="topic-starter-label">Try an idea:</span>
+            {TOPIC_STARTERS.map(item=>(
+              <button type="button" key={item.label} className="topic-starter-chip" onClick={()=>setBrief(item.prompt)}>{item.label}</button>
+            ))}
+          </div>
+          <div className="director-pipeline-card" aria-label="AI Animation Director pipeline">
+            <div className="director-pipeline-head">
+              <span className="director-badge">✦ AI ANIMATION DIRECTOR · ACTIVE</span>
+              <small>Automatic visual style, object continuity &amp; kinetic choreography</small>
+            </div>
+            <div className="director-pipeline-steps">
+              {DIRECTOR_STAGES.map(stage=>(
+                <div className="director-stage-item" key={stage.step}>
+                  <span>{stage.step}</span>
+                  <div>
+                    <b>{stage.title}</b>
+                    <p>{stage.detail}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="direction-panel numbered-panel">
           <span className="panel-number">02</span>
           <div className="form-heading">
-            <p className="kicker">{category==='ai_auto'?'SMART DIRECTOR':`${activeCategoryMeta?.name.toUpperCase()} · ${activeCategoryMeta?.tag}`}</p>
-            <h2>{category==='ai_auto'?'AUTOMATIC VISUAL\nDIRECTION':'CHOOSE YOUR\nVISUAL STYLE.'}</h2>
-            <p>{category==='ai_auto'?'AI Auto reads your brief and chooses the best visual craft, lighting, palette, and animation style automatically.':'Every card uses a dedicated art prompt and bespoke Canvas 2D motion direction tailored to your brief.'}</p>
+            <p className="kicker">PRODUCTION SETUP</p>
+            <h2>VOICE, CAPTIONS<br/>&amp; FORMAT.</h2>
           </div>
-          {category==='ai_auto'?(
-            <div className="ai-auto-active-card">
-              <img src="/clip-types/ai-auto-director.jpg" alt="" aria-hidden="true"/>
-              <div>
-                <span>✦ AI AUTO DIRECTOR ACTIVE</span>
-                <b>Smart Visual Selection</b>
-                <p>Analyzes your topic and automatically crafts the best visual style, lighting, palette, and motion choreography.</p>
-              </div>
-              <button type="button" className="choice" onClick={()=>setCategory(null)}>Switch genre</button>
-            </div>
-          ):(
-            <div className="substyle-section">
-              <div className="substyle-header">
-                <span className="substyle-selected-pill">Selected style: <b>{selectedFormat.name}</b></span>
-                <span className="substyle-count">{categoryStyles.length} style{categoryStyles.length===1?'':'s'}</span>
-              </div>
-              {category==='anime_more'&&(
-                <div className="choice-row subgroup-filter-row" role="tablist" aria-label="Filter visual style sub-categories">
-                  {animeMoreSubgroups.map(sg=><button type="button" key={sg.id} role="tab" aria-selected={animeSubgroup===sg.id} className={`choice ${animeSubgroup===sg.id?'active':''}`} onClick={()=>setAnimeSubgroup(sg.id)}>{sg.label}</button>)}
-                </div>
-              )}
-              <div className="substyle-grid">
-                {categoryStyles.map((type,index)=>{
-                  const isSelected=clipType===type.name
-                  return (
-                    <button type="button" key={type.name} className={`substyle-card ${isSelected?'selected':''}`} onClick={()=>setClipType(type.name)}>
-                      <div className="substyle-media">
-                        <img src={type.image} alt={type.name} loading="lazy"/>
-                        <span className="substyle-tag">{String(index+1).padStart(2,'0')} · {type.tag}</span>
-                        {isSelected&&<span className="substyle-check">SELECTED ✓</span>}
-                      </div>
-                      <div className="substyle-body">
-                        <b>{type.name}</b>
-                        <p>{type.description}</p>
-                      </div>
-                    </button>
-                  )
-                })}
-              </div>
-              <div className="comic-modifiers-panel">
-                <div className="substyle-header">
-                  <div><p className="kicker">OPTIONAL · REUSABLE PROMPT ENGINE</p><h4>FINE-TUNE EXPRESSION, MOVEMENT, BACKDROP &amp; TONE</h4></div>
-                </div>
-                <div className="comic-modifiers-grid">
-                  {comicStyleModifiers.map(group=>(
-                    <fieldset key={group.key} className="modifier-group">
-                      <legend>{group.label}</legend>
-                      <div className="choice-row">
-                        {group.options.map(opt=><button type="button" key={opt.id} className={`choice ${modifiers[group.key]===opt.id?'active':''}`} onClick={()=>setModifiers(prev=>({...prev,[group.key]:opt.id}))}>{opt.label}</button>)}
-                      </div>
-                    </fieldset>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-        </section>
-        <section className="direction-panel numbered-panel">
-          <span className="panel-number">03</span><div className="form-heading"><p className="kicker">THE DIRECTION</p><h2>VOICE, SUBTITLES<br/>&amp; TIMING.</h2></div>
           <div className="direction-grid">
             <fieldset><legend>Voice language</legend><select value={language} onChange={event=>setLanguage(event.target.value)}>{languages.map(value=><option key={value}>{value}</option>)}</select></fieldset>
             <VoicePicker voices={visibleVoices} value={voiceId} onChange={setVoiceId}/>
@@ -361,14 +342,27 @@ function CreatePage({voices,credits,user,onCreated}:{voices:Voice[];credits:Cred
             <fieldset><legend>Frame</legend><div className="choice-row frame-choices">{(['9:16','1:1','16:9'] as AspectRatio[]).map(value=><button type="button" key={value} className={`choice ${aspect===value?'active':''}`} onClick={()=>setAspect(value)}><i className={`frame ${value==='9:16'?'vertical':value==='1:1'?'square':'wide'}`}/>{value}</button>)}</div></fieldset>
           </div>
         </section>
-        <section className="launch-panel"><div><p className="kicker">READY FOR PRODUCTION</p><h2>THE STUDIO TAKES IT<br/>FROM HERE<span>.</span></h2><p>Scene planning, narration, animation, sound and final assembly happen behind the screen.</p></div><div className="launch-ticket"><span>ESTIMATED RENDER TIME</span><strong>{formatRenderTime(cost).toUpperCase()}</strong><small>Reserved once generation starts. Automatically released if an unrecoverable error cancels the video.</small><button className="lime-button" disabled={busy}>{busy?'Sending to studio…':needsUpgrade?'Choose a plan':'Create final video'} <span>↗</span></button></div></section>
+
+        <section className="launch-panel">
+          <div>
+            <p className="kicker">READY FOR PRODUCTION</p>
+            <h2>THE STUDIO TAKES IT<br/>FROM HERE<span>.</span></h2>
+            <p>Visual metaphor, reusable animated objects, word-synced MotionFX, voiceover, and 30 FPS assembly run automatically in the cloud.</p>
+          </div>
+          <div className="launch-ticket">
+            <span>ESTIMATED RENDER TIME</span>
+            <strong>{formatRenderTime(cost).toUpperCase()}</strong>
+            <small>Reserved once generation starts. Automatically released if an unrecoverable error cancels the video.</small>
+            <button className="lime-button" disabled={busy}>{busy?'Sending to studio…':needsUpgrade?'Choose a plan':'Create animated video'} <span>↗</span></button>
+          </div>
+        </section>
       </form>
     </section>
   )
 }
 
 function ProjectsPage({projects}:{projects:Project[]}){
-  const [filter,setFilter]=useState('all');const [search,setSearch]=useState('');const filtered=projects.filter(project=>(filter==='all'||(filter==='in-production'?['queued','planning','rendering'].includes(project.status):filter==='cancelled'?['cancelled','failed'].includes(project.status):project.status===filter))&&`${project.title} ${project.clipType}`.toLowerCase().includes(search.toLowerCase()))
+  const [filter,setFilter]=useState('all');const [search,setSearch]=useState('');const filtered=projects.filter(project=>(filter==='all'||(filter==='in-production'?['queued','planning','rendering'].includes(project.status):filter==='cancelled'?['cancelled','failed'].includes(project.status):project.status===filter))&&`${project.title} ${formatStyleLabel(project.clipType)}`.toLowerCase().includes(search.toLowerCase()))
   return <section className="studio-page projects-page"><div className="page-intro"><div><p className="kicker">03 / THE PRODUCTION ARCHIVE</p><h1>EVERY FILM.<br/><em>ONE PLACE.</em></h1></div><Link className="lime-button compact" to="/studio/create">+ New production</Link></div><div className="project-toolbar"><div className="filter-row">{[['all','All'],['in-production','In production'],['complete','Complete'],['cancelled','Cancelled']].map(([value,label])=><button key={value} className={filter===value?'active':''} onClick={()=>setFilter(value)}>{label}</button>)}</div><label><span>⌕</span><input type="search" value={search} onChange={event=>setSearch(event.target.value)} placeholder="Search the archive"/></label></div><ProjectRows projects={filtered}/></section>
 }
 
@@ -377,14 +371,13 @@ function progressStageLabel(project:Project):string{
   if(project.status==='cancelled'||project.status==='failed')return statusName(project.status)
   if(project.status==='queued')return 'Queued in studio'
   const p=project.progress
-  if(p<16)return 'Writing story'
-  if(p<22)return 'Writing narration & style'
-  if(p<30)return 'Designing scenes'
-  if(p<39)return 'Generating visuals & voice'
-  if(p<48)return 'Building animation'
-  if(p<55)return 'Preparing renderer'
-  if(p<89)return 'Rendering frames'
-  if(p<94)return 'Mixing audio'
+  if(p<18)return 'Analyzing topic & story'
+  if(p<31)return 'Directing world, objects & voice'
+  if(p<40)return 'Syncing spoken beats'
+  if(p<48)return 'Building reusable assets & animation'
+  if(p<55)return 'Preparing 30 FPS renderer'
+  if(p<89)return 'Rendering animated frames'
+  if(p<94)return 'Mixing narration audio'
   return 'Finalizing video'
 }
 
@@ -437,7 +430,7 @@ function ProjectPage({project}:{project?:Project;onUpdated:()=>Promise<void>}){
   const isInProgress=!isCancelled&&project.status!=='complete'
   const stageText=progressStageLabel(project)
   const download=async()=>{setDownloadBusy(true);try{let url='';try{const resolved=await api.projectDownload(project.id);if(resolved&&/^https?:\/\//i.test(resolved))url=resolved}catch{/* Fall back to authenticated media route */}if(!url)url=api.projectMediaUrl(project.id,true);if(!url)throw new Error('A download link could not be prepared');const anchor=document.createElement('a');anchor.href=url;anchor.download=`${project.title}.mp4`;anchor.rel='noopener';document.body.appendChild(anchor);anchor.click();anchor.remove()}catch(reason){alert(reason instanceof Error?reason.message:'Could not prepare the final download')}finally{setDownloadBusy(false)}}
-  return <section className="studio-page"><div className="page-intro project-detail-intro"><div><p className="kicker">PRODUCTION / {project.id.slice(0,8).toUpperCase()}</p><h1 className="project-detail-title">{project.title.toUpperCase()}<em>.</em></h1></div><Link className="topbar-back" to="/studio/projects">← Production archive</Link></div><div className="project-detail-grid"><div className="project-stage-column"><div className={`project-stage project-stage-${isCancelled?'cancelled':project.status}`} data-aspect-ratio={project.aspectRatio}>{project.outputUrl?(mediaUrl?<div className="project-video-shell"><video controls playsInline preload="metadata" src={mediaUrl}/></div>:<span>LOADING<br/><small>FINAL VIDEO</small></span>):<><div className="project-stage-orb" aria-hidden="true"><i/><i/><i/></div><span>{isCancelled?'0':shownProgress}%<br/><small>{stageText}</small></span></>}</div>{isInProgress&&<div className="project-wait-note"><strong>⏱ Usually takes 3–4 minutes</strong><p>You can safely close or leave this page — we'll email you as soon as your video is ready.</p></div>}</div><aside className="project-aside"><p className="kicker">PRODUCTION TICKET</p><h2>{statusName(project.status).toUpperCase()}.</h2><div className="big-meter"><i style={{width:`${isCancelled?0:shownProgress}%`}}/></div>{isInProgress&&<div className="project-aside-notice"><strong>⏱ 3–4 min · Safe to exit</strong><p>We'll email you when your video is ready, and it stays saved in your Production Archive.</p></div>}<dl><div><dt>TYPE</dt><dd>{project.clipType}</dd></div><div><dt>FRAME</dt><dd>{project.aspectRatio}</dd></div><div><dt>DURATION</dt><dd>{project.durationSeconds}s</dd></div><div><dt>VOICE</dt><dd>{project.voiceId}</dd></div><div><dt>STYLE</dt><dd>{project.visualStyle}</dd></div><div><dt>RESERVED TIME</dt><dd>{isCancelled?'Released':formatRenderTime(project.creditsReserved)}</dd></div></dl><p>{project.status==='complete'?'Your finished video is ready to watch and download.':isCancelled?'This production could not be completed and was automatically cancelled. Your reserved render time has been returned.':'Productions run automatically in the cloud once started.'}</p>{project.outputUrl&&<button type="button" className="ink-button project-download" disabled={downloadBusy} onClick={download}>{downloadBusy?'Preparing download…':'Download final MP4'} <span>↓</span></button>}</aside></div></section>
+  return <section className="studio-page"><div className="page-intro project-detail-intro"><div><p className="kicker">PRODUCTION / {project.id.slice(0,8).toUpperCase()}</p><h1 className="project-detail-title">{project.title.toUpperCase()}<em>.</em></h1></div><Link className="topbar-back" to="/studio/projects">← Production archive</Link></div><div className="project-detail-grid"><div className="project-stage-column"><div className={`project-stage project-stage-${isCancelled?'cancelled':project.status}`} data-aspect-ratio={project.aspectRatio}>{project.outputUrl?(mediaUrl?<div className="project-video-shell"><video controls playsInline preload="metadata" src={mediaUrl}/></div>:<span>LOADING<br/><small>FINAL VIDEO</small></span>):<><div className="project-stage-orb" aria-hidden="true"><i/><i/><i/></div><span>{isCancelled?'0':shownProgress}%<br/><small>{stageText}</small></span></>}</div>{isInProgress&&<div className="project-wait-note"><strong>⏱ Usually takes 3–4 minutes</strong><p>You can safely close or leave this page — we'll email you as soon as your video is ready.</p></div>}</div><aside className="project-aside"><p className="kicker">PRODUCTION TICKET</p><h2>{statusName(project.status).toUpperCase()}.</h2><div className="big-meter"><i style={{width:`${isCancelled?0:shownProgress}%`}}/></div>{isInProgress&&<div className="project-aside-notice"><strong>⏱ 3–4 min · Safe to exit</strong><p>We'll email you when your video is ready, and it stays saved in your Production Archive.</p></div>}<dl><div><dt>ENGINE</dt><dd>{formatStyleLabel(project.clipType)}</dd></div><div><dt>FRAME</dt><dd>{project.aspectRatio}</dd></div><div><dt>DURATION</dt><dd>{project.durationSeconds}s</dd></div><div><dt>VOICE</dt><dd>{project.voiceId==='ai_auto'?'AI Smart Cast':project.voiceId}</dd></div><div><dt>DIRECTION</dt><dd>{formatStyleLabel(project.visualStyle)}</dd></div><div><dt>RESERVED TIME</dt><dd>{isCancelled?'Released':formatRenderTime(project.creditsReserved)}</dd></div></dl><p>{project.status==='complete'?'Your finished video is ready to watch and download.':isCancelled?'This production could not be completed and was automatically cancelled. Your reserved render time has been returned.':'Productions run automatically in the cloud once started.'}</p>{project.outputUrl&&<button type="button" className="ink-button project-download" disabled={downloadBusy} onClick={download}>{downloadBusy?'Preparing download…':'Download final MP4'} <span>↓</span></button>}</aside></div></section>
 }
 
 function ScreeningPage({clips}:{clips:ShowcaseClip[]}){
@@ -806,9 +799,9 @@ function FormatPromptsAdmin(){
         <div className="format-split-grid">
           {selected.styleId==='ai-auto'
             ? <div className="format-ai-auto-info">
-                <div className="format-ai-auto-badge">✦ AUTO-ROUTING — NO FIXED PROMPT</div>
-                <p><b>AI Auto Director</b> does not have a fixed visual style of its own. When a user picks this option, the AI reads their topic (<code>{'{{brief}}'}</code>) and automatically routes to the best-fit visual craft from the 16 signature styles below (Editorial 2D Cinema, Expressive Sketch / Comic-Plus, Tactile Layered Paper Diorama, Isometric Miniature Cinema, Graphic Novel Cinema, Atmospheric 2.5D Illustration, Kinetic Editorial Motion, Cinematic Blueprint / Technical Drafting, Generative Art Cinema, Retro Risograph / Print Studio, Vintage Scientific Engraving, Watercolor Storybook, Shadow Theatre, Cinematic Pixel Art, Retro-Futurist Illustration, or Neon Noir Motion Cinema).</p>
-                <p>The prompt that actually fires is the one belonging to whichever specialist format the AI chooses. <b>To influence what AI Auto produces, customise the prompts of the individual specialist formats below.</b></p>
+                <div className="format-ai-auto-badge">✦ UNIFIED AI ANIMATION DIRECTOR</div>
+                <p><b>AI Animation Director</b> powers the single-prompt Studio Creation Desk. Given any topic (<code>{'{{brief}}'}</code>), Stage 1 invents one evolving visual metaphor, topic-native motion personality, and spoken script; Stage 2 builds the reusable animated cast and Magic Move choreography; Stages 3–4 compile sculpted Canvas 2D assets and word-synced <code>MotionFX</code> shots at 30 FPS.</p>
+                <p>Optional legacy format overrides below remain supported for backward compatibility.</p>
                 <div className="format-default-block">
                   <span>Auto-selection description (read-only)</span>
                   <pre>{selected.defaultAestheticDirection}</pre>

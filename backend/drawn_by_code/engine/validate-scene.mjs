@@ -36,7 +36,7 @@ const fail = (message, details = {}) => {
 // Runtime globals available inside engine/player.html without exposing DOM,
 // network, timers, storage, or nondeterministic APIs.
 const allowedGlobals = new Set([
-    'Motion', 'Ease', 'ShortcliprStyles', 'ComicRig', 'DrawGrammar', 'MotionFX',
+    'Motion', 'Ease', 'ShortcliprStyles', 'ComicRig', 'DrawGrammar', 'MotionFX', 'StudioKit', 'StudioCam',
     'Math', 'Number', 'String', 'Boolean', 'Array', 'Object', 'JSON',
     'Map', 'Set', 'WeakMap', 'WeakSet', 'Symbol', 'BigInt', 'RegExp',
     'Error', 'TypeError', 'RangeError', 'parseInt', 'parseFloat',
@@ -248,12 +248,14 @@ try {
         const comicRigPath = path.join(ENGINE_ROOT, 'styles', 'comic-rig.js');
         const drawGrammarPath = path.join(ENGINE_ROOT, 'styles', 'draw-grammar.js');
         const motionFxPath = path.join(ENGINE_ROOT, 'styles', 'motion-fx.js');
+        const studioKitPath = path.join(ENGINE_ROOT, 'styles', 'studio-kit.js');
         vm.runInContext(coreSource, ctx, { filename: 'core.js', timeout: 2000 });
         vm.runInContext(styleSource, ctx, { filename: 'shortclipr.js', timeout: 2000 });
         for (const [p, fname] of [
             [comicRigPath, 'comic-rig.js'],
             [drawGrammarPath, 'draw-grammar.js'],
             [motionFxPath, 'motion-fx.js'],
+            [studioKitPath, 'studio-kit.js'],
         ]) {
             if (fs.existsSync(p)) {
                 vm.runInContext(fs.readFileSync(p, 'utf8'), ctx, { filename: fname, timeout: 2000 });

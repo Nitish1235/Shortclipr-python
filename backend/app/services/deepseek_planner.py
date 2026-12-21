@@ -18,6 +18,7 @@ from .animation_contracts import STYLE_IDS, validate_scene_plan, validate_visual
 from .art_direction import build_art_direction
 from .style_registry import apply_visual_direction, extract_caption_style, resolve_visual_style
 from .video_formats import apply_format_prompt_override, resolve_video_format
+from .visual_languages import build_router_menu, normalize_visual_language
 from .voices import catalog_for_prompt, normalize_text_for_tts, resolve_deepgram_voice_id
 
 logger = logging.getLogger(__name__)
@@ -136,11 +137,13 @@ class DeepSeekStoryPlanner:
         terra = getattr(settings, "OPENAI_TERRA_MODEL", "") or ""
         luna = getattr(settings, "OPENAI_LUNA_MODEL", "") or "gpt-6-luna"
         self.model = terra or luna
-        self.reasoning_effort = (
-            getattr(settings, "OPENAI_REASONING_EFFORT_TERRA", "medium")
+        configured_effort = (
+            getattr(settings, "OPENAI_REASONING_EFFORT_TERRA", "low")
             if terra
             else getattr(settings, "OPENAI_REASONING_EFFORT_LUNA", "none")
         ) or "none"
+        # Cap planner reasoning to 'low' so 2-stage planning stays ~25-35s instead of 90s+
+        self.reasoning_effort = "low" if configured_effort in {"medium", "high"} else configured_effort
         self.enable_thinking = self.reasoning_effort != "none"
         self.max_output_tokens = settings.DEEPSEEK_PLAN_MAX_OUTPUT_TOKENS
         self.client = (
@@ -261,13 +264,15 @@ class DeepSeekStoryPlanner:
             if explicit_style
             else f"Choose the single best renderer style_id from {sorted(STYLE_IDS)} that authentically fits this topic's soul (e.g. `cinematic-editorial` for lush explainers/stories, `isometric-technical` for systems/cities/machines, `layered-paper` for fables/philosophy, `blueprint` for engineering, `engraving` for history, `70s-poster` for space/mystery/noir, `comic` for playful character comedy, `risograph` for punchy cultural/data essays)."
         )
+        router_menu = build_router_menu()
         hint_block = f"\nOPTIONAL USER/ADMIN CREATIVE HINT (blend naturally, never make it robotic):\n{optional_hint}\n" if optional_hint else ""
 
         system_prompt = (
             "You are an acclaimed Creative Director and Storyteller at a boutique 2D animation studio "
-            "(the craft level of Kurzgesagt, Vox, Fern, and Pixar shorts).\n"
-            "Your job: take ONE raw user topic and invent a genuinely fascinating, visually cohesive, "
-            "subtle yet magnetic animated short film concept AND its exact spoken narration script.\n\n"
+            "(the craft level of Kurzgesagt, Vox, Fern, TED-Ed, and Pixar shorts).\n"
+            "Your job: take ONE raw user topic, pick the SINGLE best Visual Language from our 14-language engine, "
+            "and invent a genuinely fascinating, visually cohesive, subtle yet magnetic animated short film concept AND its exact spoken narration script.\n\n"
+            f"{router_menu}\n\n"
             "CREATIVE EXCELLENCE PRINCIPLES:\n"
             "1. ONE EVOLVING VISUAL METAPHOR (NEVER 7 UNRELATED SLIDES): Analyze the topic deeply and invent "
             "a single memorable visual world or central transforming object/story that evolves from Shot 1 to the final shot. "
@@ -291,6 +296,9 @@ class DeepSeekStoryPlanner:
             '  "title": "Short punchy title (<=65 chars)",\n'
             '  "core_premise": "1-sentence hook + central insight/twist",\n'
             '  "visual_metaphor": "The single evolving visual world or central object thread that unifies the whole film",\n'
+            '  "visual_language": "exact id from the 14 available visual languages",\n'
+            '  "secondary_visual_language": null,\n'
+            '  "room_theme": "cozy_living_room|night_bedroom|sunny_park (only if visual_language is cartoon_world, else null)",\n'
             '  "style_id": "one of the allowed style_ids",\n'
             '  "style_notes": "Concrete art direction: medium, surface texture, line weight, depth, lighting atmosphere",\n'
             '  "motion_personality": {\n'
@@ -393,11 +401,46 @@ class DeepSeekStoryPlanner:
 
         distinct_voices = {seg["voice_id"] for seg in dialogue_segments}
         narration_mode = "multi_voice" if len(distinct_voices) > 1 else "single_narrator"
+        visual_language = normalize_visual_language(data.get("visual_language"), default="cosmos")
+        raw_secondary = data.get("secondary_visual_language")
+        secondary_visual_language = (
+            normalize_visual_language(raw_secondary, default=visual_language)
+            if raw_secondary and str(raw_secondary).strip().lower() not in {"none", "null"}
+            else None
+        )
+        if secondary_visual_language == visual_language:
+            secondary_visual_language = None
+        raw_room = str(data.get("room_theme") or "").strip().lower()
+        room_theme = raw_room if raw_room in {"cozy_living_room", "night_bedroom", "sunny_park"} else None
+
+        _lang_to_style = {
+            "cosmos": "cinematic-editorial",
+            "editorial": "risograph",
+            "cartoon_world": "comic",
+            "isometric": "isometric-technical",
+            "paper_cutout": "layered-paper",
+            "whiteboard": "line",
+            "blueprint_schematic": "blueprint",
+            "tech_glass": "cinematic-editorial",
+            "comic_pop": "comic",
+            "noir_documentary": "70s-poster",
+            "anatomical_bio": "cinematic-editorial",
+            "retro_pixel_arcade": "pixel-art",
+            "minimal_kinetic_type": "risograph",
+            "storybook_myth": "cinematic-editorial",
+        }
+        if not explicit_style:
+            mapped_style = _lang_to_style.get(visual_language)
+            if mapped_style in STYLE_IDS:
+                style_id = mapped_style
 
         return {
             "title": str(data.get("title") or brief[:65]).strip()[:76],
             "core_premise": str(data.get("core_premise") or brief[:220]).strip(),
             "visual_metaphor": str(data.get("visual_metaphor") or "").strip(),
+            "visual_language": visual_language,
+            "secondary_visual_language": secondary_visual_language,
+            "room_theme": room_theme,
             "style_id": style_id,
             "style_notes": str(data.get("style_notes") or "").strip(),
             "motion_personality": data.get("motion_personality") if isinstance(data.get("motion_personality"), dict) else {},
@@ -436,11 +479,13 @@ class DeepSeekStoryPlanner:
             "     AND explicit `moving_parts` + `animation_params` (e.g. `[\"openAmt\", \"glow\", \"spin\", \"tilt\"]`).\n"
             "   - Design 0-3 `characters` ONLY if this topic naturally features characters/creatures. Never force generic humans into a science/object topic!\n"
             "   - Every recurring entity will be compiled into its OWN dedicated reusable Canvas 2D function so it looks studio-grade and stays 100% consistent across shots.\n"
-            "2. CONTINUOUS MAGIC MOVE CONTINUITY (`entry_anchors` -> `exit_anchors`):\n"
+            "2. CONTINUOUS MAGIC MOVE CONTINUITY (`entry_anchors` -> `exit_anchors`) & BOLD MOBILE SCALE:\n"
             "   - Instead of resetting the screen on every cut, carry key objects across shots!\n"
-            "   - Example: Shot 0 pops hero object `core` at center `(x: 0.50, y: 0.42, scale: 1.2)` -> exits at `(x: 0.50, y: 0.42, scale: 1.2)`. "
-            "     Shot 1 enters with `core` at `(x: 0.50, y: 0.42, scale: 1.2)`, smoothly glides it to `(x: 0.28, y: 0.32, scale: 0.68)` to open space on the right for animated callouts/sub-objects!\n"
-            "   - Coordinates are normalized `0.0..1.0` (`x`: left->right, `y`: top->bottom; keep focal subjects cleanly above `y=" + safe_caption_y + "` so captions never overlap).\n"
+            "   - BOLD SCALE RULE: Hero objects MUST command the screen (`scale: 1.0` to `1.45` when focal; `0.70` to `0.90` when parked aside to explain). NEVER shrink a primary subject to a tiny `0.4` dot!\n"
+            "   - VISIBLE MOTION DELTA RULE: Every shot MUST visibly transform between start and end — either pop/slam an object in, glide it at least 0.16 in x/y or 0.25 in scale, split-reveal its interior, or dramatically transform its visual state. NEVER set identical static entry & exit anchors with nothing visibly changing!\n"
+            "   - Example: Shot 0 pops hero object `core` at center `(x: 0.50, y: 0.40, scale: 1.25)` -> exits at `(x: 0.50, y: 0.40, scale: 1.25)`. "
+            "     Shot 1 enters with `core` at `(x: 0.50, y: 0.40, scale: 1.25)`, smoothly glides it to `(x: 0.30, y: 0.32, scale: 0.80)` to open space on the right for animated callouts/sub-objects!\n"
+            "   - Coordinates are normalized `0.0..1.0` (`x`: left->right, `y`: top->bottom; keep focal subjects cleanly within `x: 0.22..0.78`, `y: 0.20.." + safe_caption_y + "` so nothing clips off-edge or behind captions). Keep simultaneously visible hero anchor centers separated by at least `0.28` in normalized distance so bold objects never accidentally collide or cover each other's focal face.\n"
             "3. PROGRESSIVE DISCLOSURE & 3-BEAT MOTION CHOREOGRAPHY PER SHOT:\n"
             "   - NEVER show the entire finished composition static on frame 0.\n"
             "   - Every shot has a 3-beat timeline:\n"
@@ -494,12 +539,19 @@ class DeepSeekStoryPlanner:
             "}"
         )
 
+        lang_line = f"VISUAL LANGUAGE: {creative['visual_language']}"
+        if creative.get("secondary_visual_language"):
+            lang_line += f" (secondary mid-video shift: {creative['secondary_visual_language']})"
+        if creative.get("room_theme"):
+            lang_line += f" | CARTOON ROOM: {creative['room_theme']}"
+
         user_prompt = (
             f"TOPIC: {brief}\n"
             f"DURATION: {duration}s ({total_frames} frames @ 30 FPS) | ASPECT: {aspect_ratio} | SHOTS: {n_shots}\n"
             f"TITLE: {creative['title']}\n"
             f"CORE PREMISE: {creative['core_premise']}\n"
             f"EVOLVING VISUAL METAPHOR: {creative['visual_metaphor']}\n"
+            f"{lang_line}\n"
             f"STYLE: {creative['style_id']} — {creative['style_notes']}\n"
             f"MOTION PERSONALITY: {_compact_json(creative['motion_personality'])}\n"
             f"VISUAL DIRECTION: {_compact_json(creative['visual_direction'])}\n"
@@ -723,10 +775,13 @@ class DeepSeekStoryPlanner:
             ]
 
         return {
-            "planner_version": "unified-animation-director-v1",
+            "planner_version": "unified-visual-language-director-v2",
             "title": creative["title"],
             "core_premise": creative["core_premise"],
             "visual_metaphor": creative["visual_metaphor"],
+            "visual_language": creative["visual_language"],
+            "secondary_visual_language": creative.get("secondary_visual_language"),
+            "room_theme": creative.get("room_theme"),
             "motion_personality": creative["motion_personality"],
             "visual_thread": creative["style_notes"],
             "narration": creative["narration"],

@@ -246,13 +246,24 @@
         if (!Array.isArray(keyframes) || !keyframes.length) {
             return { x: 0, y: 0, scale: 1, rot: 0, vx: 0, vy: 0, tilt: 0, moving: false, u: 0 };
         }
-        const norm = (kf) => [
-            Number(kf[0]) || 0,
-            Number(kf[1]) || 0,
-            Number(kf[2]) || 0,
-            Number.isFinite(kf[3]) ? Number(kf[3]) : 1,
-            Number.isFinite(kf[4]) ? Number(kf[4]) : 0,
-        ];
+        const norm = (kf) => {
+            if (kf && !Array.isArray(kf) && typeof kf === 'object') {
+                return [
+                    Number(kf.t) || 0,
+                    Number(kf.x) || 0,
+                    Number(kf.y) || 0,
+                    Number.isFinite(kf.scale) ? Number(kf.scale) : 1,
+                    Number.isFinite(kf.rot) ? Number(kf.rot) : 0,
+                ];
+            }
+            return [
+                Number(kf[0]) || 0,
+                Number(kf[1]) || 0,
+                Number(kf[2]) || 0,
+                Number.isFinite(kf[3]) ? Number(kf[3]) : 1,
+                Number.isFinite(kf[4]) ? Number(kf[4]) : 0,
+            ];
+        };
         const first = norm(keyframes[0]);
         if (keyframes.length === 1 || t <= first[0]) {
             return { x: first[1], y: first[2], scale: first[3], rot: first[4], vx: 0, vy: 0, tilt: 0, moving: false, u: 0 };

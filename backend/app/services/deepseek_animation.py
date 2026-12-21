@@ -33,6 +33,7 @@ from .animation_contracts import (
 )
 from .art_direction import build_art_direction, format_art_direction, validate_art_direction
 from .shot_design_contracts import build_visual_continuity_contract
+from .visual_languages import build_language_prompt_pack, normalize_visual_language
 from .style_registry import extract_caption_style
 from .video_formats import apply_format_prompt_override, resolve_video_format
 
@@ -54,9 +55,21 @@ async def _gather_cancel_on_error(*coroutines):
 
 _TOOLKIT_REFERENCE = """
 CORE RUNTIME PRIMITIVES (pre-loaded globals — NEVER redefine them):
+0. StudioKit & StudioCam (PRIMARY 14-LANGUAGE VISUAL-O-GRAPHY ENGINE — USE FIRST!):
+   - StudioKit.backdrop(g, env, t, lang, palette) — 14 studio worlds: 'cosmos', 'editorial', 'cartoon_world', 'isometric', 'paper_cutout', 'whiteboard', 'blueprint_schematic', 'tech_glass', 'comic_pop', 'noir_documentary', 'anatomical_bio', 'retro_pixel_arcade', 'minimal_kinetic_type', 'storybook_myth'
+   - StudioKit.roomBackdrop(g, env, t, 'cozy_living_room'|'night_bedroom'|'sunny_park') — illustrated cartoon interiors/outdoors (floor at y = env.H * 0.72)
+   - StudioKit.sphere3D(g, x, y, r, { litColor, midColor, darkColor, rimColor, outerGlow, drawSurface }) | StudioKit.glowRing(g, x, y, rx, ry, tilt, t, { pass:'back'|'front', innerColor, midColor, outerColor }) | StudioKit.warpedGrid(g, env, t, wells, opts)
+   - StudioKit.bezelDial(g, x, y, r, { handMin, handSec, accent }) | StudioKit.lineChart(g, x, y, w, h, seriesList, progress, opts) | StudioKit.flowArrow(g, p0, cp, p1, progress, opts)
+   - StudioKit.isoProj(ix, iy, iz, ox, oy, scale) | StudioKit.isoBox(g, ix, iy, iz, w, d, h, ox, oy, scale, color)
+   - StudioKit.paperWave(g, env, yBase, amp, freq, phase, color) | StudioKit.styledPath(g, svgD, x, y, scale, { mode:'fill'|'paper'|'cad'|'ink_reveal', color, ink, progress })
+   - StudioKit.watercolorWash(g, x, y, rx, ry, color, alpha, seed) | StudioKit.highlighterSweep(g, x, y, w, h, progress, color) | StudioKit.dimensionLine(g, x1, y1, x2, y2, label, color)
+   - StudioKit.comicBurst(g, x, y, r, text, opts) | StudioKit.dossierCard(g, x, y, w, h, { rot, stamp, kicker, value, subtitle }) | StudioKit.redString(g, p0, p1, sag)
+   - StudioKit.speechBubble(g, x, y, text, { w, tailDir }) | StudioKit.pixelSprite(g, gridRows, x, y, pxSize, paletteMap) | StudioKit.pixelBar(g, x, y, w, h, progress, color, label)
+   - StudioKit.studioCard(g, x, y, w, h, { theme:'dark'|'editorial', accent, kicker, value, subtitle, progress }) & StudioKit.titleBanner(g, env, title, subtitle, opts) — ALWAYS auto-fit & auto-clamp; draw OUTSIDE StudioCam.apply!
+   - StudioCam.apply(g, env, { x: panX, y: panY, zoom, rot }, depth, (g) => { ... }) — panX=0, panY=0 is zero pan; drawing coords inside callback are ALWAYS full canvas pixels (0..W, 0..H, center is W/2, H/2)!
 1. Ease (timing curves):
    - Ease.clamp(x, a, b), Ease.seg(t, a, b), Ease.lerp(a, b, u), Ease.lerpPt(p, q, u)
-   - Ease.inOut(u), Ease.out(u), Ease.in(u), Ease.back(u), Ease.elastic(u), Ease.bump(t, a, dur), Ease.pop(t, at, dur)
+   - Ease.inOut(u), Ease.out(u), Ease.in(u), Ease.outCubic(u), Ease.inOutCubic(u), Ease.outBack(u), Ease.outExpo(u), Ease.back(u), Ease.elastic(u), Ease.bump(t, a, dur), Ease.pop(t, at, dur)
    (NEVER call bare mix() — use Ease.lerp(a, b, u).)
 2. Motion (deterministic math, sprite caching & 2.5D compositing):
    - Motion.rng(seed) -> deterministic PRNG fn returning [0, 1)
@@ -65,22 +78,22 @@ CORE RUNTIME PRIMITIVES (pre-loaded globals — NEVER redefine them):
    - Motion.sprite(key, { x, y, w, h }, env.k, (g) => { /* paint complex static layer once */ }).draw(g) -> offscreen high-res cache so rich layered backgrounds/textures render at 30 FPS!
    - Motion.layer(env, name, (g) => { ... }) + Motion.drawLayer(g, env, canvas) -> offscreen compositing for clean wipes/transitions
    - Motion.quad(g, srcCanvas, [tl, tr, br, bl], 8) -> 2.5D perspective cards, tilted planes, page flips!
-3. MotionFX (STUDIO KINETIC MOTION & MAGIC-MOVE CONTINUITY — prefer these 1-line helpers!):
-   - MotionFX.popIn(g, t, at, (g, st) => { ... }, { x, y, scale=1, dur=0.36, overshoot=1.55, startRot=0, ringColor, ringMaxR=120, sparks=true, shadowW, shadowOffsetY })
-     -> crisp elastic pop entrance + subtle accent ring + sparks + dynamic shadow!
-   - MotionFX.slamIn(g, t, at, (g, st) => { ... }, { x, y, scale=1, dropH=260, fallDur=0.20, ringColor, dust=true, shadowW }) + MotionFX.slamShake(t, at + 0.20, amp=9, dur=0.28)
-     -> weighted drop-in "boom" + impact squash + dust + shockwave (USE SPARINGLY: peak accents only!).
-   - MotionFX.glide(t, [[t0, x0, y0, scale0, rot0], [t1, x1, y1, scale1, rot1], ...], { arc=0.14, bank=0.00018 })
-     -> returns { x, y, scale, rot, vx, vy, tilt, moving, u } along a graceful curved arc with velocity banking!
-   - MotionFX.glideTransform(g, t, keyframes, (g, pose) => { ... }, { arc=0.14, trail=false, trailColor, shadowW, shadowOffsetY })
-     -> 1-line "Magic Move": smoothly drags an object from its previous position/scale to its new layout!
-   - MotionFX.focusDim(g, env, cx, cy, r=220, amount=0.52, { rimColor }) -> soft spotlight scrim that dims surroundings and locks viewer focus!
-   - MotionFX.shockwave(g, x, y, t, at, { color, r0=16, maxR=140, dur=0.42, lineWidth=7, sparks=true })
-   - MotionFX.breathe(t, { rate=2.1, phase=0, ampY=5, ampScale=0.014, ampRot=0.012 }) -> { dy, scaleX, scaleY, rot, glowAlpha } for subtle living motion!
+3. MotionFX (STUDIO KINETIC MOTION & MAGIC-MOVE CONTINUITY — CRITICAL COORDINATE RULES!):
+   - **PREFERRED MAGIC MOVE (`MotionFX.glide`) — ZERO DOUBLE-TRANSFORM BUGS:**
+     `const p = MotionFX.glide(t, [[0, x0, y0, scale0, rot0], [triggerT, x1, y1, scale1, rot1]], { arc: 0.14 });`
+     `drawProp_<id>(g, p.x, p.y, { scale: p.scale, rot: p.rot, t });`
+     (Always prefer `MotionFX.glide(...)` + passing `p.x, p.y, { scale: p.scale, rot: p.rot }` directly to `drawProp_*`/`drawChar_*`! NEVER wrap a `drawProp_*(g, p.x, p.y)` inside `glideTransform` or add an extra `g.translate(p.x, p.y)` — that doubles coordinates and pushes objects off-screen!)
+   - MotionFX.popIn(g, t, at, (g) => drawProp_<id>(g, 0, 0, { scale: 1, t }), { x, y, scale=1, dur=0.36, overshoot=1.55, ringColor, ringMaxR=140, sparks=true, shadowW })
+     -> IMPORTANT: `popIn` ALREADY translates to `(x, y)` and scales by `scale`! Inside its callback ALWAYS pass `(g, 0, 0, { scale: 1 })`!
+   - MotionFX.slamIn(g, t, at, (g) => drawProp_<id>(g, 0, 0, { scale: 1, t }), { x, y, scale=1, dropH=260, fallDur=0.20, ringColor, dust=true, shadowW }) + MotionFX.slamShake(t, at + 0.20, amp=9, dur=0.28)
+     -> IMPORTANT: `slamIn` ALREADY translates to `(x, y)` and scales! Inside its callback ALWAYS pass `(g, 0, 0, { scale: 1 })`! (Reserve for `is_peak_accent: true`!)
+   - MotionFX.focusDim(g, env, cx, cy, r=240, amount=0.48, { rimColor }) -> soft spotlight scrim that dims surroundings and locks viewer focus!
+   - MotionFX.shockwave(g, x, y, t, at, { color, r0=20, maxR=180, dur=0.45, lineWidth=7, sparks=true })
+   - MotionFX.breathe(t, { rate=2.1, phase=0, ampY=6, ampScale=0.016, ampRot=0.012 }) -> { dy, scaleX, scaleY, rot, glowAlpha } for subtle living motion!
    - MotionFX.dynamicShadow(g, x, y, w, h, lift=0, { alpha=0.28 }) -> grounded contact shadow that shrinks/softens as lift increases!
-   - MotionFX.splitReveal(g, t, at, leftFn, rightFn, coreFn, { x, y, spread=120, dur=0.55 }) -> cutaway outer-shell split revealing an animated core!
+   - MotionFX.splitReveal(g, t, at, leftFn, rightFn, coreFn, { x, y, spread=130, dur=0.55 }) -> cutaway outer-shell split revealing an animated core (callbacks draw around local `(0, 0)`)!
    - MotionFX.staggerProgress(t, idx, start=0, step=0.09, dur=0.34) -> { raw, ease, pop, visible } for domino-cascade reveals!
-   - MotionFX.cinemaFrame(g, env, t, { lightColor, lightX, lightY, lightAlpha=0.16, vignette=0.28 }) -> subtle directional light + cinema vignette finish!
+   - MotionFX.cinemaFrame(g, env, t, { lightColor, lightX, lightY, lightAlpha=0.16, vignette=0.24 }) -> subtle directional light + cinema vignette finish!
 4. ShortcliprStyles (lighting, shaders, explainers & FX):
    - ShortcliprStyles.palette(styleId), ShortcliprStyles.backdrop(g, styleId, env, t)
    - ShortcliprStyles.shadedShape(g, traceFn, { fill, stroke, lineWidth, shadowBlur, shadowY, highlight, innerShadow })
@@ -99,18 +112,18 @@ CORE RUNTIME PRIMITIVES (pre-loaded globals — NEVER redefine them):
 """.strip()
 
 _CRAFT_REFERENCE_SNIPPET = """
-STUDIO 2D ANIMATION CRAFT (SUBTLE, RICH, LIVING CINEMA — NEVER FLAT CLIPART OR NOISY SPAM):
-1. CINEMATIC FIGURE-GROUND & DEPTH:
-   - Paint atmospheric multi-stop backdrops, soft tonal depth planes, warm/cool lighting separation, directional light beams, and 30-40% clean negative space so hero subjects breathe and pop effortlessly.
-   - Every hero object/subject needs layered forms: base fill gradient, soft shadow side, crisp specular/rim highlight, grounded contact shadow (`MotionFX.dynamicShadow`), and subtle internal craft details.
-2. CONTRAST & RESTRAINT (THE SECRET OF GREAT ANIMATION):
-   - Keep 75% of motion smooth, weighted, and deliberate (`MotionFX.glideTransform`, `MotionFX.breathe`, `MotionFX.focusDim`, `MotionFX.staggerProgress`, gentle `cameraRig` drift).
+STUDIO 2D ANIMATION CRAFT (BOLD, LUMINOUS, LIVING CINEMA — NEVER TINY DOTS IN AN EMPTY VOID!):
+1. BOLD HERO PRESENCE & LUMINOUS FIGURE-GROUND CONTRAST:
+   - Hero subjects MUST command the mobile frame (340-480px wide/tall at scale 1.0 — immediately readable at phone size!). NEVER draw timid 80px objects lost in 85% empty dark fog!
+   - Paint rich high-contrast hero forms: vivid saturated base fills, bright luminous rim highlights (`#fff7d6` / `#ffffff` at 0.65-0.90 alpha), strong specular glow (`ShortcliprStyles.glow`), deep shadow planes, and clear silhouette separation from the atmospheric backdrop.
+2. CONTRAST & RESTRAINT IN MOTION:
+   - Keep 75% of motion smooth, weighted, and deliberate (`MotionFX.glide`, `MotionFX.popIn`, `MotionFX.breathe`, `MotionFX.focusDim`, `MotionFX.staggerProgress`, gentle `cameraRig` drift).
    - Reserve loud impact effects (`MotionFX.slamIn`, `MotionFX.slamShake`, crash-zoom, `impactFlash`) ONLY when `is_peak_accent` is true!
-3. PROGRESSIVE DISCLOSURE + WORD-SYNCED TIMING:
-   - Never dump every visual static on frame 0. Open clean or intriguing, then trigger the primary reveal/glide/cutaway right on `trigger_t`!
-   - When `entry_anchors` -> `exit_anchors` are supplied, start the object at its exact `entry_anchors` coordinates/scale and glide it smoothly (`MotionFX.glideTransform`) into its new spot as supporting visuals pop in around it!
+3. PROGRESSIVE DISCLOSURE + WORD-SYNCED MAGIC MOVE:
+   - Open clean/intriguing, then trigger a **clear, unmistakable visual change** right on `trigger_t` (pop-in, curved glide to a new layout, cutaway split, or spotlight focus)!
+   - Use `const p = MotionFX.glide(t, [[0, x0, y0, s0, r0], [triggerT, x1, y1, s1, r1]])` and call `drawProp_<id>(g, p.x, p.y, { scale: p.scale, rot: p.rot, t })` directly — NEVER double-translate!
 4. LIVING PAINTING MICRO-MOTION & DETERMINISM:
-   - Every frame feels alive: subtle camera breathing (`Motion.noise1`), drifting ambient motes, light shimmer, follow-through settle, and `MotionFX.cinemaFrame` polish.
+   - Every frame feels alive: subtle camera breathing (`Motion.noise1`), drifting ambient motes, light shimmer, and `MotionFX.cinemaFrame` polish.
    - Always pair `g.save()`/`g.restore()`. NEVER use `Math.random`, `Date`, `performance`, `window`, `document`, `fetch`, `eval`, `g.filter`, `g.clip()` inside character faces, or bare `mix()`.
 """.strip()
 
@@ -1196,12 +1209,13 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             f"VISUAL DIRECTION: {vd_json}{seed_const_block}\n"
             "ENVIRONMENT CRAFT RULES:\n"
             "1. Signature: `function drawEnv_<id>(g, t, env, opts = {}) { ... }` with a 1-line `//` comment above it.\n"
-            "2. MULTI-PLANE DEPTH & ATMOSPHERE: Paint rich multi-stop sky/wall gradients, distant atmospheric silhouettes (lineless or ultra-soft tinted strokes), "
-            "midground architectural/natural landmarks with subtle parallax driven by `opts.panX || 0` and `opts.panY || 0`, and motivated key-light shafts (`ShortcliprStyles.lightBeam`) or subtle drifting motes.\n"
-            "3. PERFORMANCE: Cache expensive static background texture/geometry with `Motion.sprite('env_<id>_static', { x: 0, y: 0, w: env.W, h: env.H }, env.k, (sg) => { ... }).draw(g)` "
-            "and animate living light, drifting clouds/dust, or parallax layers live on top!\n"
+            "2. STUDIOKIT BASE + LAYERED DEPTH: Start by calling the active Visual Language's `StudioKit.backdrop(g, env, t, '<lang>', PALETTE)` "
+            "(or `StudioKit.roomBackdrop(g, env, t, theme)` for `cartoon_world`), then layer topic-specific parallax landmarks, lighting shafts, "
+            "warped grids, or paper waves driven by `opts.panX || 0` and `opts.panY || 0`.\n"
+            "3. PERFORMANCE: Cache expensive static custom layers with `Motion.sprite('env_<id>_static', { x: 0, y: 0, w: env.W, h: env.H }, env.k, (sg) => { ... }).draw(g)` "
+            "and animate living light, drifting motes, or parallax layers live on top!\n"
             "4. Keep the center/upper-middle clean and uncluttered (30-40% breathing room) so foreground hero objects pop off the backdrop.\n"
-            "5. Never call `Motion.scene`, `Math.random`, `g.filter`, or `mix()`. Always pair `g.save()`/`g.restore()`. Return raw executable JS only (~90-160 lines).\n\n"
+            "5. Never call `Motion.scene`, `Math.random`, `g.filter`, or `mix()`. Always pair `g.save()`/`g.restore()`. Return raw executable JS only (~70-150 lines).\n\n"
             f"{_TOOLKIT_REFERENCE}"
         )
 
@@ -1210,11 +1224,11 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             f"ART DIRECTION:\n{art_direction_instructions}\n"
             f"VISUAL DIRECTION: {vd_json}{seed_const_block}\n"
             "HERO OBJECT CRAFT RULES:\n"
-            "1. Signature: `function drawProp_<id>(g, x, y, state = {}) { ... }` centered cleanly around local `(0, 0)` (about 220-320px diameter/width at `state.scale = 1`), with a 1-line `//` comment above it.\n"
-            "2. STUDIO VISUAL DEPTH (NEVER FLAT CLIPART!): Sculpt every object with multi-stop gradients, beveled/layered sub-components, soft shadow plane, crisp specular/rim highlight, and topic-authentic surface texture or detail lines.\n"
-            "3. PARAMETRIC ANIMATION CONTROLS: Support `state.scale = 1`, `state.rot = 0`, `state.t = 0`, `state.glow = 0`, `state.openAmt = 0`, `state.highlight = 0`, "
+            "1. Signature: `function drawProp_<id>(g, x, y, state = {}) { ... }` centered cleanly around local `(0, 0)` with **BOLD HERO PRESENCE (340-440px diameter/width at `state.scale = 1` so it commands a mobile screen, and keep all geometry bounded within ±240px of local `(0, 0)` so nothing drifts into screen corners!)**, with a 1-line `//` comment above it.\n"
+            "2. USE STUDIOKIT + PATH2D (NEVER CRUDE PRIMITIVES!): Leverage `StudioKit.sphere3D`, `glowRing`, `bezelDial`, `isoBox`, `styledPath(g, svgD, ...)`, `pixelSprite`, `lineChart`, or `dossierCard` to match the active Visual Language with high-contrast shading, luminous rim highlights, and crisp silhouette craft.\n"
+            "3. PARAMETRIC ANIMATION CONTROLS: Support `state.scale = 1`, `state.rot = 0`, `state.t = 0`, `state.glow = 0.6`, `state.openAmt = 0`, `state.highlight = 0`, "
             "PLUS every custom parameter in `animation_params` / `moving_parts` so shots can animate internal parts smoothly without redrawing the object!\n"
-            "4. Never call `Motion.scene`, `Math.random`, `g.filter`, or `mix()`. Always pair `g.save()`/`g.restore()`. Return raw executable JS only (~110-190 lines).\n\n"
+            "4. Never call `Motion.scene`, `Math.random`, `g.filter`, or `mix()`. Always pair `g.save()`/`g.restore()`. Return raw executable JS only (~90-180 lines).\n\n"
             f"{_TOOLKIT_REFERENCE}"
         )
 
@@ -1223,11 +1237,13 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             f"ART DIRECTION:\n{art_direction_instructions}\n"
             f"VISUAL DIRECTION: {vd_json}{seed_const_block}\n"
             "BESPOKE CHARACTER CRAFT RULES:\n"
-            "1. Signature: `function drawChar_<id>(g, x, y, acting = {}) { ... }` where `(x, y)` is the grounded base/feet at `scale = 1` (~360-440px tall for bipeds, or natural proportion for creatures/robots), with a 1-line `//` comment above it.\n"
-            "2. 100% TOPIC-NATIVE DESIGN: Match this film's exact aesthetic (lineless editorial, tactile paper, noir silhouette, expressive cartoon, anime, creature, or robot) — NEVER default to generic clipart.\n"
-            "3. SCULPTED FORMS & CLEAN SHADING: Layered silhouettes, multi-stop gradients or painter's-order 2-tone cel shading (ZERO `g.clip()` inside faces/heads!), expressive eyes/brows/mouth (or mechanical indicators for non-humans), and optional `acting.showShadow !== false` grounded shadow.\n"
-            "4. SMOOTH ACTING PARAMETERS: Support `acting = { scale=1, facing=1, t=0, pose='idle', expr='neutral', lean=0, headTilt=0, armL=0, armR=0, stride=0, squash=0, mouthOpen=0, drawHandProp=null }` with natural outward arm rotations and subtle idle breathing.\n"
-            "5. Never call `Motion.scene`, `Math.random`, `g.filter`, `g.clip()`, or `mix()`. Always pair `g.save()`/`g.restore()`. Return raw executable JS only (~130-210 lines).\n\n"
+            "1. Signature: `function drawChar_<id>(g, x, y, acting = {}) { ... }` where `(x, y)` is the grounded base/feet at `scale = 1` (~360-440px tall for bipeds), with a 1-line `//` comment above it.\n"
+            "2. LANGUAGE-NATIVE CHARACTER RIGS (NEVER STICK FIGURES!):\n"
+            "   - For `cartoon_world` or `comic_pop` humans/pets: wrap `ComicRig.drawCharacter(g, x, y, spec, acting)` or `ComicRig.drawPet(g, x, y, spec, acting)` directly so characters get broadcast-grade expressions, hair, outfits, hands, and breathing!\n"
+            "   - For `retro_pixel_arcade`: use `StudioKit.pixelSprite(...)`.\n"
+            "   - For `storybook_myth` / `noir_documentary` / `paper_cutout`: sculpt bold draped cloaked silhouettes via `StudioKit.styledPath(g, svgD, ...)` — NEVER thin stick-figure legs!\n"
+            "3. SMOOTH ACTING PARAMETERS: Support `acting = { scale=1, facing=1, t=0, pose='idle', expr='neutral', lean=0, headTilt=0, armL=0, armR=0, stride=0, squash=0, mouthOpen=0, drawHandProp=null }`.\n"
+            "4. Never call `Motion.scene`, `Math.random`, `g.filter`, `g.clip()`, or `mix()`. Always pair `g.save()`/`g.restore()`. Return raw executable JS only (~60-180 lines).\n\n"
             f"{_TOOLKIT_REFERENCE}"
         )
 
@@ -1316,18 +1332,21 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             f"MOTION PERSONALITY: {json.dumps(motion_personality, ensure_ascii=False, separators=(',', ':'))}\n"
             f"VISUAL DIRECTION: {vd_json}\n"
             f"ART DIRECTION:\n{art_direction_instructions}\n\n"
-            "SHOT CHOREOGRAPHY RULES (CRITICAL — MAKE IT FEEL ALIVE, SUBTLE & MAGNETIC):\n"
+            "SHOT CHOREOGRAPHY RULES (CRITICAL — MAKE IT BOLD, ALIVE, SUBTLE & MAGNETIC):\n"
             "1. REUSE THE SHARED ASSET LIBRARY FIRST: Call the pre-built `drawEnv_<id>`, `drawProp_<id>`, and `drawChar_<id>` functions listed under `SHARED HELPERS`! "
-            "Spend your code budget on **choreography, smooth movement, lighting, secondary motion, and visual storytelling**, NOT crudely redrawing assets from scratch.\n"
-            "2. MAGIC MOVE CONTINUITY (`ENTRY_ANCHORS` -> `EXIT_ANCHORS`): When pixel anchors are provided for an object, start it at its EXACT `entry` `(x, y, scale, rot)` "
-            "and smoothly glide it with `MotionFX.glideTransform(g, t, [[0, ...], [triggerT, ...], [dur, ...]], (g, pose) => ...)` to its `exit` `(x, y, scale, rot)` as new explanatory visuals pop in around it!\n"
-            "3. PROGRESSIVE DISCLOSURE & WORD-SYNCED REVEAL (`TRIGGER_T`): Never show every detail static on frame 0! Open clean/intriguing, then land the main reveal, glide, cutaway (`MotionFX.splitReveal`), "
-            "spotlight (`MotionFX.focusDim`), or staggered cascade (`MotionFX.staggerProgress` + `MotionFX.popIn`) right on `TRIGGER_T`!\n"
+            "Spend your code budget on **choreography, smooth movement, luminous lighting, secondary motion, and visual storytelling**, NOT crudely redrawing assets from scratch.\n"
+            "2. ZERO DOUBLE-TRANSFORM MAGIC MOVE (`MotionFX.glide`): When pixel anchors are provided, compute:\n"
+            "   `const p = MotionFX.glide(t, [[0, x0, y0, s0, r0], [triggerT, x1, y1, s1, r1], [dur, x2, y2, s2, r2]], { arc: 0.14 });`\n"
+            "   and pass `(g, p.x, p.y, { scale: p.scale, rot: p.rot, t })` DIRECTLY into `drawProp_<id>` / `drawChar_<id>`! "
+            "NEVER add an extra `g.translate(p.x, p.y)` or nest inside `glideTransform` (that doubles coordinates and pushes objects off-screen!). "
+            "Inside `MotionFX.popIn` / `MotionFX.slamIn` callbacks, ALWAYS pass `(g, 0, 0, { scale: 1, t })` because `popIn`/`slamIn` already translates & scales!\n"
+            "3. PROGRESSIVE DISCLOSURE & WORD-SYNCED REVEAL (`TRIGGER_T`): Open clean/intriguing, then land a **clear, unmistakable visual transformation** right on `TRIGGER_T` "
+            "(curved glide to a new spot, `MotionFX.popIn` + `MotionFX.shockwave`, `MotionFX.splitReveal`, `MotionFX.focusDim`, or `MotionFX.staggerProgress` domino cascade)!\n"
             "4. SUBTLETY + CONTRAST (RESPECT `IS_PEAK_ACCENT`):\n"
-            "   - When `IS_PEAK_ACCENT` is `false`: keep motion graceful, weighted, and spacious (`MotionFX.glideTransform`, `MotionFX.popIn`, `MotionFX.breathe`, `MotionFX.focusDim`, `ShortcliprStyles.flowPath`, `ShortcliprStyles.zoomLens`, slow 4-8% `ShortcliprStyles.cameraRig` drift with `Motion.noise1`).\n"
-            "   - When `IS_PEAK_ACCENT` is `true`: you may land ONE memorable high-impact beat (`MotionFX.slamIn` + `MotionFX.slamShake` or a crisp camera punch-in + `MotionFX.shockwave`) synced to `TRIGGER_T`!\n"
-            f"5. CLEAN COMPOSITION & FINISH: Keep focal visuals cleanly above `y = {safe_caption_y}` (caption safe zone) with 30-40% negative space. "
-            "Always wrap camera transforms in `g.save()`/`g.restore()` and finish with subtle `MotionFX.cinemaFrame(g, env, t, { lightColor, vignette: 0.24 })`.\n"
+            "   - When `IS_PEAK_ACCENT` is `false`: keep motion graceful, weighted, and vivid (`MotionFX.glide`, `MotionFX.popIn`, `MotionFX.breathe`, `MotionFX.focusDim`, `ShortcliprStyles.flowPath`, `ShortcliprStyles.zoomLens`, slow 4-8% `ShortcliprStyles.cameraRig` drift with `Motion.noise1`).\n"
+            "   - When `IS_PEAK_ACCENT` is `true`: land ONE memorable high-impact beat (`MotionFX.slamIn` + `MotionFX.slamShake` or a crisp camera punch-in + `MotionFX.shockwave`) synced to `TRIGGER_T`!\n"
+            f"5. BOLD FRAMING & FINISH: Keep hero objects boldly scaled (never tiny!) and cleanly inside `x: {round(W*0.18)}..{round(W*0.82)}`, `y: {round(H*0.16)}..{safe_caption_y}` (above caption zone). "
+            "Always wrap camera transforms in `g.save()`/`g.restore()` and finish with subtle `MotionFX.cinemaFrame(g, env, t, { lightColor, vignette: 0.22 })`.\n"
             "6. DETERMINISTIC & SAFE: Pair every `g.save()`/`g.restore()`. NEVER use `Math.random`, `g.filter`, `drawShotImage`, `mix()`, or `Motion.scene`.\n"
             "7. Return ONLY raw executable JS statements for the body of `drawShot_N(g, t, env, absoluteTime)` (no function wrapper, no markdown).\n\n"
             f"SHARED HELPERS:\n{shared_api_doc}{constants_block}\n{_TOOLKIT_REFERENCE}\n\n{_CRAFT_REFERENCE_SNIPPET}"
@@ -1486,8 +1505,16 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             f"\n\nADMIN CUSTOM FORMAT CODER DIRECTIVE:\n{format_profile['coder_prompt_addon']}"
             if format_profile.get("coder_prompt_addon") else ""
         )
+        visual_language = normalize_visual_language(plan.get("visual_language"), default="cosmos")
+        visual_language_pack = build_language_prompt_pack(
+            visual_language,
+            secondary_lang_id=plan.get("secondary_visual_language"),
+            room_theme=plan.get("room_theme"),
+        )
         art_direction_instructions = (
-            format_art_direction(art_direction)
+            visual_language_pack
+            + "\n\n"
+            + format_art_direction(art_direction)
             + "\n\nVISUAL FORMAT AESTHETIC:\n"
             + format_profile["aesthetic_direction"]
             + coder_addon
@@ -2316,7 +2343,7 @@ RULES:
             f"// Visual style: {style_id}\n"
             f"{preamble}{shared_js}\n{function_source}\n"
             "Motion.scene({\n"
-            "  uses: ['styles/shortclipr.js', 'styles/motion-fx.js'],\n"
+            "  uses: ['styles/shortclipr.js', 'styles/motion-fx.js', 'styles/studio-kit.js'],\n"
             "  fps: 30,\n"
             f"  duration: {duration},\n"
             f"  logical: {json.dumps(logical)},\n"
