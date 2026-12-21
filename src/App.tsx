@@ -38,7 +38,10 @@ function LoginPage({onLogin}:{onLogin:(user:User)=>void}){
   const [error,setError]=useState('')
   const googleSlotRef=useRef<HTMLDivElement>(null)
   const pendingPrompt=useMemo(()=>{
-    const qPrompt=new URLSearchParams(location.search).get('prompt')?.trim()??''
+    const params=new URLSearchParams(location.search)
+    const qSrc=params.get('src')?.trim()??''
+    if(qSrc)sessionStorage.setItem('shortclipr.seoSource',qSrc)
+    const qPrompt=params.get('prompt')?.trim()??''
     if(qPrompt){sessionStorage.setItem('shortclipr.pendingBrief',qPrompt);return qPrompt}
     return sessionStorage.getItem('shortclipr.pendingBrief')?.trim()??''
   },[])
@@ -47,7 +50,7 @@ function LoginPage({onLogin}:{onLogin:(user:User)=>void}){
     if(!clientId)return
     let script:HTMLScriptElement|undefined
     const drawButton=()=>{const slot=googleSlotRef.current;if(!slot||!window.google?.accounts.id)return;slot.replaceChildren();window.google.accounts.id.renderButton(slot,{theme:'filled_black',size:'large',shape:'rectangular',width:Math.max(240,Math.min(320,Math.floor(slot.clientWidth||320)))} )}
-    const initialise=()=>{window.google?.accounts.id.initialize({client_id:clientId,callback:async({credential})=>{try{onLogin(await api.authenticateGoogle(credential));track('SignUp',{method:'google'})}catch(reason){setError(reason instanceof Error?reason.message:'Sign-in failed')}}});requestAnimationFrame(drawButton)}
+    const initialise=()=>{window.google?.accounts.id.initialize({client_id:clientId,callback:async({credential})=>{try{onLogin(await api.authenticateGoogle(credential));track('SignUp',{method:'google',source:sessionStorage.getItem('shortclipr.seoSource')??'direct'})}catch(reason){setError(reason instanceof Error?reason.message:'Sign-in failed')}}});requestAnimationFrame(drawButton)}
     if(window.google?.accounts.id)initialise();else{script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.async=true;script.onload=initialise;document.head.append(script)}
     addEventListener('resize',drawButton)
     return()=>{removeEventListener('resize',drawButton);script?.remove()}
@@ -224,22 +227,6 @@ function VoicePicker({voices,value,onChange}:{voices:Voice[];value:string;onChan
   return <fieldset className="voice-picker-field"><legend>Narration &amp; character voices</legend><div className={`voice-picker ${open?'open':''}`} ref={rootRef}><div className="voice-picker-control"><button type="button" className="voice-picker-trigger" aria-haspopup="listbox" aria-expanded={open} onClick={()=>setOpen(current=>!current)}><span><b>{selected?.name??'Choose a voice'}</b><small>{metaTag(selected)?`${metaTag(selected)} — ${selected?.description??''}`:(selected?.description??selected?.language??'Select from Deepgram Flux voices')}</small></span><i aria-hidden="true">⌄</i></button>{selected?.previewUrl&&<button type="button" className={`voice-selected-play ${playingId===selected.id?'playing':''}`} onClick={()=>togglePreview(selected)} aria-label={`${playingId===selected.id?'Stop':'Preview'} ${selected.name}`}>{playingId===selected.id?'■':'▶'}</button>}</div>{open&&<div className="voice-options" role="listbox" aria-label="Deepgram Flux voices"><div className="voice-filter-bar">{(['All','Female','Male'] as const).map(g=><button key={g} type="button" className={`voice-filter-chip ${genderFilter===g?'is-active':''}`} onClick={()=>setGenderFilter(g)}>{g}</button>)}{ages.length>1&&ages.map(a=><button key={a} type="button" className={`voice-filter-chip is-secondary ${ageFilter===a?'is-active':''}`} onClick={()=>setAgeFilter(a)}>{a==='All'?'All ages':a}</button>)}</div>{filtered.map(voice=><div className={`voice-option ${voice.id===selected?.id?'selected':''}`} role="option" aria-selected={voice.id===selected?.id} key={voice.id}><button type="button" className="voice-option-select" onClick={()=>{onChange(voice.id);setOpen(false)}}><b>{voice.name}{metaTag(voice)&&<span className="voice-option-meta">{metaTag(voice)}</span>}</b><small>{voice.description||voice.language}</small></button><button type="button" className={`voice-option-play ${playingId===voice.id?'playing':''}`} onClick={()=>togglePreview(voice)} disabled={!voice.previewUrl} aria-label={voice.previewUrl?`${playingId===voice.id?'Stop':'Preview'} ${voice.name}`:`Preview unavailable for ${voice.name}`} title={voice.previewUrl?'Play voice preview':'Preview not generated yet'}>{voice.previewUrl?(playingId===voice.id?'■':'▶'):'—'}</button></div>)}</div>}</div></fieldset>
 }
 
-const TOPIC_STARTERS: ReadonlyArray<{ label: string; prompt: string }> = [
-  { label: 'Black holes & time', prompt: 'Explain how a black hole bends time so a single hour near its event horizon can equal years on Earth.' },
-  { label: 'How jet engines work', prompt: 'Show what actually happens inside a commercial jet engine as air is sucked in, compressed, ignited, and turned into thrust.' },
-  { label: 'Compound interest', prompt: 'Explain why compound interest feels invisible at first, then suddenly explodes like a chain of growing dominoes.' },
-  { label: 'Why we procrastinate', prompt: 'Tell a sharp, witty story about why the human brain chooses scrolling at 11 PM over finishing a 10-minute task.' },
-  { label: 'Inside a microchip', prompt: 'Zoom inside a smartphone processor to show how billions of tiny switches turn electricity into video and music.' },
-  { label: 'Lighthouse mystery', prompt: 'Tell the eerie true mystery of the Flannan Isles lighthouse keepers who vanished in 1900 without leaving a single clue.' },
-]
-
-const DIRECTOR_STAGES: ReadonlyArray<{ step: string; title: string; detail: string }> = [
-  { step: '01', title: 'Story & visual metaphor', detail: 'Finds the strongest visual hook and one evolving world for your topic.' },
-  { step: '02', title: 'Reusable animated cast', detail: 'Builds sculpted environments, hero objects, and characters once so every shot stays consistent.' },
-  { step: '03', title: 'Word-synced MotionFX', detail: 'Times pops, Magic Move glides, spotlights, and camera pushes to exact spoken words.' },
-  { step: '04', title: '30 FPS cinema assembly', detail: 'Renders smooth 2D animation with Deepgram voiceover and crisp captions.' },
-]
-
 function CreatePage({voices,credits,user,onCreated}:{voices:Voice[];credits:CreditBalance;user:User;onCreated:(project:Project)=>void}){
   const initialPrompt=useMemo(()=>{
     const params=new URLSearchParams(location.search)
@@ -308,29 +295,6 @@ function CreatePage({voices,credits,user,onCreated}:{voices:Voice[];credits:Cred
             <textarea required minLength={10} maxLength={1600} value={brief} onChange={event=>setBrief(event.target.value)} placeholder="Example: Explain how a black hole bends time, how a jet engine works, or tell a sharp 30-second animated story."/>
             <small>{brief.length.toLocaleString()} / 1,600</small>
           </label>
-          <div className="topic-starter-row" aria-label="Example topics">
-            <span className="topic-starter-label">Try an idea:</span>
-            {TOPIC_STARTERS.map(item=>(
-              <button type="button" key={item.label} className="topic-starter-chip" onClick={()=>setBrief(item.prompt)}>{item.label}</button>
-            ))}
-          </div>
-          <div className="director-pipeline-card" aria-label="AI Animation Director pipeline">
-            <div className="director-pipeline-head">
-              <span className="director-badge">✦ AI ANIMATION DIRECTOR · ACTIVE</span>
-              <small>Automatic visual style, object continuity &amp; kinetic choreography</small>
-            </div>
-            <div className="director-pipeline-steps">
-              {DIRECTOR_STAGES.map(stage=>(
-                <div className="director-stage-item" key={stage.step}>
-                  <span>{stage.step}</span>
-                  <div>
-                    <b>{stage.title}</b>
-                    <p>{stage.detail}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
         </section>
 
         <section className="direction-panel numbered-panel">

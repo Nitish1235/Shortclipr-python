@@ -247,15 +247,24 @@ function getNicheProfile(slug, heading) {
   };
 }
 
-function buildInlineLauncher(profile) {
+function buildInlineLauncher(profile, pageSrc) {
   const chipsHtml = profile.chips
     .map(([label, prompt]) => {
-      const href = `/studio/create?prompt=${encodeURIComponent(prompt)}&amp;genre=${profile.genre}`;
+      const href = `/studio/create?prompt=${encodeURIComponent(prompt)}&amp;genre=${profile.genre}&amp;src=${encodeURIComponent(pageSrc)}`;
       return `<a class="sc-inline-chip" href="${href}">${escapeHtml(label)} →</a>`;
     })
     .join('');
 
-  return `<div class="sc-inline-launcher" aria-label="Launch ShortClipr Studio"><span class="sc-inline-launcher-label">✦ ${escapeHtml(profile.label)}</span><form class="sc-inline-form" action="/studio/create" method="get"><input type="hidden" name="genre" value="${profile.genre}"><input type="text" name="prompt" required placeholder="${escapeHtml(profile.placeholder)}" aria-label="Enter your animated short prompt"><button type="submit">Generate Short →</button></form><div class="sc-inline-chips">${chipsHtml}</div></div>`;
+  return `<div class="sc-inline-launcher" aria-label="Preview storyboard and launch ShortClipr Studio"><span class="sc-inline-launcher-label">✦ ${escapeHtml(profile.label)}</span><form class="sc-inline-form" action="/studio/create" method="get"><input type="hidden" name="genre" value="${profile.genre}"><input type="hidden" name="src" value="${escapeHtml(pageSrc)}"><input type="text" name="prompt" required placeholder="${escapeHtml(profile.placeholder)}" aria-label="Enter your animated short prompt"><button type="submit">Preview Storyboard →</button></form><div class="sc-inline-chips">${chipsHtml}</div><div class="sc-trust-strip"><span><b>✓</b> Crisp vector text &amp; maps</span><span><b>✓</b> Studio voiceover + captions</span><span><b>✓</b> 9:16, 1:1 &amp; 16:9 HD MP4</span><span><b>✓</b> Zero timeline editing</span></div></div>`;
+}
+
+function buildCroCompareSection() {
+  return `<section class="sc-cro-compare" aria-label="Why creators switch to ShortClipr"><p class="eyebrow">WHY CREATORS SWITCH</p><h2>Code-Driven Vector Motion vs. Generic AI Video</h2><div class="sc-cro-table-wrap"><table class="sc-cro-table"><thead><tr><th>What matters for retention</th><th class="is-sc">ShortClipr</th><th>Diffusion AI (Sora / Kling)</th><th>Stock Slideshow Tools</th></tr></thead><tbody><tr><td>Readable text, maps &amp; diagrams</td><td class="is-sc"><span class="sc-yes">✓ Razor-sharp vector</span></td><td><span class="sc-no">✕ Garbled / morphing</span></td><td>Basic overlays only</td></tr><tr><td>Full 30s–60s short in one pass</td><td class="is-sc"><span class="sc-yes">✓ Yes (3–4 min render)</span></td><td><span class="sc-no">✕ 5–10s clip stitching</span></td><td>Manual clip swapping</td></tr><tr><td>Voiceover + synced captions</td><td class="is-sc"><span class="sc-yes">✓ Built-in automatically</span></td><td><span class="sc-no">✕ External tools needed</span></td><td>Included</td></tr><tr><td>Original visual identity</td><td class="is-sc"><span class="sc-yes">✓ 5 genres · 70+ styles</span></td><td>Inconsistent between shots</td><td><span class="sc-no">✕ Recycled stock clips</span></td></tr></tbody></table></div></section>`;
+}
+
+function buildCroPricingSection(pageSrc) {
+  const srcParam = `?src=${encodeURIComponent(pageSrc)}`;
+  return `<section class="sc-cro-pricing" aria-label="ShortClipr monthly plans"><p class="eyebrow">TRANSPARENT MONTHLY PLANS</p><h2>Simple Render-Time Pricing. Cancel Anytime.</h2><div class="sc-cro-price-grid"><article class="sc-cro-price-card"><span>STARTER</span><strong>$15<small> / mo</small></strong><p><b>10 min (600s)</b> of monthly render time · 15s, 30s, 45s &amp; 60s shorts in 9:16, 1:1, and 16:9.</p><a href="/studio/credits${srcParam}">Choose Starter <span>↗</span></a></article><article class="sc-cro-price-card is-popular"><span>CREATOR · MOST POPULAR</span><strong>$39<small> / mo</small></strong><p><b>30 min (1,800s)</b> of monthly render time · Built for consistent YouTube Shorts, TikTok &amp; Reels publishing.</p><a href="/studio/credits${srcParam}">Choose Creator <span>↗</span></a></article><article class="sc-cro-price-card"><span>STUDIO</span><strong>$89<small> / mo</small></strong><p><b>70 min (4,200s)</b> of monthly render time · High-volume faceless channels &amp; multi-series production.</p><a href="/studio/credits${srcParam}">Choose Studio <span>↗</span></a></article></div></section>`;
 }
 
 function buildPlaybookExpansion(profile, topicTitle) {
@@ -319,6 +328,11 @@ for (const file of htmlFiles) {
   const h1Match = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
   const h1Text = (h1Match ? h1Match[1] : relDir).replace(/<[^>]+>/g, '').replace(/\.$/, '').trim();
   const profile = getNicheProfile(relDir, h1Text);
+  const pageSrc = relDir.replace(/\//g, '-');
+  const stripLauncher = (doc) =>
+    doc
+      .replace(/<!-- sc-launcher:start -->[\s\S]*?<!-- sc-launcher:end -->/g, '')
+      .replace(/<div class="sc-inline-launcher"[\s\S]*?<\/div><\/div>/g, '');
 
   // 2. Upgrade Money Landing Pages
   if (isMoneyPage) {
@@ -336,21 +350,25 @@ for (const file of htmlFiles) {
     );
 
     // Inject interactive inline prompt launcher right inside the hero (idempotent)
-    html = html.replace(/<div class="sc-inline-launcher"[\s\S]*?<\/div><\/div>/g, '');
-    const launcher = buildInlineLauncher(profile);
+    html = stripLauncher(html);
+    const launcher = `<!-- sc-launcher:start -->${buildInlineLauncher(profile, pageSrc)}<!-- sc-launcher:end -->`;
     if (html.includes('<div class="actions">')) {
       html = html.replace(/<div class="actions">[\s\S]*?<\/div>(?:<p class="note">[\s\S]*?<\/p>)?/, launcher);
-    } else if (html.includes('</p></div><figure class="hero-image">')) {
-      html = html.replace('</p></div><figure class="hero-image">', `</p>${launcher}</div><figure class="hero-image">`);
+    } else if (html.includes('</div><figure class="hero-image">')) {
+      html = html.replace('</div><figure class="hero-image">', `${launcher}</div><figure class="hero-image">`);
+    } else if (html.includes('</p></div><div class="hero-art"')) {
+      html = html.replace('</p></div><div class="hero-art"', `</p>${launcher}</div><div class="hero-art"`);
     }
 
-    // Inject 3-template quick-launch strip before .answer-faq or .article-cta (idempotent)
+    // Inject 3-template strip + Comparison Proof + Inline Pricing before .answer-faq or .article-cta
     html = html.replace(/<section class="sc-playbook-section">[\s\S]*?<\/section>/g, '');
-    const strip = buildMoneyTemplatesStrip(profile);
+    html = html.replace(/<section class="sc-cro-compare"[\s\S]*?<\/section>/g, '');
+    html = html.replace(/<section class="sc-cro-pricing"[\s\S]*?<\/section>/g, '');
+    const croBundle = `${buildMoneyTemplatesStrip(profile)}${buildCroCompareSection()}${buildCroPricingSection(pageSrc)}`;
     if (html.includes('<section class="answer-faq">')) {
-      html = html.replace('<section class="answer-faq">', `${strip}<section class="answer-faq">`);
+      html = html.replace('<section class="answer-faq">', `${croBundle}<section class="answer-faq">`);
     } else if (html.includes('<section class="article-cta">')) {
-      html = html.replace('<section class="article-cta">', `${strip}<section class="article-cta">`);
+      html = html.replace('<section class="article-cta">', `${croBundle}<section class="article-cta">`);
     }
 
     // Update dateModified in JSON-LD
@@ -361,11 +379,11 @@ for (const file of htmlFiles) {
   // 3. Upgrade ALL 47 Active Guides & Expand Thin Guides (< 550 words)
   if (isGuide) {
     // Remove previous injected blocks for idempotency
-    html = html.replace(/<div class="sc-inline-launcher"[\s\S]*?<\/div><\/div>/g, '');
+    html = stripLauncher(html);
     html = html.replace(/<section class="sc-playbook-section">[\s\S]*?<\/section>/g, '');
 
     // Inject interactive prompt launcher right after .article-answer
-    const launcher = buildInlineLauncher(profile);
+    const launcher = `<!-- sc-launcher:start -->${buildInlineLauncher(profile, pageSrc)}<!-- sc-launcher:end -->`;
     if (html.includes('</section><p class="article-opening">')) {
       html = html.replace('</section><p class="article-opening">', `</section>${launcher}<p class="article-opening">`);
     } else if (html.includes('<section class="article-answer">')) {
@@ -413,12 +431,17 @@ for (const file of htmlFiles) {
 
   // 4. Refresh comparison pages with inline launcher in body & fresh dateModified
   if (isCompare) {
-    html = html.replace(/<div class="sc-inline-launcher"[\s\S]*?<\/div><\/div>/g, '');
-    const launcher = buildInlineLauncher(profile);
+    html = stripLauncher(html);
+    const launcher = `<!-- sc-launcher:start -->${buildInlineLauncher(profile, pageSrc)}<!-- sc-launcher:end -->`;
     if (html.includes('<div class="cmpCall">')) {
       html = html.replace(/(<div class="cmpCall">[\s\S]*?<\/div>)/, `$1${launcher}`);
     }
     html = html.replace(/"dateModified"\s*:\s*"[^"]+"/g, `"dateModified":"${today}"`);
+  }
+
+  // 5. Load interactive pre-signup storyboard preview script on all pages with a launcher
+  if ((isMoneyPage || isGuide || isCompare) && !html.includes('/seo-studio-preview.js')) {
+    html = html.replace(/<\/body>/i, '<script defer src="/seo-studio-preview.js"></script></body>');
   }
 
   await writeFile(file, html, 'utf8');
