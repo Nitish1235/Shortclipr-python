@@ -274,9 +274,10 @@ class DeepSeekStoryPlanner:
             "and invent a genuinely fascinating, visually cohesive, subtle yet magnetic animated short film concept AND its exact spoken narration script.\n\n"
             f"{router_menu}\n\n"
             "CREATIVE EXCELLENCE PRINCIPLES:\n"
-            "1. ONE EVOLVING VISUAL METAPHOR (NEVER 7 UNRELATED SLIDES): Analyze the topic deeply and invent "
-            "a single memorable visual world or central transforming object/story that evolves from Shot 1 to the final shot. "
-            "Show visual counterpoint & clever metaphors — never just draw a literal icon of every word the narrator says.\n"
+            "1. UNIVERSAL VISUAL CHAPTERS (NEVER STUCK ON ONE STATIC OBJECT!): Think like a world-class 2D animation studio. "
+            "Unify the film with one cohesive Visual Language and story arc, BUT design EVERY beat as a genuinely distinct visual chapter! "
+            "Actively evolve **setting, scale, perspective, and visual centerpiece** across beats (Establishing World -> Close-Up / Mechanism Cutaway -> System / Character Interaction -> Bold Visual Contrast / Comparison -> Payoff Wide). "
+            "Derive 100% of worlds, objects, and metaphors purely from the user's topic — NEVER park one static prop in the center of the whole video.\n"
             "2. MAGNETIC SPOKEN STORYTELLING: Open immediately on an intriguing concrete hook or counter-intuitive image "
             "(never 'Welcome to...', 'Have you ever wondered...', or textbook summaries). Build with 'But / Therefore' momentum "
             "to an unforgettable insight, twist, or punchline.\n"
@@ -286,16 +287,16 @@ class DeepSeekStoryPlanner:
             "4. SPOKEN TTS PURITY: Write natural, conversational spoken lines (no stage directions, no bracket tags, no emojis). "
             f"Keep total spoken word count strictly between {min_words} and {max_words} words for a {duration}s film, "
             f"split into exactly {target_shots} tightly paced beats.\n"
-            "5. TRIGGER WORDS: For every beat, identify the single sharpest spoken `trigger_word` (verbatim word from that beat's text) "
-            "where a visual reveal, glide, spotlight shift, or accent should land on the exact 1/30s frame.\n"
-            "6. RICH CINEMATIC COLOR & LIGHTING: Design a refined 60-30-10 color palette with deep figure-ground contrast, "
-            "warm/cool light separation, and zero garish default colors.\n\n"
+            "5. TRIGGER WORDS & PER-BEAT VISUAL HOOK: For every beat, specify BOTH the sharpest spoken `trigger_word` "
+            "(verbatim word from that beat's text) AND a concrete `visual_hook` describing the DISTINCT visual scene/perspective/metaphor for that beat (must visually evolve from the previous beat!).\n"
+            "6. LUMINOUS, HIGH-CONTRAST COLOR & LIGHTING: Design a vibrant, readable 60-30-10 color palette with strong figure-ground contrast, "
+            "warm key light vs. cool shadow separation, and bright readable subjects — NEVER muddy dark-on-dark scenes!\n\n"
             f"{voice_rule}\n{style_rule}{hint_block}\n"
             "Return STRICT JSON only with this exact schema:\n"
             "{\n"
             '  "title": "Short punchy title (<=65 chars)",\n'
             '  "core_premise": "1-sentence hook + central insight/twist",\n'
-            '  "visual_metaphor": "The single evolving visual world or central object thread that unifies the whole film",\n'
+            '  "visual_metaphor": "The topic-native overarching visual arc linking the distinct chapters from opening hook to payoff",\n'
             '  "visual_language": "exact id from the 14 available visual languages",\n'
             '  "secondary_visual_language": null,\n'
             '  "room_theme": "cozy_living_room|night_bedroom|sunny_park (only if visual_language is cartoon_world, else null)",\n'
@@ -313,10 +314,10 @@ class DeepSeekStoryPlanner:
             '    "camera_style": "e.g. continuous gliding lens with subtle depth parallax",\n'
             '    "motion_feel": "e.g. smooth weighted glides with crisp micro-accents",\n'
             '    "palette": {\n'
-            '      "bg": "#hex deep backdrop", "bg2": "#hex secondary backdrop",\n'
-            '      "ink": "#hex foreground ink/contrast", "primary": "#hex main subject",\n'
-            '      "accent": "#hex focal highlight (10% budget)", "secondary": "#hex supporting tone",\n'
-            '      "highlight": "#hex key rim light", "shadow": "#hex deep shadow"\n'
+            '      "bg": "#hex backdrop", "bg2": "#hex secondary backdrop",\n'
+            '      "ink": "#hex foreground ink/contrast", "primary": "#hex vibrant main subject",\n'
+            '      "accent": "#hex bright focal highlight (10% budget)", "secondary": "#hex supporting tone",\n'
+            '      "highlight": "#hex luminous key rim light", "shadow": "#hex deep shadow"\n'
             "    },\n"
             '    "style_craft_blueprint": {\n'
             '      "color_strategy": "60-30-10 topic-native palette logic",\n'
@@ -335,6 +336,7 @@ class DeepSeekStoryPlanner:
             '      "voice_id": "flux-...",\n'
             '      "energy": "calm|curious|tense|punchy|dramatic|warm",\n'
             '      "trigger_word": "verbatim word from text",\n'
+            '      "visual_hook": "Distinct visual chapter/scene for this beat (changes scale, world, or subject from prior beat)",\n'
             '      "text": "Spoken line for this beat"\n'
             "    }\n"
             "  ]\n"
@@ -372,6 +374,7 @@ class DeepSeekStoryPlanner:
             vid = resolve_deepgram_voice_id(raw_vid or requested_voice_id, language) if is_ai_auto_voice else default_voice
             energy = str(item.get("energy") or "curious").strip().lower()
             trigger_word = str(item.get("trigger_word") or "").strip()
+            visual_hook = str(item.get("visual_hook") or "").strip()
             beat_idx = len(beats)
             beats.append({
                 "index": beat_idx,
@@ -379,6 +382,7 @@ class DeepSeekStoryPlanner:
                 "voice_id": vid,
                 "energy": energy,
                 "trigger_word": trigger_word,
+                "visual_hook": visual_hook,
                 "text": text,
             })
             dialogue_segments.append({
@@ -473,29 +477,26 @@ class DeepSeekStoryPlanner:
             "You are a Lead Animation Director designing the complete **Reusable Visual Cast** and "
             "**Shot-by-Shot Kinetic Motion Blueprint** for a pure Canvas 2D animated short film.\n\n"
             "CORE ANIMATION ARCHITECTURE:\n"
-            "1. REUSABLE ANIMATED CAST (OBJECTS & WORLDS ARE FIRST-CLASS RIGS, NOT JUST HUMANS!):\n"
-            "   - Design 1-3 recurring `environments` (layered multi-plane worlds: far sky/atmosphere, midground architecture/terrain, lighting mood).\n"
-            "   - Design 2-5 recurring `props` (hero objects, machines, artifacts, diagrams, vehicles, creatures, or metaphors) with rich visual craft "
-            "     AND explicit `moving_parts` + `animation_params` (e.g. `[\"openAmt\", \"glow\", \"spin\", \"tilt\"]`).\n"
-            "   - Design 0-3 `characters` ONLY if this topic naturally features characters/creatures. Never force generic humans into a science/object topic!\n"
-            "   - Every recurring entity will be compiled into its OWN dedicated reusable Canvas 2D function so it looks studio-grade and stays 100% consistent across shots.\n"
-            "2. CONTINUOUS MAGIC MOVE CONTINUITY (`entry_anchors` -> `exit_anchors`) & BOLD MOBILE SCALE:\n"
-            "   - Instead of resetting the screen on every cut, carry key objects across shots!\n"
-            "   - BOLD SCALE RULE: Hero objects MUST command the screen (`scale: 1.0` to `1.45` when focal; `0.70` to `0.90` when parked aside to explain). NEVER shrink a primary subject to a tiny `0.4` dot!\n"
-            "   - VISIBLE MOTION DELTA RULE: Every shot MUST visibly transform between start and end — either pop/slam an object in, glide it at least 0.16 in x/y or 0.25 in scale, split-reveal its interior, or dramatically transform its visual state. NEVER set identical static entry & exit anchors with nothing visibly changing!\n"
-            "   - Example: Shot 0 pops hero object `core` at center `(x: 0.50, y: 0.40, scale: 1.25)` -> exits at `(x: 0.50, y: 0.40, scale: 1.25)`. "
-            "     Shot 1 enters with `core` at `(x: 0.50, y: 0.40, scale: 1.25)`, smoothly glides it to `(x: 0.30, y: 0.32, scale: 0.80)` to open space on the right for animated callouts/sub-objects!\n"
-            "   - Coordinates are normalized `0.0..1.0` (`x`: left->right, `y`: top->bottom; keep focal subjects cleanly within `x: 0.22..0.78`, `y: 0.20.." + safe_caption_y + "` so nothing clips off-edge or behind captions). Keep simultaneously visible hero anchor centers separated by at least `0.28` in normalized distance so bold objects never accidentally collide or cover each other's focal face.\n"
+            "1. MULTI-WORLD, MULTI-CENTERPIECE VISUAL CAST (100% TOPIC-DERIVED — NEVER ONE STATIC OBJECT!):\n"
+            "   - Design **2-4 DISTINCT `environments`** derived purely from the topic so the film visually journeys across settings, scales, or layers (e.g. establishing world, interior/cutaway layer, graphic comparison/system stage, payoff setting). NEVER keep the entire film on 1 single backdrop!\n"
+            "   - Design **3-6 DISTINCT `props` / visual centerpieces** (hero objects, interior cutaways, mechanisms, data visuals, living elements, or metaphors) with sculpted anatomy AND explicit `moving_parts` + `animation_params` (e.g. `[\"openAmt\", \"glow\", \"spin\", \"pulse\"]`).\n"
+            "   - Design 0-3 `characters` ONLY if this topic naturally features people/creatures (give each character a distinct silhouette & `FaceDNA`). Never force generic humans into a pure science/object topic!\n"
+            "   - Honor every beat's `visual_hook`! At least 60% of shots MUST introduce a genuinely NEW environment, cutaway interior, scale jump, or visual centerpiece.\n"
+            "2. SMART CONTINUITY + ANTI-STAGNATION RULE:\n"
+            "   - Use Magic-Move (`entry_anchors` -> `exit_anchors`) ONLY when a subject intentionally hands off between 2 adjacent shots (e.g. diving through a hero object into its interior layer, or gliding an object aside to open room for a comparison). NEVER reuse the exact same `(environment, primary prop)` pair for more than 2 consecutive shots!\n"
+            "   - BOLD SCALE RULE: Hero centerpieces MUST command the screen (`scale: 1.0` to `1.45` when focal; `0.72` to `0.92` when paired with a comparison/callout). NEVER shrink a primary subject to a tiny `0.4` dot!\n"
+            "   - VISIBLE MOTION DELTA RULE: Every shot MUST visibly transform between start and end — pop/slam a new centerpiece in, glide it at least 0.16 in x/y or 0.25 in scale, split-reveal its interior, animate a live comparison/counter, or dive through into the next scale!\n"
+            "   - Coordinates are normalized `0.0..1.0` (`x`: left->right, `y`: top->bottom; keep focal subjects cleanly within `x: 0.22..0.78`, `y: 0.22.." + safe_caption_y + "` so nothing clips off-edge or behind captions). Keep simultaneously visible hero centers separated by at least `0.28`.\n"
             "3. PROGRESSIVE DISCLOSURE & 3-BEAT MOTION CHOREOGRAPHY PER SHOT:\n"
             "   - NEVER show the entire finished composition static on frame 0.\n"
             "   - Every shot has a 3-beat timeline:\n"
-            "     • `setup` (0.00-0.25): intriguing partial opening, silhouette, or smooth handoff from previous shot's `exit_anchors`.\n"
-            "     • `action` (0.25-0.70): primary kinetic event synced to `trigger_word` — e.g. `popIn`, `glide`, `splitReveal`, `focusDim`, `flowPath`, `zoomLens`, `stagger` cascade, or peak `slamIn`.\n"
-            "     • `settle` (0.70-1.00): graceful follow-through, ambient living micro-motion, and lead-out toward `exit_anchors` / `transition_out`.\n"
+            "     • `setup` (0.00-0.25): intriguing partial opening, atmospheric light, or smooth handoff from previous shot.\n"
+            "     • `action` (0.25-0.70): primary kinetic event synced to `trigger_word` — e.g. `popIn`, `glide`, `splitReveal`, `focusDim`, `flowPath`, `zoomLens`, `stagger` cascade, animated stat/comparison reveal, or peak `slamIn`.\n"
+            "     • `settle` (0.70-1.00): graceful follow-through, ambient living micro-motion, and lead-out toward `transition_out`.\n"
             "4. SUBTLETY & CONTRAST (ACCENT BUDGET):\n"
-            "   - Keep 70-80% of motion graceful, weighted, and visually spacious (30-40% negative space).\n"
+            "   - Keep 70-80% of motion graceful, weighted, and visually spacious.\n"
             "   - Use high-impact `slamIn` / `impactShake` / `crash_zoom` at most 1-2 times in the ENTIRE film (Hook and/or Climax) so they land with real weight.\n"
-            "5. VARIED CINEMATIC FRAMING: Vary `shot_scale` across consecutive shots (`wide`, `medium`, `close_up`, `extreme_closeup`, `cutaway`, `aerial`, `macro`) — never repeat the same static framing twice in a row.\n\n"
+            "5. VARIED CINEMATIC FRAMING, LAYOUTS & TRANSITIONS: Vary `shot_scale` (`wide`, `medium`, `close_up`, `extreme_closeup`, `cutaway`, `aerial`, `macro`), visual layout (centered hero, side-by-side comparison, interior cross-section, character interaction, animated data/system showcase), and `transition_out` (`zoom_through`, `match_glide`, `whip_pan`, `crossfade`) so every 3-5 seconds feels visually fresh!\n\n"
             "Return STRICT JSON only with this exact schema:\n"
             "{\n"
             '  "visual_bible": {\n'

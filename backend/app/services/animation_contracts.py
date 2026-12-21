@@ -465,7 +465,10 @@ def validate_scene_plan(scenes: Any, total_frames: int) -> list[dict[str, Any]]:
             scene["internal_details"] = [raw_internal.strip()]
         else:
             scene["internal_details"] = []
-        if scene["shot_scale"] not in {"extreme_wide", "wide", "medium", "close_up", "extreme_close_up", "detail", "overhead", "isometric"}:
+        if scene["shot_scale"] not in {
+            "extreme_wide", "wide", "medium", "close_up", "extreme_close_up",
+            "extreme_closeup", "cutaway", "macro", "aerial", "detail", "overhead", "isometric",
+        }:
             scene["shot_scale"] = "medium"
         raw_layers = scene.get("depth_layers")
         if isinstance(raw_layers, list):

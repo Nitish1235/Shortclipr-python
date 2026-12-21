@@ -1018,12 +1018,20 @@
 
     // Auto-fitted, auto-contrast titleBanner — NEVER clips off screen, prints hex codes, or renders white-on-cream!
     function titleBanner(g, env, title, subtitle, opts = {}) {
-        const W = (env && env.W) || 1080;
+        let W = (env && (env.W || env.w)) || 1080;
+        let H = (env && (env.H || env.h)) || 1920;
         let tStr = title;
         let sStr = subtitle;
         let o = Object.assign({}, opts || {});
-        // Guard against swapped (y, title) or passing #hex color as subtitle
-        if (typeof tStr === 'number' && typeof sStr === 'string') {
+        // Guard against (g, x, y, title, subtitle, opts) signature
+        if (typeof env === 'number' && typeof title === 'number') {
+            W = 1080;
+            H = 1920;
+            o = Object.assign({}, arguments[5] || {});
+            o.y = title;
+            tStr = subtitle;
+            sStr = typeof opts === 'string' ? opts : '';
+        } else if (typeof tStr === 'number' && typeof sStr === 'string') {
             o.y = tStr;
             tStr = sStr;
             sStr = '';
@@ -1039,7 +1047,9 @@
         const lightBg = o.lightBg !== undefined ? o.lightBg === true : _lastBackdropLight;
         const accent = o.accent || (lightBg ? '#D9381E' : '#FBBF24');
         const ink = o.ink || (lightBg ? '#111827' : '#FFFDF8');
-        const y = o.y ?? 150;
+        const minY = sStr ? 156 : 128;
+        const rawY = Number.isFinite(o.y) ? o.y : 164;
+        const y = clamp(rawY, minY, Math.max(minY, H - 180));
         const fontFam = o.serif ? 'Georgia, serif' : o.mono ? 'ui-monospace, monospace' : 'system-ui, -apple-system, sans-serif';
         const maxW = W - 120;
         g.save(); g.textAlign = 'center'; g.textBaseline = 'middle';

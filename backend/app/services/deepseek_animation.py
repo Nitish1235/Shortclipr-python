@@ -1177,14 +1177,14 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
         props_by_id = {str(p.get("id")).strip(): p for p in (visual_bible.get("props") or []) if isinstance(p, dict) and p.get("id")}
         chars_by_id = {str(c.get("id")).strip(): c for c in (visual_bible.get("characters") or []) if isinstance(c, dict) and c.get("id")}
 
-        # Select top reusable environments (up to 2), hero props (up to 4, even 1-shot hero props if few total), and characters (up to 3)
+        # Select up to 4 distinct environments, 6 hero props/centerpieces, and 3 characters so every visual chapter has dedicated studio-grade craft
         reusable_envs: dict[str, dict[str, Any]] = {}
-        for eid, _cnt in sorted(env_counts.items(), key=lambda kv: -kv[1])[:2]:
+        for eid, _cnt in sorted(env_counts.items(), key=lambda kv: -kv[1])[:4]:
             if eid in envs_by_id:
                 reusable_envs[eid] = {"id": eid, "fn_name": _safe_fn("drawEnv", eid), "spec": envs_by_id[eid]}
 
         reusable_props: dict[str, dict[str, Any]] = {}
-        for pid, shots_used in sorted(prop_appearances.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:4]:
+        for pid, shots_used in sorted(prop_appearances.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:6]:
             if pid in props_by_id:
                 reusable_props[pid] = {
                     "id": pid,
@@ -1208,31 +1208,32 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
         seed_const_block = f"\nSHARED CONSTANTS ALREADY DEFINED:\n{shared_constants_seed}\n" if shared_constants_seed else ""
 
         env_system_prompt = (
-            f"ROLE: Lead 2D Environment & Lighting Artist writing ONE reusable, atmospheric Canvas 2D backdrop function for a {W}x{H} `{style_id}` film.\n"
+            f"ROLE: Lead 2D Environment & Lighting Artist writing ONE lush, atmospheric Canvas 2D backdrop function for a {W}x{H} `{style_id}` film.\n"
             f"ART DIRECTION:\n{art_direction_instructions}\n"
             f"VISUAL DIRECTION: {vd_json}{seed_const_block}\n"
-            "ENVIRONMENT CRAFT RULES:\n"
+            "ENVIRONMENT CRAFT RULES (NEVER FLAT MUDDY RECTANGLES!):\n"
             "1. Signature: `function drawEnv_<id>(g, t, env, opts = {}) { ... }` with a 1-line `//` comment above it.\n"
-            "2. STUDIOKIT BASE + LAYERED DEPTH: Start by calling the active Visual Language's `StudioKit.backdrop(g, env, t, '<lang>', PALETTE)` "
-            "(or `StudioKit.roomBackdrop(g, env, t, theme)` for `cartoon_world`), then layer topic-specific parallax landmarks, lighting shafts, "
-            "warped grids, or paper waves driven by `opts.panX || 0` and `opts.panY || 0`.\n"
-            "3. PERFORMANCE: Cache expensive static custom layers with `Motion.sprite('env_<id>_static', { x: 0, y: 0, w: env.W, h: env.H }, env.k, (sg) => { ... }).draw(g)` "
-            "and animate living light, drifting motes, or parallax layers live on top!\n"
-            "4. Keep the center/upper-middle clean and uncluttered (30-40% breathing room) so foreground hero objects pop off the backdrop.\n"
-            "5. Never call `Motion.scene`, `Math.random`, `g.filter`, or `mix()`. Always pair `g.save()`/`g.restore()`. Return raw executable JS only (~70-150 lines).\n\n"
+            "2. RICH 3-PLANE DEPTH + STUDIOKIT BASE: Start with `StudioKit.backdrop(g, env, t, '<lang>', PALETTE)` "
+            "(or `StudioKit.roomBackdrop(g, env, t, theme)` for `cartoon_world`), then build 3 distinct parallax depth planes driven by `opts.panX || 0` and `opts.panY || 0`: "
+            "(a) luminous far sky/atmosphere + soft volumetric light beams (`ShortcliprStyles.lightBeam`), "
+            "(b) sculpted curved midground landmarks, terrain, architecture, or structural silhouettes matching the topic (NEVER crude flat rectangles!), "
+            "(c) subtle foreground framing silhouettes + living drifting motes (`ShortcliprStyles.particles`).\n"
+            "3. LUMINOUS READABILITY & PERFORMANCE: Cache static custom layers with `Motion.sprite('env_<id>_static', { x: 0, y: 0, w: env.W, h: env.H }, env.k, (sg) => { ... }).draw(g)` "
+            "and animate living light/particles live on top! Keep high figure-ground contrast so foreground subjects pop vividly.\n"
+            "4. Never call `Motion.scene`, `Math.random`, `g.filter`, or `mix()`. Always pair `g.save()`/`g.restore()`. Return raw executable JS only (~80-160 lines).\n\n"
             f"{_TOOLKIT_REFERENCE}"
         )
 
         prop_system_prompt = (
-            f"ROLE: Lead 2D Prop, Mechanism & Concept Illustrator writing ONE reusable, studio-grade parametric Canvas 2D object rig for a `{style_id}` film.\n"
+            f"ROLE: Lead 2D Prop, Mechanism & Concept Illustrator writing ONE studio-grade parametric Canvas 2D centerpiece rig for a `{style_id}` film.\n"
             f"ART DIRECTION:\n{art_direction_instructions}\n"
             f"VISUAL DIRECTION: {vd_json}{seed_const_block}\n"
-            "HERO OBJECT CRAFT RULES:\n"
-            "1. Signature: `function drawProp_<id>(g, x, y, state = {}) { ... }` centered cleanly around local `(0, 0)` with **BOLD HERO PRESENCE (340-440px diameter/width at `state.scale = 1` so it commands a mobile screen, and keep all geometry bounded within ±240px of local `(0, 0)` so nothing drifts into screen corners!)**, with a 1-line `//` comment above it.\n"
-            "2. USE STUDIOKIT + PATH2D (NEVER CRUDE PRIMITIVES!): Leverage `StudioKit.sphere3D`, `glowRing`, `bezelDial`, `isoBox`, `styledPath(g, svgD, ...)`, `pixelSprite`, `lineChart`, or `dossierCard` to match the active Visual Language with high-contrast shading, luminous rim highlights, and crisp silhouette craft.\n"
+            "HERO OBJECT CRAFT RULES (KURZGESAGT / STUDIO ILLUSTRATION QUALITY — NEVER CRUDE BLOBS!):\n"
+            "1. Signature: `function drawProp_<id>(g, x, y, state = {}) { ... }` centered cleanly around local `(0, 0)` with **BOLD HERO PRESENCE (360-460px diameter/width at `state.scale = 1`, bounded within ±250px of local `(0, 0)`)**, with a 1-line `//` comment above it.\n"
+            "2. MULTI-LAYERED SCULPTED ANATOMY: Combine `StudioKit.sphere3D`, `glowRing`, `bezelDial`, `isoBox`, `styledPath(g, svgD, ...)`, `pixelSprite`, `lineChart`, or `dossierCard` with multi-stop gradients, cast/inner shadows, bright luminous rim highlights, and rich internal micro-details (glowing veins, organelles, metallic reflections, textured layers).\n"
             "3. PARAMETRIC ANIMATION CONTROLS: Support `state.scale = 1`, `state.rot = 0`, `state.t = 0`, `state.glow = 0.6`, `state.openAmt = 0`, `state.highlight = 0`, "
-            "PLUS every custom parameter in `animation_params` / `moving_parts` so shots can animate internal parts smoothly without redrawing the object!\n"
-            "4. Never call `Motion.scene`, `Math.random`, `g.filter`, or `mix()`. Always pair `g.save()`/`g.restore()`. Return raw executable JS only (~90-180 lines).\n\n"
+            "PLUS every custom parameter in `animation_params` / `moving_parts` so shots can smoothly animate internal parts, cutaways, and pulsing energy!\n"
+            "4. Never call `Motion.scene`, `Math.random`, `g.filter`, or `mix()`. Always pair `g.save()`/`g.restore()`. Return raw executable JS only (~100-190 lines).\n\n"
             f"{_TOOLKIT_REFERENCE}"
         )
 
@@ -1336,9 +1337,10 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             f"MOTION PERSONALITY: {json.dumps(motion_personality, ensure_ascii=False, separators=(',', ':'))}\n"
             f"VISUAL DIRECTION: {vd_json}\n"
             f"ART DIRECTION:\n{art_direction_instructions}\n\n"
-            "SHOT CHOREOGRAPHY RULES (CRITICAL — MAKE IT BOLD, ALIVE, SUBTLE & MAGNETIC):\n"
-            "1. REUSE THE SHARED ASSET LIBRARY FIRST: Call the pre-built `drawEnv_<id>`, `drawProp_<id>`, and `drawChar_<id>` functions listed under `SHARED HELPERS`! "
-            "Spend your code budget on **choreography, smooth movement, luminous lighting, secondary motion, and visual storytelling**, NOT crudely redrawing assets from scratch.\n"
+            "SHOT CHOREOGRAPHY RULES (CRITICAL — EVERY SHOT MUST FEEL LIKE A FRESH, UNFORGETTABLE VISUAL CHAPTER!):\n"
+            "1. LAYER SHARED ASSETS + SHOT-SPECIFIC STORYTELLING VISUALS: Call the pre-built `drawEnv_<id>`, `drawProp_<id>`, and `drawChar_<id>` functions listed under `SHARED HELPERS`, "
+            "**AND** layer rich shot-specific visual storytelling on top — e.g., animated data callouts (`StudioKit.studioCard`), `StudioKit.flowArrow` / `ShortcliprStyles.flowPath` energy streams, "
+            "animated zoom-lens cutaways (`ShortcliprStyles.zoomLens`), secondary living swarms/organisms/diagrams, or side-by-side scale comparisons! NEVER leave a shot as one lonely static prop sitting in empty space.\n"
             "2. ZERO DOUBLE-TRANSFORM MAGIC MOVE (`MotionFX.glide`): When pixel anchors are provided, compute:\n"
             "   `const p = MotionFX.glide(t, [[0, x0, y0, s0, r0], [triggerT, x1, y1, s1, r1], [dur, x2, y2, s2, r2]], { arc: 0.14 });`\n"
             "   and pass `(g, p.x, p.y, { scale: p.scale, rot: p.rot, t })` DIRECTLY into `drawProp_<id>` / `drawChar_<id>`! "
@@ -1347,10 +1349,11 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             "3. PROGRESSIVE DISCLOSURE & WORD-SYNCED REVEAL (`TRIGGER_T`): Open clean/intriguing, then land a **clear, unmistakable visual transformation** right on `TRIGGER_T` "
             "(curved glide to a new spot, `MotionFX.popIn` + `MotionFX.shockwave`, `MotionFX.splitReveal`, `MotionFX.focusDim`, or `MotionFX.staggerProgress` domino cascade)!\n"
             "4. SUBTLETY + CONTRAST (RESPECT `IS_PEAK_ACCENT`):\n"
-            "   - When `IS_PEAK_ACCENT` is `false`: keep motion graceful, weighted, and vivid (`MotionFX.glide`, `MotionFX.popIn`, `MotionFX.breathe`, `MotionFX.focusDim`, `ShortcliprStyles.flowPath`, `ShortcliprStyles.zoomLens`, slow 4-8% `ShortcliprStyles.cameraRig` drift with `Motion.noise1`).\n"
+            "   - When `IS_PEAK_ACCENT` is `false`: keep motion graceful, weighted, and vivid (`MotionFX.glide`, `MotionFX.popIn`, `MotionFX.breathe`, `MotionFX.focusDim`, `ShortcliprStyles.flowPath`, `ShortcliprStyles.zoomLens`, slow 4-8% `StudioCam.apply` / `ShortcliprStyles.cameraRig` drift with `Motion.noise1`).\n"
             "   - When `IS_PEAK_ACCENT` is `true`: land ONE memorable high-impact beat (`MotionFX.slamIn` + `MotionFX.slamShake` or a crisp camera punch-in + `MotionFX.shockwave`) synced to `TRIGGER_T`!\n"
-            f"5. BOLD FRAMING & FINISH: Keep hero objects boldly scaled (never tiny!) and cleanly inside `x: {round(W*0.18)}..{round(W*0.82)}`, `y: {round(H*0.16)}..{safe_caption_y}` (above caption zone). "
-            "Always wrap camera transforms in `g.save()`/`g.restore()` and finish with subtle `MotionFX.cinemaFrame(g, env, t, { lightColor, vignette: 0.22 })`.\n"
+            f"5. BOLD FRAMING & SCREEN-SPACE HUD SAFETY: Keep hero objects boldly scaled (never tiny!) and cleanly inside `x: {round(W*0.18)}..{round(W*0.82)}`, `y: {round(H*0.20)}..{safe_caption_y}` (above caption zone). "
+            "ALWAYS draw `StudioKit.titleBanner` (at `y >= 156`) and `StudioKit.studioCard` **OUTSIDE** camera transforms (`StudioCam.apply` / `cameraRig`) so titles NEVER clip off the top edge! "
+            "Always wrap camera transforms in `g.save()`/`g.restore()` and finish with subtle `MotionFX.cinemaFrame(g, env, t, { lightColor, vignette: 0.20 })`.\n"
             "6. DETERMINISTIC & SAFE: Pair every `g.save()`/`g.restore()`. NEVER use `Math.random`, `g.filter`, `drawShotImage`, `mix()`, or `Motion.scene`.\n"
             "7. Return ONLY raw executable JS statements for the body of `drawShot_N(g, t, env, absoluteTime)` (no function wrapper, no markdown).\n\n"
             f"SHARED HELPERS:\n{shared_api_doc}{constants_block}\n{_TOOLKIT_REFERENCE}\n\n{_CRAFT_REFERENCE_SNIPPET}"
