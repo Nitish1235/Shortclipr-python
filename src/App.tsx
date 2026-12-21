@@ -37,6 +37,11 @@ function Link({to,children,className}: {to:string;children:ReactNode;className?:
 function LoginPage({onLogin}:{onLogin:(user:User)=>void}){
   const [error,setError]=useState('')
   const googleSlotRef=useRef<HTMLDivElement>(null)
+  const pendingPrompt=useMemo(()=>{
+    const qPrompt=new URLSearchParams(location.search).get('prompt')?.trim()??''
+    if(qPrompt){sessionStorage.setItem('shortclipr.pendingBrief',qPrompt);return qPrompt}
+    return sessionStorage.getItem('shortclipr.pendingBrief')?.trim()??''
+  },[])
   useEffect(()=>{
     const clientId=import.meta.env.VITE_GOOGLE_CLIENT_ID
     if(!clientId)return
@@ -47,7 +52,7 @@ function LoginPage({onLogin}:{onLogin:(user:User)=>void}){
     addEventListener('resize',drawButton)
     return()=>{removeEventListener('resize',drawButton);script?.remove()}
   },[onLogin])
-  return <main className="auth-screen"><section className="auth-art"><span>SHORTCLIPR / CREATIVE STUDIO</span><h1>IDEA IN.<br/>FILM OUT.</h1><b>A STORY MACHINE FOR EVERYONE.</b></section><section className="auth-card"><img src="/logo.svg?v=20261201" width="42" height="42" alt=""/><h2>ENTER THE<br/>STUDIO.</h2><p>Sign in to create, track and collect your animated shorts. Your existing ShortClipr Google account stays the same.</p>{error&&<div className="error-banner">{error}</div>}{!apiConfigured&&!demoMode&&<div className="error-banner">This build is missing its API connection. Set VITE_API_URL before release.</div>}<div className="google-slot" ref={googleSlotRef}>{!import.meta.env.VITE_GOOGLE_CLIENT_ID&&<span>Google login becomes available when VITE_GOOGLE_CLIENT_ID is configured.</span>}</div>{demoMode&&<button className="lime-button demo-enter" onClick={()=>onLogin({id:'demo',email:'studio@shortclipr.com',fullName:'Nitish',plan:'free',isAdmin:false})}>Enter local demo <span>↗</span></button>}</section></main>
+  return <main className="auth-screen"><section className="auth-art"><span>SHORTCLIPR / CODE-DRIVEN MOTION STUDIO</span><h1>IDEA IN.<br/>FILM OUT.</h1><b>CRISP VECTOR ANIMATION, VOICEOVER &amp; CAPTIONS IN MINUTES.</b></section><section className="auth-card"><img src="/logo.svg?v=20261201" width="42" height="42" alt=""/><h2>{pendingPrompt?<>YOUR BRIEF<br/>IS READY.</>:<>ENTER THE<br/>STUDIO.</>}</h2>{pendingPrompt?<div className="auth-pending-brief"><span>LOADED PROMPT</span><p>“{pendingPrompt.length>180?`${pendingPrompt.slice(0,177)}…`:pendingPrompt}”</p></div>:null}<p>{pendingPrompt?'Sign in with Google (5 seconds) to open the creation desk with your prompt pre-filled and pick your animation style.':'Sign in with Google to turn any prompt into a finished 9:16, 1:1, or 16:9 animated short with studio voiceover and captions.'}</p>{error&&<div className="error-banner">{error}</div>}{!apiConfigured&&!demoMode&&<div className="error-banner">This build is missing its API connection. Set VITE_API_URL before release.</div>}<div className="google-slot" ref={googleSlotRef}>{!import.meta.env.VITE_GOOGLE_CLIENT_ID&&<span>Google login becomes available when VITE_GOOGLE_CLIENT_ID is configured.</span>}</div>{demoMode&&<button className="lime-button demo-enter" onClick={()=>onLogin({id:'demo',email:'studio@shortclipr.com',fullName:'Nitish',plan:'free',isAdmin:false})}>Enter local demo <span>↗</span></button>}</section></main>
 }
 
 const mobileNavLabels: Record<string, string> = {
