@@ -221,9 +221,23 @@ const Ease = {
     inOut: (x) => (!Number.isFinite(x) ? 0 : x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2),
     out: (x) => (!Number.isFinite(x) ? 0 : 1 - Math.pow(1 - x, 3)),
     in: (x) => (!Number.isFinite(x) ? 0 : x * x * x),
+    outCubic: (x) => (!Number.isFinite(x) ? 0 : 1 - Math.pow(1 - x, 3)),
+    inCubic: (x) => (!Number.isFinite(x) ? 0 : x * x * x),
+    inOutCubic: (x) => (!Number.isFinite(x) ? 0 : x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2),
+    outQuad: (x) => (!Number.isFinite(x) ? 0 : 1 - (1 - x) * (1 - x)),
+    inOutQuad: (x) => (!Number.isFinite(x) ? 0 : x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2),
+    outQuart: (x) => (!Number.isFinite(x) ? 0 : 1 - Math.pow(1 - x, 4)),
+    inOutQuart: (x) => (!Number.isFinite(x) ? 0 : x < 0.5 ? 8 * x * x * x * x : 1 - Math.pow(-2 * x + 2, 4) / 2),
+    outExpo: (x) => (!Number.isFinite(x) ? 0 : x >= 1 ? 1 : x <= 0 ? 0 : 1 - Math.pow(2, -10 * x)),
+    inOutExpo: (x) => (!Number.isFinite(x) ? 0 : x <= 0 ? 0 : x >= 1 ? 1 : x < 0.5 ? Math.pow(2, 20 * x - 10) / 2 : (2 - Math.pow(2, -20 * x + 10)) / 2),
     back: (x) => {
         if (!Number.isFinite(x)) return 0;
         const c1 = 1.7, c3 = c1 + 1;
+        return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+    },
+    outBack: (x) => {
+        if (!Number.isFinite(x)) return 0;
+        const c1 = 1.70158, c3 = c1 + 1;
         return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
     },
     elastic: (x) => (!Number.isFinite(x) ? 0 : x === 0 || x === 1 ? x : Math.pow(2, -10 * x) * Math.sin((x * 10 - 0.75) * ((2 * Math.PI) / 3)) + 1),

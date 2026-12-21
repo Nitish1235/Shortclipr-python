@@ -1065,12 +1065,284 @@
         g.restore();
     }
 
+    // Crisp mobile-readable callout badge with animated leader line & glowing anchor dot (auto-clamped!)
+    function calloutLabel(g, targetX, targetY, labelX, labelY, text, opts = {}) {
+        const p = clamp(opts.progress !== undefined ? opts.progress : 1, 0, 1);
+        if (p <= 0.01) return;
+        const accent = opts.accent || '#38BDF8';
+        const dark = opts.dark !== undefined ? opts.dark : !_lastBackdropLight;
+        const label = String(text || '').trim().toUpperCase().slice(0, 32);
+        if (!label) return;
+        const lx = clamp(Number(labelX) || 540, 150, 930);
+        const ly = clamp(Number(labelY) || 400, 140, 1460);
+        const tx = Number(targetX) || lx;
+        const ty = Number(targetY) || ly;
+        const lineP = clamp(p * 1.6, 0, 1);
+        const badgeP = clamp((p - 0.25) / 0.75, 0, 1);
+        const elbowX = tx + (lx - tx) * 0.55;
+        const elbowY = ly;
+
+        g.save();
+        // Glowing target dot
+        g.fillStyle = hexRgba(accent, 0.28 * lineP);
+        g.beginPath(); g.arc(tx, ty, 13 * lineP, 0, Math.PI * 2); g.fill();
+        g.fillStyle = accent;
+        g.beginPath(); g.arc(tx, ty, 6 * lineP, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = '#FFFFFF'; g.lineWidth = 2;
+        g.stroke();
+
+        // Animated bent leader line
+        g.strokeStyle = accent;
+        g.lineWidth = 3.2;
+        g.lineCap = 'round'; g.lineJoin = 'round';
+        g.beginPath();
+        g.moveTo(tx, ty);
+        if (lineP < 0.5) {
+            const u = lineP * 2;
+            g.lineTo(tx + (elbowX - tx) * u, ty + (elbowY - ty) * u);
+        } else {
+            const u = (lineP - 0.5) * 2;
+            g.lineTo(elbowX, elbowY);
+            g.lineTo(elbowX + (lx - elbowX) * u, elbowY);
+        }
+        g.stroke();
+
+        // Pill label badge
+        if (badgeP > 0.01) {
+            g.globalAlpha = badgeP;
+            g.font = '800 22px system-ui, -apple-system, sans-serif';
+            const tw = Math.min(280, Math.max(110, g.measureText(label).width + 36));
+            const th = 44;
+            const bx = clamp(lx - tw / 2, 28, 1052 - tw);
+            const by = ly - th / 2;
+            g.fillStyle = dark ? 'rgba(12, 18, 32, 0.98)' : 'rgba(255, 252, 245, 0.98)';
+            g.strokeStyle = accent;
+            g.lineWidth = 2.6;
+            g.beginPath();
+            g.roundRect(bx, by, tw, th, 12);
+            g.fill(); g.stroke();
+            g.fillStyle = dark ? '#F8FAFC' : '#0F172A';
+            g.textAlign = 'center'; g.textBaseline = 'middle';
+            fitFont(g, label, tw - 24, 21, 14, '800', 'system-ui, -apple-system, sans-serif');
+            g.fillText(label, bx + tw / 2, ly + 1);
+        }
+        g.restore();
+    }
+
+    // Crisp Kurzgesagt/Vox side-by-side animated comparison bars with value badges (auto-clamped!)
+    function compareBars(g, x, y, w, h, items, progress = 1, opts = {}) {
+        const list = Array.isArray(items) && items.length ? items.slice(0, 4) : [];
+        if (!list.length) return;
+        const p = clamp(progress, 0, 1);
+        const bw = clamp(Number(w) || 820, 420, 960);
+        const bh = clamp(Number(h) || 440, 240, 720);
+        const cx = clamp(Number(x) || 540, bw / 2 + 30, 1050 - bw / 2);
+        const cy = clamp(Number(y) || 960, bh / 2 + 160, 1520 - bh / 2);
+        const left = cx - bw / 2;
+        const top = cy - bh / 2;
+        const dark = opts.dark !== undefined ? opts.dark : !_lastBackdropLight;
+
+        g.save();
+        g.fillStyle = dark ? 'rgba(11, 17, 30, 0.86)' : 'rgba(255, 251, 244, 0.94)';
+        g.strokeStyle = dark ? 'rgba(255,255,255,0.14)' : 'rgba(15,23,42,0.14)';
+        g.lineWidth = 2.4;
+        g.beginPath();
+        g.roundRect(left, top, bw, bh, 24);
+        g.fill(); g.stroke();
+
+        const padX = 48;
+        const baseY = top + bh - 76;
+        const maxBarH = bh - 164;
+        const slotW = (bw - padX * 2) / list.length;
+        const barW = Math.min(130, slotW * 0.56);
+
+        // Baseline
+        g.strokeStyle = dark ? 'rgba(255,255,255,0.22)' : 'rgba(15,23,42,0.22)';
+        g.lineWidth = 2;
+        g.beginPath(); g.moveTo(left + 32, baseY); g.lineTo(left + bw - 32, baseY); g.stroke();
+
+        list.forEach((it, idx) => {
+            const bxCenter = left + padX + slotW * (idx + 0.5);
+            const ratio = clamp(Number(it.ratio) || 0.5, 0.08, 1);
+            const col = it.color || (idx % 2 === 0 ? '#38BDF8' : '#F59E0B');
+            const curH = Math.max(12, maxBarH * ratio * p);
+            const bx = bxCenter - barW / 2;
+            const by = baseY - curH;
+
+            const grad = g.createLinearGradient(bx, by, bx, baseY);
+            grad.addColorStop(0, col);
+            grad.addColorStop(1, shadeHex(col, -0.35));
+            g.fillStyle = grad;
+            g.beginPath();
+            g.roundRect(bx, by, barW, curH, [14, 14, 4, 4]);
+            g.fill();
+
+            // Rim highlight
+            g.fillStyle = 'rgba(255,255,255,0.28)';
+            g.fillRect(bx + 6, by + 5, barW - 12, 5);
+
+            // Value above bar
+            g.fillStyle = dark ? '#FFFFFF' : '#0F172A';
+            g.textAlign = 'center'; g.textBaseline = 'bottom';
+            fitFont(g, String(it.valueText || ''), slotW - 16, 30, 18, '900', 'system-ui, -apple-system, sans-serif');
+            g.fillText(String(it.valueText || ''), bxCenter, by - 12);
+
+            // Label below baseline
+            g.fillStyle = dark ? '#CBD5E1' : '#334155';
+            g.textBaseline = 'top';
+            fitFont(g, String(it.label || '').toUpperCase(), slotW - 14, 20, 13, '800', 'system-ui, -apple-system, sans-serif');
+            g.fillText(String(it.label || '').toUpperCase(), bxCenter, baseY + 18);
+        });
+        g.restore();
+    }
+
+    // Studio-grade circular microscope / cross-section cutaway viewport (replaces crude flat fillRect boxes!)
+    function cutawayLens(g, x, y, r, drawInsideFn, opts = {}) {
+        const p = clamp(opts.progress !== undefined ? opts.progress : 1, 0, 1);
+        if (p <= 0.01) return;
+        const R = Math.max(60, (Number(r) || 260) * p);
+        const cx = clamp(Number(x) || 540, R + 24, 1056 - R);
+        const cy = clamp(Number(y) || 780, R + 160, 1480 - R);
+        const rim = opts.rimColor || '#38BDF8';
+        const bg = opts.bg || '#0B1624';
+
+        g.save();
+        // Outer ambient halo + drop shadow
+        const halo = g.createRadialGradient(cx, cy, R * 0.85, cx, cy, R * 1.24);
+        halo.addColorStop(0, hexRgba(rim, 0.28 * p));
+        halo.addColorStop(1, hexRgba(rim, 0));
+        g.fillStyle = halo;
+        g.beginPath(); g.arc(cx, cy, R * 1.24, 0, Math.PI * 2); g.fill();
+
+        // Clipped interior world
+        g.save();
+        g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.clip();
+        const ig = g.createRadialGradient(cx - R * 0.25, cy - R * 0.25, R * 0.1, cx, cy, R * 1.05);
+        ig.addColorStop(0, shadeHex(bg, 0.18));
+        ig.addColorStop(1, shadeHex(bg, -0.25));
+        g.fillStyle = ig;
+        g.fillRect(cx - R - 2, cy - R - 2, R * 2 + 4, R * 2 + 4);
+        if (typeof drawInsideFn === 'function') {
+            g.save();
+            g.translate(cx, cy);
+            drawInsideFn(g, R);
+            g.restore();
+        }
+        // Subtle inner glass vignette + top-left specular arc
+        const vig = g.createRadialGradient(cx, cy, R * 0.65, cx, cy, R);
+        vig.addColorStop(0, 'rgba(0,0,0,0)');
+        vig.addColorStop(1, 'rgba(0,0,0,0.42)');
+        g.fillStyle = vig;
+        g.fillRect(cx - R, cy - R, R * 2, R * 2);
+        g.strokeStyle = 'rgba(255,255,255,0.28)';
+        g.lineWidth = Math.max(4, R * 0.03);
+        g.lineCap = 'round';
+        g.beginPath();
+        g.arc(cx, cy, R * 0.88, Math.PI * 1.12, Math.PI * 1.42);
+        g.stroke();
+        g.restore();
+
+        // Crisp metallic/luminous bezel ring
+        g.strokeStyle = rim;
+        g.lineWidth = 6.5;
+        g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.stroke();
+        g.strokeStyle = 'rgba(255,255,255,0.55)';
+        g.lineWidth = 2;
+        g.beginPath(); g.arc(cx, cy, R + 4, -Math.PI * 0.78, -Math.PI * 0.15); g.stroke();
+
+        // Optional clean bottom pill caption on bezel
+        if (opts.label) {
+            const lbl = String(opts.label).toUpperCase().slice(0, 28);
+            g.font = '800 20px system-ui, -apple-system, sans-serif';
+            const tw = Math.min(R * 1.6, Math.max(130, g.measureText(lbl).width + 34));
+            g.fillStyle = '#0F172A';
+            g.strokeStyle = rim;
+            g.lineWidth = 2.4;
+            g.beginPath();
+            g.roundRect(cx - tw / 2, cy + R - 20, tw, 40, 20);
+            g.fill(); g.stroke();
+            g.fillStyle = '#F8FAFC';
+            g.textAlign = 'center'; g.textBaseline = 'middle';
+            fitFont(g, lbl, tw - 22, 19, 13, '800', 'system-ui, -apple-system, sans-serif');
+            g.fillText(lbl, cx, cy + R + 1);
+        }
+        g.restore();
+    }
+
+    // Sleek numbered Cause -> Effect / Process node card with icon medallion (auto-clamped!)
+    function flowNode(g, x, y, w, h, opts = {}) {
+        const p = clamp(opts.progress !== undefined ? opts.progress : 1, 0, 1);
+        if (p <= 0.01) return;
+        const bw = clamp(Number(w) || 740, 260, 940);
+        const bh = clamp(Number(h) || 148, 96, 260);
+        const cx = clamp(Number(x) || 540, bw / 2 + 28, 1052 - bw / 2);
+        const cy = clamp(Number(y) || 700, bh / 2 + 150, 1480 - bh / 2);
+        const accent = opts.accent || '#38BDF8';
+        const dark = opts.dark !== undefined ? opts.dark : !_lastBackdropLight;
+
+        g.save();
+        g.translate(cx, cy);
+        const sc = 0.88 + 0.12 * p;
+        g.scale(sc, sc);
+        g.globalAlpha = p;
+
+        const left = -bw / 2;
+        const top = -bh / 2;
+        g.fillStyle = dark ? 'rgba(13, 21, 36, 0.92)' : 'rgba(255, 252, 246, 0.96)';
+        g.strokeStyle = hexRgba(accent, 0.82);
+        g.lineWidth = 2.8;
+        g.beginPath();
+        g.roundRect(left, top, bw, bh, 22);
+        g.fill(); g.stroke();
+
+        // Top luminous rim highlight
+        g.fillStyle = hexRgba(accent, 0.28);
+        g.beginPath();
+        g.roundRect(left + 16, top + 2, bw - 32, 4, 2);
+        g.fill();
+
+        // Left step / icon medallion
+        const iconR = Math.min(44, bh * 0.34);
+        const iconX = left + 26 + iconR;
+        g.fillStyle = hexRgba(accent, 0.18);
+        g.strokeStyle = accent;
+        g.lineWidth = 2.6;
+        g.beginPath(); g.arc(iconX, 0, iconR, 0, Math.PI * 2); g.fill(); g.stroke();
+        if (typeof opts.drawIcon === 'function') {
+            g.save(); g.translate(iconX, 0); opts.drawIcon(g, iconR * 0.65); g.restore();
+        } else if (opts.step !== undefined) {
+            g.fillStyle = accent;
+            g.textAlign = 'center'; g.textBaseline = 'middle';
+            g.font = '900 30px system-ui, -apple-system, sans-serif';
+            g.fillText(String(opts.step), iconX, 2);
+        }
+
+        // Right text block
+        const textX = iconX + iconR + 24;
+        const maxTW = left + bw - textX - 24;
+        g.textAlign = 'left'; g.textBaseline = 'middle';
+        const title = String(opts.title || '').trim();
+        const sub = String(opts.subtitle || '').trim();
+        if (title) {
+            g.fillStyle = dark ? '#F8FAFC' : '#0F172A';
+            fitFont(g, title, maxTW, 30, 18, '900', 'system-ui, -apple-system, sans-serif');
+            g.fillText(title, textX, sub ? -16 : 1);
+        }
+        if (sub) {
+            g.fillStyle = dark ? '#94A3B8' : '#475569';
+            fitFont(g, sub, maxTW, 20, 13, '600', 'system-ui, -apple-system, sans-serif');
+            g.fillText(sub, textX, 18);
+        }
+        g.restore();
+    }
+
     const StudioKit = Object.freeze({
         backdrop, roomBackdrop, sphere3D, glowRing, warpedGrid, bezelDial,
         studioCard, glassCard: studioCard, lineChart, isoProj, isoBox,
         paperWave, styledPath, pixelSprite, watercolorWash, highlighterSweep,
         dimensionLine, comicBurst, dossierCard, redString,
-        speechBubble, pixelBar, flowArrow, titleBanner, hexRgba, shadeHex,
+        speechBubble, pixelBar, flowArrow, titleBanner,
+        calloutLabel, compareBars, cutawayLens, flowNode, hexRgba, shadeHex,
     });
 
     root.StudioCam = StudioCam;
