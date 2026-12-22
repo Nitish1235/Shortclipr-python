@@ -33,6 +33,15 @@
 
     // Tracks whether the most recently drawn backdrop is light (for auto-contrast banners/cards)
     let _lastBackdropLight = false;
+    function isHexLight(hex) {
+        const s = String(hex || '').replace('#', '').trim();
+        if (s.length !== 3 && s.length !== 6) return false;
+        const full = s.length === 3 ? s.split('').map((c) => c + c).join('') : s;
+        const n = parseInt(full, 16);
+        if (!Number.isFinite(n)) return false;
+        const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+        return (0.299 * r + 0.587 * g + 0.114 * b) > 152;
+    }
 
     function rr(g, x, y, w, h, r) {
         const rad = Math.min(Math.max(0, r), Math.abs(w) * 0.5, Math.abs(h) * 0.5);
@@ -141,10 +150,10 @@
         g.save();
 
         if (lang === 'editorial') {
-            _lastBackdropLight = true;
             const bgTop = pal.bg || '#F7F2E7';
-            const bgBot = pal.bg2 || '#EAE0CE';
-            const ink = pal.ink || '#1C1917';
+            const bgBot = pal.bg2 || shadeHex(bgTop, -0.06);
+            _lastBackdropLight = isHexLight(bgTop);
+            const ink = pal.ink || (_lastBackdropLight ? '#1C1917' : '#F8FAFC');
             const accent = pal.accent || '#D9381E';
             const grad = g.createLinearGradient(0, 0, 0, H);
             grad.addColorStop(0, bgTop); grad.addColorStop(1, bgBot);
@@ -160,113 +169,139 @@
             g.strokeStyle = hexRgba(ink, 0.14); g.lineWidth = 1.5;
             g.beginPath(); g.moveTo(64, 96); g.lineTo(W - 64, 96); g.moveTo(64, H - 96); g.lineTo(W - 64, H - 96); g.stroke();
             const vig = g.createRadialGradient(W * 0.5, H * 0.45, W * 0.25, W * 0.5, H * 0.5, H * 0.72);
-            vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, 'rgba(92,68,42,0.16)');
+            vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, _lastBackdropLight ? 'rgba(92,68,42,0.14)' : 'rgba(0,0,0,0.28)');
             g.fillStyle = vig; g.fillRect(0, 0, W, H);
 
         } else if (lang === 'cartoon_world') {
             roomBackdrop(g, env, time, pal.roomTheme || pal.theme || 'cozy_living_room');
 
         } else if (lang === 'isometric') {
-            _lastBackdropLight = false;
+            const bgTop = pal.bg || '#0F172A';
+            const bgMid = pal.bg2 || shadeHex(bgTop, -0.08);
+            _lastBackdropLight = isHexLight(bgTop);
             const bg = g.createLinearGradient(0, 0, W, H);
-            bg.addColorStop(0, pal.bg || '#0F172A');
-            bg.addColorStop(0.55, pal.bg2 || '#1E293B');
-            bg.addColorStop(1, '#0B1120');
+            bg.addColorStop(0, bgTop);
+            bg.addColorStop(0.55, bgMid);
+            bg.addColorStop(1, shadeHex(bgMid, -0.08));
             g.fillStyle = bg; g.fillRect(0, 0, W, H);
-            g.strokeStyle = 'rgba(148,163,184,0.10)'; g.lineWidth = 1.5;
+            g.strokeStyle = _lastBackdropLight ? 'rgba(15,23,42,0.09)' : 'rgba(148,163,184,0.10)'; g.lineWidth = 1.5;
             const step = 76;
             for (let i = -20; i <= 32; i++) {
                 g.beginPath(); g.moveTo(i * step, 0); g.lineTo(i * step + H * 1.732, H); g.stroke();
                 g.beginPath(); g.moveTo(i * step, 0); g.lineTo(i * step - H * 1.732, H); g.stroke();
             }
-            g.save(); g.globalCompositeOperation = 'lighter';
-            const gl = g.createRadialGradient(W * 0.5, H * 0.42, 30, W * 0.5, H * 0.48, W * 0.75);
-            gl.addColorStop(0, 'rgba(56,189,248,0.16)'); gl.addColorStop(1, 'rgba(0,0,0,0)');
-            g.fillStyle = gl; g.fillRect(0, 0, W, H); g.restore();
+            if (!_lastBackdropLight) {
+                g.save(); g.globalCompositeOperation = 'lighter';
+                const gl = g.createRadialGradient(W * 0.5, H * 0.42, 30, W * 0.5, H * 0.48, W * 0.75);
+                gl.addColorStop(0, hexRgba(pal.primary || '#38BDF8', 0.16)); gl.addColorStop(1, 'rgba(0,0,0,0)');
+                g.fillStyle = gl; g.fillRect(0, 0, W, H); g.restore();
+            }
 
         } else if (lang === 'paper_cutout') {
-            _lastBackdropLight = false;
+            const bgTop = pal.bg || '#E8F1F8';
+            const bgMid = pal.bg2 || shadeHex(bgTop, -0.06);
+            _lastBackdropLight = isHexLight(bgTop);
             const sky = g.createLinearGradient(0, 0, 0, H);
-            sky.addColorStop(0, pal.bg || '#10213D');
-            sky.addColorStop(0.45, pal.bg2 || '#1E3A5F');
-            sky.addColorStop(0.75, pal.horizon || '#C47E52');
-            sky.addColorStop(1, '#1B3B5A');
+            sky.addColorStop(0, bgTop);
+            sky.addColorStop(0.5, bgMid);
+            sky.addColorStop(0.82, pal.horizon || shadeHex(bgMid, _lastBackdropLight ? -0.05 : 0.14));
+            sky.addColorStop(1, shadeHex(bgMid, -0.10));
             g.fillStyle = sky; g.fillRect(0, 0, W, H);
-            g.fillStyle = 'rgba(255,248,235,0.035)';
-            for (let i = 0; i < 260; i++) g.fillRect(hash(i * 3.1) * W, hash(i * 7.3) * H, 2 + hash(i) * 3, 1.8);
-            for (let i = 0; i < 40; i++) {
-                const sx = hash(i * 5.1) * W, sy = 90 + hash(i * 9.7) * (H * 0.44);
-                const tw = 0.65 + 0.35 * Math.sin(time * 2.2 + i);
-                g.fillStyle = `rgba(254,243,199,${0.78 * tw})`;
-                g.beginPath(); g.arc(sx, sy, i % 7 === 0 ? 5 : 2.5, 0, Math.PI * 2); g.fill();
+            g.fillStyle = _lastBackdropLight ? 'rgba(15,23,42,0.025)' : 'rgba(255,248,235,0.035)';
+            for (let i = 0; i < 220; i++) g.fillRect(hash(i * 3.1) * W, hash(i * 7.3) * H, 2 + hash(i) * 3, 1.8);
+            if (!_lastBackdropLight) {
+                for (let i = 0; i < 40; i++) {
+                    const sx = hash(i * 5.1) * W, sy = 90 + hash(i * 9.7) * (H * 0.44);
+                    const tw = 0.65 + 0.35 * Math.sin(time * 2.2 + i);
+                    g.fillStyle = `rgba(254,243,199,${0.78 * tw})`;
+                    g.beginPath(); g.arc(sx, sy, i % 7 === 0 ? 5 : 2.5, 0, Math.PI * 2); g.fill();
+                }
             }
 
         } else if (lang === 'whiteboard') {
-            _lastBackdropLight = true;
+            const bgTop = pal.bg || '#FCFBF7';
+            const bgBot = pal.bg2 || shadeHex(bgTop, -0.04);
+            _lastBackdropLight = isHexLight(bgTop);
             const bg = g.createLinearGradient(0, 0, 0, H);
-            bg.addColorStop(0, '#FCFBF7'); bg.addColorStop(1, '#F3EFE4');
+            bg.addColorStop(0, bgTop); bg.addColorStop(1, bgBot);
             g.fillStyle = bg; g.fillRect(0, 0, W, H);
-            g.fillStyle = 'rgba(30,41,59,0.09)';
+            g.fillStyle = _lastBackdropLight ? 'rgba(30,41,59,0.09)' : 'rgba(226,232,240,0.12)';
             for (let gx = 42; gx < W; gx += 46) {
                 for (let gy = 42; gy < H; gy += 46) { g.beginPath(); g.arc(gx, gy, 1.5, 0, Math.PI * 2); g.fill(); }
             }
             const vig = g.createRadialGradient(W * 0.5, H * 0.5, W * 0.3, W * 0.5, H * 0.5, H * 0.72);
-            vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, 'rgba(120,100,72,0.12)');
+            vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, _lastBackdropLight ? 'rgba(120,100,72,0.10)' : 'rgba(0,0,0,0.24)');
             g.fillStyle = vig; g.fillRect(0, 0, W, H);
 
         } else if (lang === 'blueprint_schematic') {
-            _lastBackdropLight = false;
+            const bgTop = pal.bg || '#0A2240';
+            const bgMid = pal.bg2 || shadeHex(bgTop, 0.08);
+            _lastBackdropLight = isHexLight(bgTop);
+            const gridCol = _lastBackdropLight ? '#1E3A8A' : '#7DD3FC';
             const bg = g.createLinearGradient(0, 0, 0, H);
-            bg.addColorStop(0, '#0A2240'); bg.addColorStop(0.55, '#0F335E'); bg.addColorStop(1, '#081B33');
+            bg.addColorStop(0, bgTop); bg.addColorStop(0.55, bgMid); bg.addColorStop(1, shadeHex(bgTop, -0.06));
             g.fillStyle = bg; g.fillRect(0, 0, W, H);
-            g.strokeStyle = 'rgba(125,211,252,0.08)'; g.lineWidth = 1;
+            g.strokeStyle = hexRgba(gridCol, 0.09); g.lineWidth = 1;
             for (let x = 0; x <= W; x += 36) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
             for (let y = 0; y <= H; y += 36) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
-            g.strokeStyle = 'rgba(125,211,252,0.18)'; g.lineWidth = 1.6;
+            g.strokeStyle = hexRgba(gridCol, 0.19); g.lineWidth = 1.6;
             for (let x = 0; x <= W; x += 144) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
             for (let y = 0; y <= H; y += 144) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
-            g.strokeStyle = 'rgba(186,230,253,0.45)'; g.lineWidth = 2.5; g.strokeRect(36, 36, W - 72, H - 72);
-            g.strokeStyle = 'rgba(186,230,253,0.22)'; g.lineWidth = 1.2; g.strokeRect(46, 46, W - 92, H - 92);
-            g.fillStyle = 'rgba(186,230,253,0.55)'; g.font = '700 16px ui-monospace, monospace';
+            g.strokeStyle = hexRgba(gridCol, 0.45); g.lineWidth = 2.5; g.strokeRect(36, 36, W - 72, H - 72);
+            g.strokeStyle = hexRgba(gridCol, 0.22); g.lineWidth = 1.2; g.strokeRect(46, 46, W - 92, H - 92);
+            g.fillStyle = hexRgba(gridCol, 0.62); g.font = '700 16px ui-monospace, monospace';
             g.textAlign = 'right'; g.textBaseline = 'bottom';
             g.fillText(pal.stamp || 'SCALE 1:24  //  CAD REV 04', W - 58, H - 56);
 
         } else if (lang === 'tech_glass') {
-            _lastBackdropLight = false;
+            const bgTop = pal.bg || '#050814';
+            const bgMid = pal.bg2 || shadeHex(bgTop, -0.06);
+            _lastBackdropLight = isHexLight(bgTop);
             const bg = g.createLinearGradient(0, 0, 0, H);
-            bg.addColorStop(0, pal.bg || '#050814'); bg.addColorStop(0.5, pal.bg2 || '#0B1226'); bg.addColorStop(1, '#04060F');
+            bg.addColorStop(0, bgTop); bg.addColorStop(0.55, bgMid); bg.addColorStop(1, shadeHex(bgMid, -0.05));
             g.fillStyle = bg; g.fillRect(0, 0, W, H);
-            g.save(); g.globalCompositeOperation = 'lighter';
-            const cone = g.createRadialGradient(W * 0.5, H * 0.14, 15, W * 0.5, H * 0.28, W * 0.85);
-            cone.addColorStop(0, hexRgba(pal.primary || '#38BDF8', 0.22));
-            cone.addColorStop(0.5, hexRgba(pal.accent || '#818CF8', 0.10));
-            cone.addColorStop(1, 'rgba(0,0,0,0)');
-            g.fillStyle = cone; g.fillRect(0, 0, W, H); g.restore();
-            g.fillStyle = 'rgba(148,163,184,0.14)';
+            if (!_lastBackdropLight) {
+                g.save(); g.globalCompositeOperation = 'lighter';
+                const cone = g.createRadialGradient(W * 0.5, H * 0.14, 15, W * 0.5, H * 0.28, W * 0.85);
+                cone.addColorStop(0, hexRgba(pal.primary || '#38BDF8', 0.22));
+                cone.addColorStop(0.5, hexRgba(pal.accent || '#818CF8', 0.10));
+                cone.addColorStop(1, 'rgba(0,0,0,0)');
+                g.fillStyle = cone; g.fillRect(0, 0, W, H); g.restore();
+            } else {
+                const soft = g.createRadialGradient(W * 0.5, H * 0.18, 20, W * 0.5, H * 0.3, W * 0.8);
+                soft.addColorStop(0, hexRgba(pal.primary || '#2563EB', 0.10));
+                soft.addColorStop(1, 'rgba(255,255,255,0)');
+                g.fillStyle = soft; g.fillRect(0, 0, W, H);
+            }
+            g.fillStyle = _lastBackdropLight ? 'rgba(15,23,42,0.10)' : 'rgba(148,163,184,0.14)';
             for (let gx = 42; gx < W; gx += 48) {
                 for (let gy = 48; gy < H; gy += 48) { g.beginPath(); g.arc(gx, gy, 1.4, 0, Math.PI * 2); g.fill(); }
             }
 
         } else if (lang === 'comic_pop') {
-            _lastBackdropLight = false;
+            const bgTop = pal.bg || '#FFF7E0';
+            const bgBot = pal.bg2 || shadeHex(bgTop, -0.08);
+            _lastBackdropLight = isHexLight(bgTop);
             const bg = g.createLinearGradient(0, 0, W, H);
-            bg.addColorStop(0, pal.bg || '#14112B'); bg.addColorStop(1, pal.bg2 || '#231651');
+            bg.addColorStop(0, bgTop); bg.addColorStop(1, bgBot);
             g.fillStyle = bg; g.fillRect(0, 0, W, H);
-            g.fillStyle = pal.accent || '#FF3B5C';
+            g.fillStyle = hexRgba(pal.accent || '#FF3B5C', _lastBackdropLight ? 0.18 : 0.92);
             g.beginPath(); g.moveTo(0, H * 0.28); g.lineTo(W, H * 0.14); g.lineTo(W, H * 0.62); g.lineTo(0, H * 0.76); g.closePath();
-            g.fill(); g.strokeStyle = '#0B0914'; g.lineWidth = 10; g.stroke();
-            g.fillStyle = 'rgba(255,230,0,0.16)';
+            g.fill(); g.strokeStyle = '#0B0914'; g.lineWidth = _lastBackdropLight ? 6 : 10; g.stroke();
+            g.fillStyle = _lastBackdropLight ? 'rgba(15,23,42,0.08)' : 'rgba(255,230,0,0.16)';
             for (let r = 0; r < 15; r++) {
                 for (let c = 0; c < 13; c++) {
                     g.beginPath(); g.arc(36 + c * 32, 36 + r * 32, Math.max(1.2, 5.2 - r * 0.28), 0, Math.PI * 2); g.fill();
                 }
             }
-            g.strokeStyle = '#FFE600'; g.lineWidth = 10; g.strokeRect(24, 24, W - 48, H - 48);
+            g.strokeStyle = pal.highlight || (_lastBackdropLight ? '#0B0914' : '#FFE600'); g.lineWidth = 10; g.strokeRect(24, 24, W - 48, H - 48);
 
         } else if (lang === 'noir_documentary') {
-            _lastBackdropLight = false;
+            const bgTop = pal.bg || '#0D0C0B';
+            const bgMid = pal.bg2 || shadeHex(bgTop, 0.08);
+            _lastBackdropLight = isHexLight(bgTop);
             const bg = g.createLinearGradient(0, 0, 0, H);
-            bg.addColorStop(0, '#0D0C0B'); bg.addColorStop(0.5, '#1B1815'); bg.addColorStop(1, '#090807');
+            bg.addColorStop(0, bgTop); bg.addColorStop(0.5, bgMid); bg.addColorStop(1, shadeHex(bgTop, -0.06));
             g.fillStyle = bg; g.fillRect(0, 0, W, H);
             g.fillStyle = 'rgba(245,222,179,0.035)';
             for (let i = 0; i < 280; i++) g.fillRect(hash(i * 4.1) * W, hash(i * 9.3) * H, 2.4, 2.4);
@@ -288,36 +323,42 @@
             g.fillText(pal.caseFile || 'CASE FILE // ARCHIVE', 98, 77);
 
         } else if (lang === 'anatomical_bio') {
-            _lastBackdropLight = false;
+            const bgTop = pal.bg || '#1A0B18';
+            const bgMid = pal.bg2 || shadeHex(bgTop, -0.06);
+            _lastBackdropLight = isHexLight(bgTop);
             const bg = g.createLinearGradient(0, 0, W * 0.3, H);
-            bg.addColorStop(0, pal.bg || '#1A0B18');
-            bg.addColorStop(0.5, pal.bg2 || '#2D1028');
-            bg.addColorStop(1, '#100816');
+            bg.addColorStop(0, bgTop);
+            bg.addColorStop(0.5, bgMid);
+            bg.addColorStop(1, shadeHex(bgMid, -0.08));
             g.fillStyle = bg; g.fillRect(0, 0, W, H);
-            g.save(); g.globalCompositeOperation = 'lighter';
-            const glow1 = g.createRadialGradient(W * 0.5, H * 0.44, 20, W * 0.5, H * 0.44, W * 0.72);
-            glow1.addColorStop(0, hexRgba(pal.accent || '#FB7185', 0.22));
-            glow1.addColorStop(0.55, hexRgba(pal.primary || '#2DD4BF', 0.10));
-            glow1.addColorStop(1, 'rgba(0,0,0,0)');
-            g.fillStyle = glow1; g.fillRect(0, 0, W, H);
-            g.restore();
+            if (!_lastBackdropLight) {
+                g.save(); g.globalCompositeOperation = 'lighter';
+                const glow1 = g.createRadialGradient(W * 0.5, H * 0.44, 20, W * 0.5, H * 0.44, W * 0.72);
+                glow1.addColorStop(0, hexRgba(pal.accent || '#FB7185', 0.22));
+                glow1.addColorStop(0.55, hexRgba(pal.primary || '#2DD4BF', 0.10));
+                glow1.addColorStop(1, 'rgba(0,0,0,0)');
+                g.fillStyle = glow1; g.fillRect(0, 0, W, H);
+                g.restore();
+            }
             for (let i = 0; i < 24; i++) {
                 const cx = (hash(i * 3.9) * W + Math.sin(time * 0.7 + i) * 24 + W) % W;
                 const cy = (hash(i * 7.1) * H - time * (8 + (i % 3) * 5) + H * 2) % H;
                 const cr = 18 + hash(i * 2.3) * 34;
-                const col = i % 3 === 0 ? '#2DD4BF' : '#FB7185';
-                g.fillStyle = hexRgba(col, 0.08);
-                g.strokeStyle = hexRgba(col, 0.22); g.lineWidth = 2;
+                const col = i % 3 === 0 ? (pal.primary || '#0D9488') : (pal.accent || '#E11D48');
+                g.fillStyle = hexRgba(col, _lastBackdropLight ? 0.06 : 0.08);
+                g.strokeStyle = hexRgba(col, _lastBackdropLight ? 0.16 : 0.22); g.lineWidth = 2;
                 g.beginPath(); g.arc(cx, cy, cr, 0, Math.PI * 2); g.fill(); g.stroke();
-                g.fillStyle = hexRgba(col, 0.18);
+                g.fillStyle = hexRgba(col, _lastBackdropLight ? 0.12 : 0.18);
                 g.beginPath(); g.arc(cx - cr * 0.2, cy - cr * 0.15, cr * 0.28, 0, Math.PI * 2); g.fill();
             }
 
         } else if (lang === 'retro_pixel_arcade') {
-            _lastBackdropLight = false;
+            const bgTop = pal.bg || '#09061C';
+            const bgMid = pal.bg2 || shadeHex(bgTop, 0.10);
+            _lastBackdropLight = isHexLight(bgTop);
             g.imageSmoothingEnabled = false;
             const bg = g.createLinearGradient(0, 0, 0, H);
-            bg.addColorStop(0, '#09061C'); bg.addColorStop(0.6, '#170E3A'); bg.addColorStop(1, '#09061C');
+            bg.addColorStop(0, bgTop); bg.addColorStop(0.6, bgMid); bg.addColorStop(1, bgTop);
             g.fillStyle = bg; g.fillRect(0, 0, W, H);
             g.strokeStyle = 'rgba(236,72,153,0.22)'; g.lineWidth = 2;
             const hy = H * 0.68;
@@ -344,11 +385,11 @@
             g.fillText(pal.hudRight || 'HI-SCORE  999999', W - 48, 42);
 
         } else if (lang === 'minimal_kinetic_type') {
-            const dark = pal.dark === true;
-            _lastBackdropLight = !dark;
-            g.fillStyle = pal.bg || (dark ? '#0B0B0D' : '#F4F1EA');
+            const bgCol = pal.bg || (pal.dark === true ? '#0B0B0D' : '#F4F1EA');
+            _lastBackdropLight = pal.dark !== undefined ? pal.dark !== true : isHexLight(bgCol);
+            g.fillStyle = bgCol;
             g.fillRect(0, 0, W, H);
-            const ink = dark ? '#F8F7F4' : '#111111';
+            const ink = _lastBackdropLight ? '#111111' : '#F8F7F4';
             const accent = pal.accent || '#E63946';
             g.strokeStyle = hexRgba(ink, 0.14); g.lineWidth = 1.5;
             g.beginPath();

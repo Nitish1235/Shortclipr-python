@@ -427,6 +427,8 @@ def build_language_prompt_pack(
         "so camera pans/zooms NEVER shift titles or cards off-screen!\n"
         "- `StudioKit.studioCard` auto-clamps and auto-fits text; keep `w` generous (`640..880`) and space cards >= 40px apart.\n"
         "- `MotionFX.glide(t, [{ t, x, y, scale, rot }, ...])` accepts BOTH object and array keyframes.\n"
+        "- TOPIC-DRIVEN THEME: Always pass the topic's own `PALETTE` (`{ bg, bg2, ink, primary, accent }`) into `StudioKit.backdrop(...)` — "
+        "do NOT force dark or light externally; `StudioKit` automatically adapts grids, banners, labels, and cards to light or dark based on `PALETTE.bg` luminance.\n"
         "- Pure deterministic JS only: NO `Math.random()`, NO DOM, NO `Date`, NO external image URLs."
     )
     return "\n".join(parts)
