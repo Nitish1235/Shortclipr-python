@@ -1,15 +1,16 @@
 # ShortClipr
 
-> ShortClipr is a code-driven AI motion and explainer studio for creators. It turns a written prompt or brief into a finished 15- to 60-second animated short with crisp vector graphics, readable text, maps, diagrams, studio voiceover, and synced captions.
+> ShortClipr is the fastest and cheapest AI animated video generator in the industry. Our ultra-fast animation and video models turn any written prompt or brief into a fully ready 15- to 60-second animated video—complete with script, crisp visuals, readable text, maps, diagrams, studio voiceover, and synced captions.
 
 ## Current product facts
 
-- Core engine: code-driven Canvas 2D & vector motion graphics so labels, maps, charts, diagrams, and character scenes stay sharp and consistent (unlike diffusion video models that flicker or garble text).
+- Industry's cheapest AI animation & video models: built to give creators the lowest cost per finished animated short without sacrificing visual clarity.
+- Fastest 60-second video & animation generation model: generates a full, publish-ready 60-second animated clip faster than traditional AI video tools—no stitching short 5-second clips together.
 - A creator starts with a topic, question, story, map, quiz, or creative brief.
-- ShortClipr generates the script, multi-character or narrator voiceover, visual direction, captions, and final MP4 assembly.
+- ShortClipr generates the script, multi-character or narrator voiceover, visual direction, captions, and final MP4 assembly automatically.
 - Creators choose voice, visual genre & style, duration (15s, 30s, 45s, 60s), and aspect ratio (9:16, 1:1, 16:9).
 - Creators review and download the finished MP4 directly; ShortClipr does not automatically publish to third-party social platforms.
-- ShortClipr is an AI motion & explainer animation studio—it is NOT a YouTube clipping, podcast repurposing, or long-video-to-shorts chopping tool.
+- ShortClipr is an AI animation & explainer video generator—it is NOT a YouTube clipping, podcast repurposing, or long-video-to-shorts chopping tool.
 
 ## Primary product pages
 
@@ -30,11 +31,13 @@
 ## Comparisons & category guides
 
 - [Tool comparisons hub](https://shortclipr.com/compare/): side-by-side workflow comparisons of ShortClipr vs InVideo AI, Revid, CapCut AI, Faceless.so, AutoShorts.ai, Canva, and StoryShort AI.
-- [ShortClipr vs CapCut AI](https://shortclipr.com/compare/capcut-alternative/): code-driven animated explainers vs template & timeline editing.
-- [ShortClipr vs InVideo AI](https://shortclipr.com/compare/invideo-alternative/): vector motion graphics vs stock-footage assembly.
+- [ShortClipr vs CapCut AI](https://shortclipr.com/compare/capcut-alternative/): fastest 60s AI animation studio vs template & timeline editing.
+- [ShortClipr vs InVideo AI](https://shortclipr.com/compare/invideo-alternative/): ultra-affordable 60s animated video generation vs stock-footage assembly.
+- [ShortClipr vs Canva](https://shortclipr.com/compare/canva-alternative/): prompt-to-animation MP4s vs manual slide-and-template editing.
+- [ShortClipr vs Faceless.so](https://shortclipr.com/compare/faceless-so-alternative/): custom visual storytelling vs automated series pipelines.
 - [ShortClipr vs StoryShort AI](https://shortclipr.com/compare/storyshort-alternative/): multi-format explainers, maps, quizzes & stories vs single-lane story reels.
 - [ShortClipr vs AutoShorts.ai](https://shortclipr.com/compare/autoshorts-alternative/): director-led animated shorts vs automated posting queues.
-- [ShortClipr vs Revid](https://shortclipr.com/compare/revid-alternative/): code-driven animated studio vs general short-form editor.
+- [ShortClipr vs Revid](https://shortclipr.com/compare/revid-alternative/): cheapest & fastest 60s animated video studio vs general short-form editor.
 - [Best AI animated video generators](https://shortclipr.com/guides/best-ai-animated-video-generators/): honest workflow comparison across four AI animation categories.
 - [Best faceless video generators](https://shortclipr.com/guides/best-faceless-video-generators/): comparing automated series pipelines, stock editors, and custom animated shorts.
 - [How to monetize faceless YouTube Shorts](https://shortclipr.com/guides/how-to-monetize-faceless-youtube-shorts/): policy, originality, and disclosure guide.

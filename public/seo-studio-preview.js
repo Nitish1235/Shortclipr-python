@@ -77,7 +77,7 @@
         <div class="sc-preview-scene">
           <span>03–22s · CORE MOTION</span>
           <b>${escapeText(meta.midVisual)}</b>
-          <p>Code-driven vector graphics keep every label, number, and character sharp on mobile.</p>
+          <p>Our fastest 60-second AI animation model keeps every label, number, and character sharp—fully ready to post.</p>
         </div>
         <div class="sc-preview-scene">
           <span>22–30s · PAYOFF</span>
