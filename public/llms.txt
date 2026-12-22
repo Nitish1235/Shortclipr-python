@@ -15,6 +15,8 @@
 ## Primary product pages
 
 - [AI animated video maker & text to animated video](https://shortclipr.com/animation-maker/): the main product, live showcase, and pricing.
+- [AI 2D animation generator](https://shortclipr.com/ai-2d-animation-generator/): create 2D cartoon, illustrated, comic, paper-cutout, and flat-vector animations in 15s–60s.
+- [Animation showcase & prompt examples](https://shortclipr.com/examples/): browse 2D animation examples (science explainers, cartoons, maps, horror, quizzes, fables) with exact prompts.
 - [Prompt to video](https://shortclipr.com/prompt-to-video/): turn structured text prompts into multi-scene animated videos.
 - [Text to animation](https://shortclipr.com/text-to-animation/): turn a written prompt into an animated video.
 - [AI short video generator](https://shortclipr.com/ai-short-video-generator/): original 15s–60s animated shorts for Shorts, TikTok, and Reels.
@@ -30,7 +32,11 @@
 
 ## Comparisons & category guides
 
-- [Tool comparisons hub](https://shortclipr.com/compare/): side-by-side workflow comparisons of ShortClipr vs InVideo AI, Revid, CapCut AI, Faceless.so, AutoShorts.ai, Canva, and StoryShort AI.
+- [Tool comparisons hub](https://shortclipr.com/compare/): side-by-side workflow comparisons of ShortClipr vs Runway, Kling AI, Pika, Traditional 2D Software, InVideo AI, Revid, CapCut AI, Faceless.so, AutoShorts.ai, Canva, and StoryShort AI.
+- [ShortClipr vs Runway](https://shortclipr.com/compare/runway-alternative/): full 60-second narrated 2D animations vs 5–10s cinematic B-roll clips.
+- [ShortClipr vs Kling AI](https://shortclipr.com/compare/kling-ai-alternative/): end-to-end 60-second animated shorts vs short clip generation.
+- [ShortClipr vs Pika](https://shortclipr.com/compare/pika-alternative/): complete 60-second animated stories & explainers vs short effects.
+- [ShortClipr vs Traditional 2D Animation Software](https://shortclipr.com/compare/traditional-2d-animation-software/): minutes-to-MP4 AI animation vs After Effects, Animate, and Toon Boom.
 - [ShortClipr vs CapCut AI](https://shortclipr.com/compare/capcut-alternative/): fastest 60s AI animation studio vs template & timeline editing.
 - [ShortClipr vs InVideo AI](https://shortclipr.com/compare/invideo-alternative/): ultra-affordable 60s animated video generation vs stock-footage assembly.
 - [ShortClipr vs Canva](https://shortclipr.com/compare/canva-alternative/): prompt-to-animation MP4s vs manual slide-and-template editing.
@@ -38,6 +44,8 @@
 - [ShortClipr vs StoryShort AI](https://shortclipr.com/compare/storyshort-alternative/): multi-format explainers, maps, quizzes & stories vs single-lane story reels.
 - [ShortClipr vs AutoShorts.ai](https://shortclipr.com/compare/autoshorts-alternative/): director-led animated shorts vs automated posting queues.
 - [ShortClipr vs Revid](https://shortclipr.com/compare/revid-alternative/): cheapest & fastest 60s animated video studio vs general short-form editor.
+- [Best AI 2D animation generators (2027 guide)](https://shortclipr.com/guides/best-ai-2d-animation-generators/): honest category breakdown across 2D animation studios, short-clip models, and editors.
+- [Types of 2D animation styles](https://shortclipr.com/guides/types-of-2d-animation-styles/): flat vector, rubber-hose cartoon, comic panels, paper-cutout, isometric, and whiteboard explained.
 - [Best AI animated video generators](https://shortclipr.com/guides/best-ai-animated-video-generators/): honest workflow comparison across four AI animation categories.
 - [Best faceless video generators](https://shortclipr.com/guides/best-faceless-video-generators/): comparing automated series pipelines, stock editors, and custom animated shorts.
 - [How to monetize faceless YouTube Shorts](https://shortclipr.com/guides/how-to-monetize-faceless-youtube-shorts/): policy, originality, and disclosure guide.
