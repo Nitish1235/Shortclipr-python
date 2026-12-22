@@ -681,7 +681,8 @@
 
     // Auto-clamped, auto-fitted studio card — text NEVER overflows borders or overlaps progress bar!
     function studioCard(g, x, y, w, h, opts = {}) {
-        const theme = opts.theme || (opts.lightBg ? 'editorial' : 'dark');
+        const isLight = opts.lightBg !== undefined ? opts.lightBg === true : _lastBackdropLight;
+        const theme = opts.theme || (isLight ? 'editorial' : 'dark');
         const accent = opts.accent || (theme === 'editorial' ? '#D9381E' : '#38BDF8');
         const hasProg = opts.progress != null;
         const safeW = clamp(Number(w) || 520, 260, 1000);

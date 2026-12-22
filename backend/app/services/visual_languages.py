@@ -37,7 +37,7 @@ VISUAL_LANGUAGES: dict[str, VisualLanguageSpec] = {
             "- `StudioKit.sphere3D(g, x, y, r, { litColor, midColor, darkColor, rimColor, outerGlow, drawSurface(g, r) })`\n"
             "- `StudioKit.glowRing(g, x, y, rx, ry, tilt, t, { pass: 'back'|'front', innerColor, midColor, outerColor })`\n"
             "- `StudioKit.bezelDial(g, x, y, r, { handMin, handSec, accent })`\n"
-            "- `StudioKit.studioCard(g, x, y, w, h, { theme: 'dark', accent, kicker, value, subtitle, progress })`\n"
+            "- `StudioKit.studioCard(g, x, y, w, h, { accent, kicker, value, subtitle, progress })`\n"
             "- `StudioKit.flowArrow(g, [x0,y0], [cx,cy], [x1,y1], progress, { color, dashed })`"
         ),
         art_direction=(
@@ -85,7 +85,7 @@ VISUAL_LANGUAGES: dict[str, VisualLanguageSpec] = {
             "  - `pose`: 'idle'|'hold_prop'|'hands_on_head'|'point'|'hands_up'|'hands_on_hips'|'walk'|'recoil'|'shrug'\n"
             "- `ComicRig.drawPet(g, x, y, { fur, belly, collar }, { t, scale: 1.3, expr: 'happy'|'shock'|'proud' })`\n"
             "- `StudioKit.speechBubble(g, x, y, 'Line 1\\nLine 2', { w, h })` — place at least 260px above character feet+head so it NEVER covers the face!\n"
-            "- `StudioKit.studioCard(g, 540, 1710, 860, 148, { theme: 'dark', accent, kicker, value, subtitle })`"
+            "- `StudioKit.studioCard(g, 540, 1710, 860, 148, { accent, kicker, value, subtitle })`"
         ),
         art_direction=(
             "Ground characters, pets, and furniture firmly on the floor (`y = 1440..1540`). Change `expr` and `pose` dramatically "
@@ -106,7 +106,7 @@ VISUAL_LANGUAGES: dict[str, VisualLanguageSpec] = {
             "- `StudioKit.isoProj(ix, iy, iz, 540, 960, scale)` -> `[sx, sy]` (ALWAYS anchor origin at `ox=540, oy=960`!)\n"
             "- `StudioKit.isoBox(g, ix, iy, iz, w, d, h, 540, 960, scale, color)` — 3D shaded isometric block/building/container/hull\n"
             "- `StudioKit.flowArrow(g, [x0,y0], [cx,cy], [x1,y1], progress, { color })`\n"
-            "- `StudioKit.studioCard(g, 540, 1690, 860, 160, { theme: 'dark', accent, kicker, value, subtitle })`"
+            "- `StudioKit.studioCard(g, 540, 1690, 860, 160, { accent, kicker, value, subtitle })`"
         ),
         art_direction=(
             "Build a rich, centered 2.5D isometric diorama anchored at `(540, 960)` using multi-color `isoBox` stacks "
@@ -127,7 +127,7 @@ VISUAL_LANGUAGES: dict[str, VisualLanguageSpec] = {
             "- `StudioKit.paperWave(g, env, yBase, amp, freq, phase, color)` — layered paper ocean/hills with cast drop-shadows\n"
             "- `StudioKit.styledPath(g, svgD, x, y, scale, { mode: 'paper', color, rimColor, rot })` — ANY custom SVG Path2D silhouette as a physical paper cutout!\n"
             "- `StudioCam.apply(g, env, { x, y, zoom }, depth, fn)` — 4-plane parallax (`0.3` far, `0.65` mid, `1.0` hero, `1.25` foreground)\n"
-            "- `StudioKit.studioCard(g, 540, 1690, 860, 150, { theme: 'dark', accent: '#E9C46A', kicker, value, subtitle })`"
+            "- `StudioKit.studioCard(g, 540, 1690, 860, 150, { accent: '#E9C46A', kicker, value, subtitle })`"
         ),
         art_direction=(
             "Stack 4–5 overlapping `paperWave` planes with distinct tints and realistic drop shadows, place custom `styledPath(..., { mode:'paper' })` "
@@ -187,7 +187,7 @@ VISUAL_LANGUAGES: dict[str, VisualLanguageSpec] = {
         backdrop_call="StudioKit.backdrop(g, env, t, 'tech_glass', palette)",
         primitives=(
             "- `StudioKit.backdrop(g, env, t, 'tech_glass', palette)` — obsidian studio + overhead key-light + dot matrix\n"
-            "- `StudioKit.studioCard(g, x, y, w, h, { theme: 'dark', accent, kicker, value, subtitle, progress })` — frosted dark-glass UI cards\n"
+            "- `StudioKit.studioCard(g, x, y, w, h, { accent, kicker, value, subtitle, progress })` — frosted dark-glass UI cards\n"
             "- `StudioKit.flowArrow(g, [x0,y0], [cx,cy], [x1,y1], progress, { color: '#818CF8' })` — glowing Bezier data arcs\n"
             "- `StudioKit.titleBanner(g, env, title, subtitle, { accent: '#38BDF8' })`"
         ),
@@ -252,7 +252,7 @@ VISUAL_LANGUAGES: dict[str, VisualLanguageSpec] = {
             "- `StudioKit.sphere3D(g, x, y, r, { litColor: '#FB7185', midColor: '#9F1239', darkColor: '#3B0719', rimColor: '#FDA4AF' })` — 3D cells/organs/molecules\n"
             "- `StudioKit.styledPath(g, svgD, x, y, scale, { mode: 'fill', color: '#FB7185', stroke: '#FDA4AF' })` — clean anatomical organ/neuron/DNA silhouettes\n"
             "- `StudioKit.flowArrow(g, [x0,y0], [cx,cy], [x1,y1], progress, { color: '#2DD4BF' })` — neural/bloodstream signal flow\n"
-            "- `StudioKit.studioCard(g, 540, y, 760, 162, { theme: 'dark', accent: '#2DD4BF', kicker, value, subtitle, progress })` — ALWAYS use `w >= 640`!"
+            "- `StudioKit.studioCard(g, 540, y, 760, 162, { accent: '#2DD4BF', kicker, value, subtitle, progress })` — ALWAYS use `w >= 640`!"
         ),
         art_direction=(
             "Rich coral-rose `#FB7185` and bio-teal `#2DD4BF` contrast against deep burgundy tissue. Pulse organic structures gently with "
@@ -272,7 +272,7 @@ VISUAL_LANGUAGES: dict[str, VisualLanguageSpec] = {
             "- `StudioKit.backdrop(g, env, t, 'retro_pixel_arcade', { hudLeft, hudRight })` — CRT scanlines + neon synthwave grid + pixel stars\n"
             "- `StudioKit.pixelSprite(g, gridRows, x, y, pxSize, paletteMap)` — crisp 8-bit/16-bit pixel-art sprites (characters, mushrooms, pipes, coins, chips!)\n"
             "- `StudioKit.pixelBar(g, x, y, w, h, progress, '#22D3EE', 'MEMORY / XP')` — chunky segmented arcade meter\n"
-            "- `StudioKit.studioCard(g, 540, 1680, 860, 156, { theme: 'dark', accent: '#EC4899', kicker, value, subtitle })`\n"
+            "- `StudioKit.studioCard(g, 540, 1680, 860, 156, { accent: '#EC4899', kicker, value, subtitle })`\n"
             "- `StudioKit.titleBanner(g, env, title, subtitle, { mono: true, accent: '#FDE047' })`"
         ),
         art_direction=(
@@ -288,9 +288,9 @@ VISUAL_LANGUAGES: dict[str, VisualLanguageSpec] = {
             "bg": "#F4F1EA", "bg2": "#EAE4D8", "ink": "#111111",
             "primary": "#E63946", "accent": "#1D3557", "secondary": "#111111",
         },
-        backdrop_call="StudioKit.backdrop(g, env, t, 'minimal_kinetic_type', { dark: false, accent: '#E63946' })",
+        backdrop_call="StudioKit.backdrop(g, env, t, 'minimal_kinetic_type', { accent: '#E63946' })",
         primitives=(
-            "- `StudioKit.backdrop(g, env, t, 'minimal_kinetic_type', { dark: false, accent: '#E63946' })` — stark Swiss brutalist grid hairlines\n"
+            "- `StudioKit.backdrop(g, env, t, 'minimal_kinetic_type', { accent: '#E63946' })` — stark Swiss brutalist grid hairlines\n"
             "- `StudioKit.highlighterSweep(g, x, y, w, h, progress, '#E63946')` — bold graphic bar sweeps behind hero words\n"
             "- `MotionFX.popIn` / `MotionFX.slamIn` — rhythmic word-by-word kinetic type entrances\n"
             "- `StudioKit.studioCard(g, 540, 1660, 860, 156, { theme: 'editorial', accent: '#E63946', kicker, value, subtitle })`"
