@@ -29,7 +29,7 @@
       endVisual: 'Twist reveal echoing the opening visual',
     },
     ai_auto: {
-      style: 'AI Auto · Best-Fit Vector Motion',
+      style: 'AI Auto · Best-Fit 2D animation',
       voice: 'Deepgram Flux · Auto-Cast Studio Voice',
       hookVisual: 'Scroll-stopping visual contrast in frame 1',
       midVisual: 'Clean animated diagram & synced word captions',
