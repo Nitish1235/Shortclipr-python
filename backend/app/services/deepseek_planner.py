@@ -283,11 +283,13 @@ class DeepSeekStoryPlanner:
             "   - Hidden Proof / Zoom-In: Reveal the unseen detail, interior cutaway, or real numbers that make it click.\n"
             "   - The 'Aha!' Contrast / Scale Showdown: Compare two concrete things side-by-side or shatter a misconception.\n"
             "   - Crisp Takeaway: Land one memorable final realization.\n"
-            "3. PASS THE MUTE TEST ON EVERY SINGLE BEAT: Every beat MUST have a concrete `layout_type` from "
-            "`['labeled_cutaway', 'cause_effect_flow', 'scale_comparison', 'zoom_reveal', 'split_contrast', 'character_explainer']`, "
-            "an exact `visual_proof` showing literally what the narrator is explaining (so a muted viewer STILL understands the exact point!), "
-            "and 2-3 punchy `on_screen_labels` (2-4 words each: concrete numbers, vivid mechanism names, or bold comparisons — NEVER dry academic filler like 'A QUALIFIER', 'SOME CASES', 'OVERVIEW', or 'INTRODUCTION'!). "
-            "Vary `layout_type` across beats so the video constantly stays visually fresh!\n"
+            "3. TOPIC-DEPENDENT VISUAL CLARITY (NO UNNECESSARY TEXT CLUTTER!): Every beat MUST have a concrete `layout_type` from "
+            "`['labeled_cutaway', 'cause_effect_flow', 'scale_comparison', 'zoom_reveal', 'split_contrast', 'character_explainer']` "
+            "and an exact `visual_proof` showing what the narrator is explaining. "
+            "Keep on-screen text **strictly topic-dependent & minimal** (spoken TTS captions already carry the narration!): "
+            "set `show_title: true` ONLY on Beat 0 (opening hook) or a major chapter shift (`false` on other beats!), and use `on_screen_labels` (`0-2` ultra-short 2-3 word labels) "
+            "ONLY when a real number, comparison metric, or technical part name genuinely clarifies the diagram — use `[]` on pure visual/story/character beats! "
+            "NEVER use dry academic filler ('A QUALIFIER', 'OVERVIEW', 'INTRODUCTION'). Vary `layout_type` across beats so the video stays visually fresh!\n"
             "4. SNAPPY EXPLANATORY MOTION (NOT SLEEPY OR SOFT!): Design crisp, purposeful motion where visuals snap in on key words, arrows draw across, "
             "numbers count up, bars race, and zoom lenses expand — followed by a clean rest beat so the eye absorbs the fact.\n"
             "5. SPOKEN TTS PURITY: Write natural, energetic, conversational spoken lines (no stage directions, no bracket tags, no emojis). "
@@ -341,8 +343,9 @@ class DeepSeekStoryPlanner:
             '      "energy": "curious|punchy|dramatic|warm|tense",\n'
             '      "trigger_word": "verbatim word from text",\n'
             '      "layout_type": "labeled_cutaway|cause_effect_flow|scale_comparison|zoom_reveal|split_contrast|character_explainer",\n'
-            '      "visual_proof": "Exact concrete diagram/scene that visually proves this spoken line even with audio muted",\n'
-            '      "on_screen_labels": ["SHORT LABEL 1", "KEY NUMBER OR PART"],\n'
+            '      "show_title": true,\n'
+            '      "visual_proof": "Exact concrete diagram/scene that visually proves this spoken line",\n'
+            '      "on_screen_labels": [],\n'
             '      "text": "Spoken line for this beat"\n'
             "    }\n"
             "  ]\n"
@@ -389,6 +392,7 @@ class DeepSeekStoryPlanner:
                 else []
             )
             beat_idx = len(beats)
+            show_title = bool(item.get("show_title")) if "show_title" in item else (beat_idx == 0)
             beats.append({
                 "index": beat_idx,
                 "speaker": speaker,
@@ -396,6 +400,7 @@ class DeepSeekStoryPlanner:
                 "energy": energy,
                 "trigger_word": trigger_word,
                 "layout_type": layout_type,
+                "show_title": show_title,
                 "visual_proof": visual_proof,
                 "on_screen_labels": on_screen_labels,
                 "text": text,
@@ -605,6 +610,7 @@ class DeepSeekStoryPlanner:
             scene["narration_beat"] = str(beat.get("text") or scene.get("narration_beat") or "").strip()
             scene["trigger_word"] = str(scene.get("trigger_word") or beat.get("trigger_word") or "").strip()
             scene["layout_type"] = str(scene.get("layout_type") or beat.get("layout_type") or "labeled_cutaway").strip().lower()
+            scene["show_title"] = bool(scene["show_title"]) if "show_title" in scene else bool(beat.get("show_title", len(scenes) == 0))
             scene["visual_proof"] = str(scene.get("visual_proof") or beat.get("visual_proof") or scene.get("visual_description") or "").strip()
             raw_sc_labels = scene.get("on_screen_labels") or beat.get("on_screen_labels")
             scene["on_screen_labels"] = (
