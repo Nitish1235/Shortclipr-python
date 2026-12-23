@@ -1171,6 +1171,22 @@
         g.restore();
     }
 
+    function _safeCenter(g, x, y, defX, defY, minX, maxX, minY, maxY) {
+        const nx = Number.isFinite(Number(x)) ? Number(x) : defX;
+        const ny = Number.isFinite(Number(y)) ? Number(y) : defY;
+        if (nx === 0 && ny === 0) return [0, 0];
+        if (g && typeof g.getTransform === 'function') {
+            const m = g.getTransform();
+            const sx = Math.hypot(m.a, m.b) || 1;
+            const sy = Math.hypot(m.c, m.d) || 1;
+            // Detect accidental double-translate inside MotionFX.popIn/slamIn (which translates to (nx, ny) before calling callback)
+            if ((nx > 120 || ny > 120) && sx > 0.1 && sy > 0.1 && Math.abs(m.e / sx - nx) < 120 && Math.abs(m.f / sy - ny) < 120) {
+                return [0, 0];
+            }
+        }
+        return [clamp(nx, minX, maxX), clamp(ny, minY, maxY)];
+    }
+
     // Crisp Kurzgesagt/Vox side-by-side animated comparison bars with value badges (auto-clamped!)
     function compareBars(g, x, y, w, h, items, progress = 1, opts = {}) {
         const list = Array.isArray(items) && items.length ? items.slice(0, 4) : [];
@@ -1178,8 +1194,7 @@
         const p = clamp(progress, 0, 1);
         const bw = clamp(Number(w) || 820, 420, 960);
         const bh = clamp(Number(h) || 440, 240, 720);
-        const cx = clamp(Number(x) || 540, bw / 2 + 30, 1050 - bw / 2);
-        const cy = clamp(Number(y) || 960, bh / 2 + 160, 1520 - bh / 2);
+        const [cx, cy] = _safeCenter(g, x, y, 540, 960, bw / 2 + 24, 1056 - bw / 2, bh / 2 + 120, 1520 - bh / 2);
         const left = cx - bw / 2;
         const top = cy - bh / 2;
         const dark = opts.dark !== undefined ? opts.dark : !_lastBackdropLight;
@@ -1243,8 +1258,7 @@
         const p = clamp(opts.progress !== undefined ? opts.progress : 1, 0, 1);
         if (p <= 0.01) return;
         const R = Math.max(60, (Number(r) || 260) * p);
-        const cx = clamp(Number(x) || 540, R + 24, 1056 - R);
-        const cy = clamp(Number(y) || 780, R + 160, 1480 - R);
+        const [cx, cy] = _safeCenter(g, x, y, 540, 780, R + 24, 1056 - R, R + 120, 1480 - R);
         const rim = opts.rimColor || '#38BDF8';
         const bg = opts.bg || '#0B1624';
 
@@ -1317,8 +1331,7 @@
         if (p <= 0.01) return;
         const bw = clamp(Number(w) || 740, 260, 940);
         const bh = clamp(Number(h) || 148, 96, 260);
-        const cx = clamp(Number(x) || 540, bw / 2 + 28, 1052 - bw / 2);
-        const cy = clamp(Number(y) || 700, bh / 2 + 150, 1480 - bh / 2);
+        const [cx, cy] = _safeCenter(g, x, y, 540, 700, bw / 2 + 24, 1056 - bw / 2, bh / 2 + 120, 1480 - bh / 2);
         const accent = opts.accent || '#38BDF8';
         const dark = opts.dark !== undefined ? opts.dark : !_lastBackdropLight;
 
