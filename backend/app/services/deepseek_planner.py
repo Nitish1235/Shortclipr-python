@@ -500,10 +500,11 @@ class DeepSeekStoryPlanner:
             "   - Design **2-3 DISTINCT `environments`** (clean, high-contrast, receded studio backdrops so foreground explanatory diagrams, labels, arrows, and numbers POP with 100% clarity!).\n"
             "   - Design **0-3 `characters`** ONLY when the topic genuinely involves people/creatures (give each distinct silhouette & `FaceDNA`). Never force humans into pure science/tech/finance topics!\n"
             "   - Keep `props` empty (`[]`) — each shot will draw its OWN complete, bespoke explanatory diagram/cutaway/comparison directly in one cohesive canvas so visuals ALWAYS match the exact spoken sentence 1-to-1 (zero blind disconnected prop blobs!).\n"
-            "2. MUTE-TEST VISUAL PROOF PER SHOT (1 DOMINANT FOCAL ANCHOR):\n"
-            "   - Honor every beat's `layout_type` (`labeled_cutaway`, `cause_effect_flow`, `scale_comparison`, `zoom_reveal`, `split_contrast`, `character_explainer`), `visual_proof`, and `on_screen_labels` (2-3 crisp 2-4 word labels max).\n"
+            "2. MUTE-TEST VISUAL PROOF PER SHOT (1 DOMINANT FOCAL ANCHOR & AUTHENTIC REAL-WORLD STRUCTURE):\n"
+            "   - Honor every beat's `layout_type` (`labeled_cutaway`, `cause_effect_flow`, `scale_comparison`, `zoom_reveal`, `split_contrast`, `character_explainer`), `visual_proof`, and `on_screen_labels` (0-2 optional crisp 2-4 word labels max).\n"
+            "   - Whenever a shot shows a real-world object, mechanism, organ, vehicle, tool, or cutaway, explicitly describe its **authentic physical silhouette, taper, stepped collars, curved walls, internal channels, proportions, and real physical internal motion** (hinging, rotating, pumping, sliding, flowing) in `visual_proof` and `visual_description` — NEVER generic names or cliché emoji/clipart silhouettes!\n"
             "   - Vary `layout_type` across consecutive shots — NEVER repeat the same static layout twice in a row!\n"
-            "   - Coordinates are normalized `0.0..1.0` (`x: 0.18..0.82`, `y: 0.22.." + safe_caption_y + "` so nothing clips off-edge or behind captions).\n"
+            "   - Coordinates are normalized `0.0..1.0` (`x: 0.18..0.82`, `y: 0.22.." + safe_caption_y + "` so nothing clips off-edge or behind captions). On `9:16` portrait frames, when a shot has 2+ elements (e.g. main object + magnified inset or source -> target), **stack them vertically or diagonally** across `y: 0.26..0.70` so they stay large and NEVER squeeze into a tiny horizontal row or overlap!\n"
             "3. SNAPPY 3-STEP EXPLANATORY TIMING (NEVER SLEEPY OR SOFT!):\n"
             "   - Every shot follows crisp explanatory choreography:\n"
             "     • `setup` (0.00-0.22): Primary focal anchor snaps in (`popIn`) cleanly — immediate visual clarity.\n"
@@ -529,14 +530,14 @@ class DeepSeekStoryPlanner:
             '      "narration_beat": "exact spoken text from beat 0",\n'
             '      "trigger_word": "exact trigger word from beat 0",\n'
             '      "layout_type": "labeled_cutaway|cause_effect_flow|scale_comparison|zoom_reveal|split_contrast|character_explainer",\n'
-            '      "visual_proof": "Exact concrete visual diagram/action that explains this spoken line even with audio muted",\n'
+            '      "visual_proof": "Exact concrete visual diagram/action + authentic physical silhouette & proportions that explain this spoken line even with audio muted",\n'
             '      "on_screen_labels": ["SHORT LABEL 1", "KEY NUMBER"],\n'
             '      "shot_scale": "wide|medium|close_up|extreme_closeup|cutaway|aerial|macro",\n'
             '      "environment": "environment_id",\n'
             '      "characters": [],\n'
             '      "props": [],\n'
             '      "opening_mystery": "primary focal anchor that snaps in at t=0..0.22",\n'
-            '      "visual_description": "exact foreground diagram layout, clear visual hierarchy, high-contrast color coding",\n'
+            '      "visual_description": "exact foreground diagram layout, true real-world contours/proportions (tapers, curves, collars, internal ducts), clear visual hierarchy, high-contrast color coding",\n'
             '      "visual_change": "exact animated explanatory transformation on trigger_word (arrows, bars, cutaway, zoom, labels)",\n'
             '      "beats_timeline": {\n'
             '        "setup": "0.00-0.22: ...",\n'
