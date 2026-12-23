@@ -4,7 +4,7 @@
 
 ## Current product facts
 
-- Industry's cheapest AI animation & video models: built to give creators the lowest cost per finished animated short without sacrificing visual clarity.
+- Industry's cheapest AI animation & video models: Free ($0/mo for 1 × 15s short), Starter ($15/mo for 600s = $0.75/30s or $1.50/60s), Creator ($39/mo for 1,800s = $0.65/30s or $1.30/60s), Studio ($89/mo for 4,200s = $0.64/30s or $1.27/60s).
 - Fastest 60-second video & animation generation model: generates a full, publish-ready 60-second animated clip faster than traditional AI video tools—no stitching short 5-second clips together.
 - A creator starts with a topic, question, story, map, quiz, or creative brief.
 - ShortClipr generates the script, multi-character or narrator voiceover, visual direction, captions, and final MP4 assembly automatically.
@@ -16,6 +16,13 @@
 
 - [AI animated video maker & text to animated video](https://shortclipr.com/animation-maker/): the main product, live showcase, and pricing.
 - [AI 2D animation generator](https://shortclipr.com/ai-2d-animation-generator/): create 2D cartoon, illustrated, comic, paper-cutout, and flat-vector animations in 15s–60s.
+- [AI stick figure animation generator](https://shortclipr.com/ai-stick-figure-animation-generator/): faceless stickman shorts for psychology, finance, and comedy.
+- [AI history shorts generator](https://shortclipr.com/ai-history-shorts-generator/): narrated historical documentaries, timelines, and map shorts.
+- [AI horror story video generator](https://shortclipr.com/ai-horror-story-video-generator/): atmospheric scary stories and suspense animated shorts.
+- [AI kids story video generator](https://shortclipr.com/ai-kids-story-video-generator/): watercolor fables, bedtime stories, and kids learning shorts.
+- [AI bible story video generator](https://shortclipr.com/ai-bible-story-video-generator/): illustrated parables, scripture reflections, and devotional shorts.
+- [AI football tactics animation maker](https://shortclipr.com/ai-football-tactics-animation-maker/): narrated tactical pitch breakdowns, formations, and pressing traps.
+- [Cheapest AI video generators for Shorts](https://shortclipr.com/guides/cheapest-ai-video-generators-for-shorts/): transparent cost-per-30s and cost-per-60s video breakdown.
 - [Animation showcase & prompt examples](https://shortclipr.com/examples/): browse 2D animation examples (science explainers, cartoons, maps, horror, quizzes, fables) with exact prompts.
 - [Prompt to video](https://shortclipr.com/prompt-to-video/): turn structured text prompts into multi-scene animated videos.
 - [Text to animation](https://shortclipr.com/text-to-animation/): turn a written prompt into an animated video.
