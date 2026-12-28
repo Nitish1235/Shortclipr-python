@@ -47,7 +47,8 @@ export function useParallaxPreviews(look: string): ParallaxPreviewImages {
     ;(async () => {
       const loaded = await loadEngine()
       if (!live) return
-      if (!loaded) { setImages(prev => ({ ...prev, available: false })); return }
+      setImages(prev => prev.available === Boolean(loaded) ? prev : { ...prev, available: Boolean(loaded) })
+      if (!loaded) return
       const { data, runtime } = loaded
       const jobs: ['formats' | 'looks', string, ParallaxPreviewFilm, string][] = []
       for (const [id, film] of Object.entries(data.formats)) jobs.push(['formats', id, film, data.looks[look] ? look : film.look])
