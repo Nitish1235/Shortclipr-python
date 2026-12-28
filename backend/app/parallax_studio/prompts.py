@@ -18,7 +18,7 @@ from . import VOCAB
 from .rules import RULES, prompt_text
 from .schema import beat_budget, word_budget
 
-PROMPT_VERSION = "parallax-6"
+PROMPT_VERSION = "parallax-7"
 
 
 def _opts(key: str) -> str:
@@ -121,6 +121,8 @@ Structure, in order: {" → ".join(fmt['structure'])}. Repeat middle roles to fi
 SCRIPT RULES
 - Write {blo} to {bhi} beats and {wlo} to {whi} spoken words in total, in {language}.
 - Each beat is one short spoken line, about {fmt['beat_seconds']:.0f} seconds long, that shows one change.
+- The next beat shows the next moment of the story. Do not repeat the previous picture. Change the place, who is present, which object is in play, or what that object is doing.
+- Name the one subject the viewer should watch in "intent": the character or object that changes in this beat.
 - The hook starts mid-action with a concrete image. No greetings, no "in this video".
 - The beat right after the hook delivers a small payoff of its own.
 - Follow the concept's stakes, turn and payoff. Each beat is caused by the one before it, linked by "but" or "so" rather than "and then".
@@ -255,7 +257,10 @@ CAMERA
 Plan coverage for each run of beats in the same set as one sequence. Use these patterns:
 {coverage}
 - One shot per beat; add a second shot only when the beat is longer than 3.5 seconds and the cut reveals something.
+- Camera motion does not advance the story. Each beat must change the subject: the object moves, opens, grows, breaks, appears, or the character acts on it. A feeling or a new camera move is not enough.
+- Focus the character or object that changes in this beat. The next beat shows the next story moment, not the same pose with a new camera move.
 - Do not repeat the same size and focus on consecutive shots.
+- No shot may hold the same picture for more than 4 seconds. If a beat runs longer, cut to the next change.
 - Open a new set on wide or full. Use close for emotion and insert for a prop detail.
 - The first shot of the film must move.
 - Use "cut" or "glide" inside a set. Use another transition only when changing sets or time.

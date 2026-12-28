@@ -151,6 +151,35 @@ def test_compiled_film(aspect):
     json.dumps(film)
 
 
+def test_a_long_film_advances_instead_of_holding_one_picture():
+    concept, _ = validate_concept(CONCEPT, OPTS)
+    raw = story_raw()
+    for beat in raw["beats"]:
+        beat["set"] = "home"
+        beat["cast"] = ["maya"]
+        beat["props"] = ["seed", "table"]
+    story, _ = validate_story(raw, concept, 45)
+    choreo, issues = validate_choreography({"beats": [
+        {"shots": [{"size": "wide", "focus": "all", "move": "push_in"}],
+         "events": [{"at": story["beats"][i]["narration"].split()[0], "actor": "maya", "do": "feel", "value": "happy"}]}
+        for i in range(len(story["beats"]))
+    ]}, story)
+    assert any("visible change" in issue for issue in issues)
+    film = compile_film(story, choreo, [], 45, "9:16", 3, OPTS)
+    assert film["shots"][-1]["end"] == 45
+    assert all(shot["end"] - shot["start"] <= 5 for shot in film["shots"])
+    assert all(shot["focus"] != "all" for shot in film["shots"])
+    moved = [event for track in list(film["actors"].values()) + list(film["objects"].values()) for event in track["events"]
+             if event["k"] in ("hold", "move", "pose", "appear")]
+    assert len(moved) >= len(story["beats"])
+    pictures = {(tuple(shot["cast"]), tuple(shot["props"]), shot["focus"], shot["size"]) for shot in film["shots"]}
+    assert len(pictures) > 1
+    director, _ = prompts.director_prompt("brief", 45, "9:16", "English", concept)
+    assert "next moment of the story" in director
+    choreographer, _ = prompts.choreographer_prompt(story, "9:16", [4.0] * len(story["beats"]))
+    assert "Camera motion does not advance the story" in choreographer
+
+
 def test_faces_differ_per_video():
     story, film = built()
     choreo, _ = validate_choreography(choreo_raw(), story)
@@ -409,9 +438,9 @@ def test_named_scene_can_run_without_characters():
             {"id": "letter", "name": "Letter", "kind": "letter", "color": "#fff8ea", "accent": "#c45a4a"},
         ],
         "beats": [
-            {"role": "hook", "narration": "The paper boat drops into the stormy sea.", "set": "sea", "cast": [], "props": ["boat", "letter"], "speaker": None},
-            {"role": "rising", "narration": "A wave lifts the boat, but the letter stays dry.", "set": "sea", "cast": [], "props": ["boat", "letter"], "speaker": None},
-            {"role": "ending", "narration": "The boat carries the letter across the sea.", "set": "sea", "cast": [], "props": ["boat", "letter"], "speaker": None},
+            {"role": "hook", "narration": "The paper boat drops into the stormy sea.", "set": "sea", "cast": [], "props": ["boat", "letter"], "speaker": None, "intent": "the boat hits the water"},
+            {"role": "rising", "narration": "A wave lifts the boat, but the letter stays dry.", "set": "sea", "cast": [], "props": ["boat", "letter"], "speaker": None, "intent": "the wave lifts the boat"},
+            {"role": "ending", "narration": "The boat carries the letter across the sea.", "set": "sea", "cast": [], "props": ["boat", "letter"], "speaker": None, "intent": "the boat crosses with the letter"},
         ],
     }
     story, issues = validate_story(raw, concept, 12)
