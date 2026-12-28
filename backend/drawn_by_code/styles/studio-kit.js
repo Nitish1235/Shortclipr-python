@@ -33,6 +33,16 @@
 
     // Tracks whether the most recently drawn backdrop is light (for auto-contrast banners/cards)
     let _lastBackdropLight = false;
+    // Logical canvas of the running film, so widgets clamp to the real frame.
+    function stageW() {
+        const l = typeof Motion !== 'undefined' && Motion.def && Motion.def.logical;
+        return Array.isArray(l) && l[0] > 0 ? l[0] : 1080;
+    }
+    function stageH() {
+        const l = typeof Motion !== 'undefined' && Motion.def && Motion.def.logical;
+        return Array.isArray(l) && l[1] > 0 ? l[1] : 1920;
+    }
+    const fitRange = (v, lo, hi) => (hi < lo ? (lo + hi) / 2 : clamp(v, lo, hi));
     function isHexLight(hex) {
         const s = String(hex || '').replace('#', '').trim();
         if (s.length !== 3 && s.length !== 6) return false;
@@ -685,15 +695,16 @@
         const theme = opts.theme || (isLight ? 'editorial' : 'dark');
         const accent = opts.accent || (theme === 'editorial' ? '#D9381E' : '#38BDF8');
         const hasProg = opts.progress != null;
-        const safeW = clamp(Number(w) || 520, 260, 1000);
+        const SW = stageW(), SH = stageH();
+        const safeW = clamp(Number(w) || 520, 260, Math.min(1000, SW - 64));
         const safeH = Math.max(Number(h) || 150, hasProg ? 156 : 136);
         const isLocalOrigin = (Number(x) || 0) === 0 && (Number(y) || 0) === 0;
         const left = isLocalOrigin
             ? -safeW * 0.5
-            : ((x - safeW * 0.5 < 28 && x + safeW <= 1052) ? x : clamp(x - safeW * 0.5, 32, 1048 - safeW));
+            : ((x - safeW * 0.5 < 28 && x + safeW <= SW - 28) ? x : fitRange(x - safeW * 0.5, 32, SW - 32 - safeW));
         const top = isLocalOrigin
             ? -safeH * 0.5
-            : clamp(y - safeH * 0.5, 32, 1888 - safeH);
+            : fitRange(y - safeH * 0.5, 32, SH - 32 - safeH);
         const padX = 30;
         const maxTextW = safeW - padX * 2;
 
@@ -920,7 +931,7 @@
     // Auto-fitted comicBurst — text ALWAYS fits inside starburst spikes!
     function comicBurst(g, x, y, r, text, opts = {}) {
         const spikes = opts.spikes || 14;
-        const safeX = clamp(x, r + 24, 1080 - r - 24);
+        const safeX = fitRange(x, r + 24, stageW() - r - 24);
         g.save(); g.translate(safeX, y); if (opts.rot) g.rotate(opts.rot);
         const trace = (ox, oy) => {
             g.beginPath();
@@ -947,10 +958,10 @@
 
     // Auto-clamped & auto-fitted dossierCard — never clips off left/right screen edges!
     function dossierCard(g, x, y, w, h, opts = {}) {
-        const safeW = clamp(Number(w) || 380, 260, 960);
+        const safeW = clamp(Number(w) || 380, 260, Math.min(960, stageW() - 72));
         const safeH = Math.max(Number(h) || 190, 160);
-        const safeX = clamp(x, safeW * 0.5 + 36, 1044 - safeW * 0.5);
-        const safeY = clamp(y, safeH * 0.5 + 36, 1884 - safeH * 0.5);
+        const safeX = fitRange(x, safeW * 0.5 + 36, stageW() - 36 - safeW * 0.5);
+        const safeY = fitRange(y, safeH * 0.5 + 36, stageH() - 36 - safeH * 0.5);
         const maxTextW = safeW - 48;
 
         g.save(); g.translate(safeX, safeY); if (opts.rot) g.rotate(opts.rot);
@@ -997,14 +1008,14 @@
 
     // Auto-wrapped speech bubble with comic tail triangle
     function speechBubble(g, x, y, text, opts = {}) {
-        const ink = '#23192D', w = clamp(Number(opts.w) || 460, 260, 880);
+        const ink = '#23192D', w = clamp(Number(opts.w) || 460, 260, Math.min(880, stageW() - 64));
         const fontSize = opts.fontSize || 28;
         g.save();
         g.font = `900 ${fontSize}px system-ui, sans-serif`;
         const lines = wrapLines(g, text, w - 56, 3);
         const lh = fontSize * 1.24;
         const h = Math.max(Number(opts.h) || 104, lines.length * lh + 42);
-        const safeX = clamp(x, w * 0.5 + 32, 1048 - w * 0.5);
+        const safeX = fitRange(x, w * 0.5 + 32, stageW() - 32 - w * 0.5);
         g.translate(safeX, y);
         g.fillStyle = 'rgba(24,18,36,0.22)'; rr(g, -w * 0.5 + 8, -h * 0.5 + 10, w, h, 26); g.fill();
         g.fillStyle = opts.bg || '#FFFDF8'; rr(g, -w * 0.5, -h * 0.5, w, h, 26); g.fill();
@@ -1027,7 +1038,7 @@
     function pixelBar(g, x, y, w, h, progress, color = '#22D3EE', label = '') {
         const pr = clamp(progress, 0, 1);
         const isLocal = (Number(x) || 0) === 0 && (Number(y) || 0) === 0;
-        const left = isLocal ? -w * 0.5 : clamp(x - w * 0.5, 40, 1040 - w);
+        const left = isLocal ? -w * 0.5 : fitRange(x - w * 0.5, 40, stageW() - 40 - w);
         g.save(); g.translate(left, y - h * 0.5);
         g.fillStyle = '#09061C'; g.fillRect(0, 0, w, h);
         g.strokeStyle = '#FFFFFF'; g.lineWidth = 4; g.strokeRect(0, 0, w, h);
@@ -1067,8 +1078,8 @@
         let o = Object.assign({}, opts || {});
         // Guard against (g, x, y, title, subtitle, opts) signature
         if (typeof env === 'number' && typeof title === 'number') {
-            W = 1080;
-            H = 1920;
+            W = stageW();
+            H = stageH();
             o = Object.assign({}, arguments[5] || {});
             o.y = title;
             tStr = subtitle;
@@ -1115,8 +1126,9 @@
         const dark = opts.dark !== undefined ? opts.dark : !_lastBackdropLight;
         const label = String(text || '').trim().toUpperCase().slice(0, 32);
         if (!label) return;
-        const lx = clamp(Number(labelX) || 540, 150, 930);
-        const ly = clamp(Number(labelY) || 400, 140, 1460);
+        const SW = stageW(), SH = stageH();
+        const lx = fitRange(Number(labelX) || SW / 2, 150, SW - 150);
+        const ly = fitRange(Number(labelY) || SH * 0.21, 140, SH * 0.76);
         const tx = Number(targetX) || lx;
         const ty = Number(targetY) || ly;
         const lineP = clamp(p * 1.6, 0, 1);
@@ -1155,7 +1167,7 @@
             g.font = '800 22px system-ui, -apple-system, sans-serif';
             const tw = Math.min(280, Math.max(110, g.measureText(label).width + 36));
             const th = 44;
-            const bx = clamp(lx - tw / 2, 28, 1052 - tw);
+            const bx = fitRange(lx - tw / 2, 28, SW - 28 - tw);
             const by = ly - th / 2;
             g.fillStyle = dark ? 'rgba(12, 18, 32, 0.98)' : 'rgba(255, 252, 245, 0.98)';
             g.strokeStyle = accent;
@@ -1184,7 +1196,7 @@
                 return [0, 0];
             }
         }
-        return [clamp(nx, minX, maxX), clamp(ny, minY, maxY)];
+        return [fitRange(nx, minX, maxX), fitRange(ny, minY, maxY)];
     }
 
     // Crisp Kurzgesagt/Vox side-by-side animated comparison bars with value badges (auto-clamped!)
@@ -1192,9 +1204,10 @@
         const list = Array.isArray(items) && items.length ? items.slice(0, 4) : [];
         if (!list.length) return;
         const p = clamp(progress, 0, 1);
-        const bw = clamp(Number(w) || 820, 420, 960);
-        const bh = clamp(Number(h) || 440, 240, 720);
-        const [cx, cy] = _safeCenter(g, x, y, 540, 960, bw / 2 + 24, 1056 - bw / 2, bh / 2 + 120, 1520 - bh / 2);
+        const SW = stageW(), SH = stageH();
+        const bw = clamp(Number(w) || 820, 420, Math.min(960, SW - 48));
+        const bh = clamp(Number(h) || 440, 240, Math.min(720, SH * 0.6));
+        const [cx, cy] = _safeCenter(g, x, y, SW / 2, SH / 2, bw / 2 + 24, SW - 24 - bw / 2, bh / 2 + 120, SH * 0.79 - bh / 2);
         const left = cx - bw / 2;
         const top = cy - bh / 2;
         const dark = opts.dark !== undefined ? opts.dark : !_lastBackdropLight;
@@ -1258,7 +1271,8 @@
         const p = clamp(opts.progress !== undefined ? opts.progress : 1, 0, 1);
         if (p <= 0.01) return;
         const R = Math.max(60, (Number(r) || 260) * p);
-        const [cx, cy] = _safeCenter(g, x, y, 540, 780, R + 24, 1056 - R, R + 120, 1480 - R);
+        const SW = stageW(), SH = stageH();
+        const [cx, cy] = _safeCenter(g, x, y, SW / 2, SH * 0.41, R + 24, SW - 24 - R, R + 120, SH * 0.77 - R);
         const rim = opts.rimColor || '#38BDF8';
         const bg = opts.bg || '#0B1624';
 
@@ -1329,9 +1343,10 @@
     function flowNode(g, x, y, w, h, opts = {}) {
         const p = clamp(opts.progress !== undefined ? opts.progress : 1, 0, 1);
         if (p <= 0.01) return;
-        const bw = clamp(Number(w) || 740, 260, 940);
+        const SW = stageW(), SH = stageH();
+        const bw = clamp(Number(w) || 740, 260, Math.min(940, SW - 48));
         const bh = clamp(Number(h) || 148, 96, 260);
-        const [cx, cy] = _safeCenter(g, x, y, 540, 700, bw / 2 + 24, 1056 - bw / 2, bh / 2 + 120, 1480 - bh / 2);
+        const [cx, cy] = _safeCenter(g, x, y, SW / 2, SH * 0.36, bw / 2 + 24, SW - 24 - bw / 2, bh / 2 + 120, SH * 0.77 - bh / 2);
         const accent = opts.accent || '#38BDF8';
         const dark = opts.dark !== undefined ? opts.dark : !_lastBackdropLight;
 

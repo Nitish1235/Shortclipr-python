@@ -18,7 +18,15 @@ from .animation_contracts import STYLE_IDS, validate_scene_plan, validate_visual
 from .art_direction import build_art_direction
 from .style_registry import apply_visual_direction, extract_caption_style, resolve_visual_style
 from .video_formats import apply_format_prompt_override, resolve_video_format
-from .visual_languages import build_router_menu, normalize_visual_language
+from .character_rig import character_kind, normalize_acting, planner_rig_guide
+from .visual_languages import (
+    CONTENT_MODES,
+    LAYOUT_MENU,
+    build_router_menu,
+    normalize_content_mode,
+    normalize_layout_type,
+    normalize_visual_language,
+)
 from .voices import catalog_for_prompt, normalize_text_for_tts, resolve_deepgram_voice_id
 
 logger = logging.getLogger(__name__)
@@ -90,6 +98,12 @@ def _parse_json_object(raw: str) -> dict[str, Any]:
     if last_err is not None:
         raise last_err
     raise ValueError("Planner stage must return a JSON object")
+
+
+def _as_bool(value: Any) -> bool:
+    if isinstance(value, str):
+        return value.strip().lower() in {"true", "1", "yes"}
+    return bool(value)
 
 
 def _clean_anchor_map(raw: Any) -> dict[str, dict[str, float]]:
@@ -273,25 +287,42 @@ class DeepSeekStoryPlanner:
             "Your job: take ONE raw user topic, pick the SINGLE best Visual Language from our 14-language engine, "
             "and invent a genuinely fascinating, visually cohesive, subtle yet magnetic animated short film concept AND its exact spoken narration script.\n\n"
             f"{router_menu}\n\n"
-            "EXPLANATORY STORYTELLING & VISUAL CLARITY PRINCIPLES:\n"
-            "1. INFORMATIVE, CURIOUS, DIRECT EXPLANATION (NEVER WEIRD OR ABSTRACT STORIES!): "
-            "Think like Kurzgesagt, Vox, Veritasium, and Cleo Abram. Do NOT invent strange poetic metaphors or unrelated fictional side-stories — "
-            "directly EXPLAIN the real mechanism, cause-and-effect, numbers, and surprising insight behind the user's topic so every viewer feels smarter and deeply curious!\n"
-            "2. THE 5-STAGE CURIOSITY ARC: Structure the spoken beats as:\n"
-            "   - Opening Hook: A concrete surprising fact, sharp question, or counter-intuitive scale claim (never 'Welcome to...' or textbook fluff).\n"
-            "   - Mechanism / How It Works: Break down the exact step-by-step cause → effect clearly.\n"
-            "   - Hidden Proof / Zoom-In: Reveal the unseen detail, interior cutaway, or real numbers that make it click.\n"
-            "   - The 'Aha!' Contrast / Scale Showdown: Compare two concrete things side-by-side or shatter a misconception.\n"
-            "   - Crisp Takeaway: Land one memorable final realization.\n"
-            "3. TOPIC-DEPENDENT VISUAL CLARITY (NO UNNECESSARY TEXT CLUTTER!): Every beat MUST have a concrete `layout_type` from "
-            "`['labeled_cutaway', 'cause_effect_flow', 'scale_comparison', 'zoom_reveal', 'split_contrast', 'character_explainer']` "
-            "and an exact `visual_proof` showing what the narrator is explaining. "
-            "Keep on-screen text **strictly topic-dependent & minimal** (spoken TTS captions already carry the narration!): "
-            "set `show_title: true` ONLY on Beat 0 (opening hook) or a major chapter shift (`false` on other beats!), and use `on_screen_labels` (`0-2` ultra-short 2-3 word labels) "
-            "ONLY when a real number, comparison metric, or technical part name genuinely clarifies the diagram — use `[]` on pure visual/story/character beats! "
-            "NEVER use dry academic filler ('A QUALIFIER', 'OVERVIEW', 'INTRODUCTION'). Vary `layout_type` across beats so the video stays visually fresh!\n"
-            "4. SNAPPY EXPLANATORY MOTION (NOT SLEEPY OR SOFT!): Design crisp, purposeful motion where visuals snap in on key words, arrows draw across, "
-            "numbers count up, bars race, and zoom lenses expand — followed by a clean rest beat so the eye absorbs the fact.\n"
+            "UNIVERSAL STORYTELLING & VISUAL CLARITY PRINCIPLES:\n"
+            "1. FOLLOW THE USER'S INTENT: First decide what kind of film the topic asks for and set `content_mode`:\n"
+            "   - `story`: fiction, fables, character stories, anecdotes. Tell a real story with characters, a goal, a problem, and a resolution. Do NOT turn it into a lecture.\n"
+            "   - `human_behavior`: psychology, habits, emotions, relationships, self-improvement. Show people living through the idea in everyday situations.\n"
+            "   - `explainer`: science, technology, how things work. Explain the real mechanism clearly.\n"
+            "   - `history`: history, biography, mystery, documentary. Stage the actual events, places, and people.\n"
+            "   - `data`: finance, economics, statistics. Pair real numbers with the real-world things they describe.\n"
+            "   - `motivation`: motivation, philosophy, quotes. Use evocative concrete scenes.\n"
+            "   - `promo`: products, brands, announcements. Show the product in use and its benefit.\n"
+            "   Stay faithful to the topic. Do not add unrelated side-stories or obscure metaphors.\n"
+            "2. ARC THAT FITS THE MODE: For `story`, use setup, inciting event, rising trouble, turning point, resolution. "
+            "For `human_behavior`, use a relatable situation, the hidden cause, what happens inside the person, the consequence, and what to do. "
+            "For `explainer` and `data`, use a surprising hook, the mechanism, the hidden proof, a contrast, and a takeaway. "
+            "For other modes, choose the arc that serves the topic. Open with something concrete, never 'Welcome to...'.\n"
+            "3. CONCRETE VISUALS FOR EVERY BEAT: Each beat needs a `layout_type` and a `visual_proof` that names the specific "
+            "people, places, and physical objects on screen and what they do.\n"
+            "   - `story_scene`: characters acting in a place, like a film scene.\n"
+            "   - `character_moment`: one or two characters reacting, deciding, or talking.\n"
+            "   - `illustrated_scene`: a recognizable real-world scene or physical process without diagram widgets.\n"
+            "   - `object_showcase`: one detailed physical object as the hero.\n"
+            "   - `character_explainer`: a character beside or interacting with one explanatory object.\n"
+            "   - `labeled_cutaway` / `zoom_reveal`: ONLY to show the inside or a magnified part of a physical thing.\n"
+            "   - `cause_effect_flow`: ONLY for a literal multi-step process.\n"
+            "   - `scale_comparison`: ONLY when the line compares real quantities.\n"
+            "   - `split_contrast`: two concrete scenes side by side.\n"
+            "   Prefer scene layouts. Use diagram layouts only when the spoken line truly needs them, and never in `story` mode. "
+            "Turn abstract ideas into things a viewer can recognize: for anxiety, show a person lying awake with a racing clock and tangled thoughts drawn as the actual worries; "
+            "for trust, show two people and the promise between them. "
+            "NEVER represent an idea with generic symbols such as check marks, crosses, equals signs, question marks, arrows, or empty circles, "
+            "and never repeat the same icon across beats.\n"
+            "   Keep on-screen text minimal (spoken captions already carry the narration). "
+            "Set `show_title: true` ONLY on Beat 0 or a major chapter shift. Use `on_screen_labels` (0-2 short labels) "
+            "ONLY for a real number or part name on a diagram beat; use `[]` on scene and character beats. "
+            "NEVER use dry academic filler ('A QUALIFIER', 'OVERVIEW', 'INTRODUCTION'). Vary composition across beats.\n"
+            "4. PURPOSEFUL MOTION: Animate the subjects themselves: characters act and react, objects move the way they physically would, "
+            "and the key change lands on `trigger_word`, followed by a short rest.\n"
             "5. SPOKEN TTS PURITY: Write natural, energetic, conversational spoken lines (no stage directions, no bracket tags, no emojis). "
             f"Keep total spoken word count strictly between {min_words} and {max_words} words for a {duration}s film, "
             f"split into exactly {target_shots} tightly paced beats with exact verbatim `trigger_word` per beat.\n"
@@ -300,24 +331,25 @@ class DeepSeekStoryPlanner:
             "Return STRICT JSON only with this exact schema:\n"
             "{\n"
             '  "title": "Short punchy title (<=65 chars)",\n'
-            '  "core_premise": "1-sentence curiosity hook + the exact core explanation",\n'
-            '  "visual_metaphor": "The clear explanatory visual progression from hook to takeaway",\n'
+            '  "content_mode": "' + "|".join(CONTENT_MODES) + '",\n'
+            '  "core_premise": "1-sentence summary of what this film shows",\n'
+            '  "visual_metaphor": "The concrete visual progression of subjects and places from start to end",\n'
             '  "visual_language": "exact id from the 14 available visual languages",\n'
             '  "secondary_visual_language": null,\n'
             '  "room_theme": "cozy_living_room|night_bedroom|sunny_park (only if visual_language is cartoon_world, else null)",\n'
             '  "style_id": "one of the allowed style_ids",\n'
-            '  "style_notes": "Concrete art direction: medium, crisp vector clarity, high-contrast lighting, color coding",\n'
+            '  "style_notes": "Concrete art direction for this topic: medium, line quality, lighting, color use",\n'
             '  "motion_personality": {\n'
             '    "tempo": "crisp|snappy|measured",\n'
             '    "easing_character": "surgical_spring|tactile_craft|elastic_comic",\n'
-            '    "camera_feel": "clean motivated zoom-ins and crisp cuts between explanatory diagrams",\n'
-            '    "accent_budget": "crisp pop-ins on every trigger_word; bold slam/shockwave on 1-2 peak beats"\n'
+            '    "camera_feel": "camera behavior that fits this film",\n'
+            '    "accent_budget": "clear change on each trigger_word; strongest accent on 1-2 peak beats"\n'
             "  },\n"
             '  "visual_direction": {\n'
             '    "visual_genre": "short topic-native visual genre label",\n'
-            '    "lighting_mood": "high-contrast clean studio lighting with bright foreground separation",\n'
-            '    "camera_style": "purposeful explanatory framing with clean zoom-ins",\n'
-            '    "motion_feel": "snappy temporal entry, animated arrows/counters, and clean rest beats",\n'
+            '    "lighting_mood": "lighting that fits this world and separates the subject",\n'
+            '    "camera_style": "framing that fits this film",\n'
+            '    "motion_feel": "how the subjects of this film move",\n'
             '    "palette": {\n'
             '      "bg": "#hex clean backdrop", "bg2": "#hex secondary backdrop",\n'
             '      "ink": "#hex foreground ink/contrast", "primary": "#hex vibrant main subject",\n'
@@ -326,14 +358,14 @@ class DeepSeekStoryPlanner:
             "    },\n"
             '    "style_craft_blueprint": {\n'
             '      "color_strategy": "60-30-10 color coding (background vs primary subject vs key highlight)",\n'
-            '      "lighting_strategy": "clean studio separation so foreground diagrams/labels read instantly",\n'
-            '      "edge_and_line": "crisp readable silhouettes and clean vector geometry",\n'
-            '      "surface_and_texture": "clean gradients, subtle depth, zero muddy clutter",\n'
-            '      "motion_cadence": "snappy step-by-step reveal synced to narration + brief rest beat"\n'
+            '      "lighting_strategy": "how light separates subjects from the background",\n'
+            '      "edge_and_line": "edge and line treatment for this style",\n'
+            '      "surface_and_texture": "surfaces and textures for this world",\n'
+            '      "motion_cadence": "motion rhythm synced to narration + brief rest beat"\n'
             "    }\n"
             "  },\n"
             '  "narration_mode": "single_narrator|multi_voice",\n'
-            '  "voice_cast": [{"speaker": "narrator", "voice_id": "flux-...", "role": "narrator"}],\n'
+            '  "voice_cast": [{"speaker": "narrator or snake_case character id", "voice_id": "flux-...", "role": "narrator|character"}],\n'
             '  "beats": [\n'
             "    {\n"
             '      "index": 0,\n'
@@ -341,9 +373,9 @@ class DeepSeekStoryPlanner:
             '      "voice_id": "flux-...",\n'
             '      "energy": "curious|punchy|dramatic|warm|tense",\n'
             '      "trigger_word": "verbatim word from text",\n'
-            '      "layout_type": "labeled_cutaway|cause_effect_flow|scale_comparison|zoom_reveal|split_contrast|character_explainer",\n'
+            '      "layout_type": "' + LAYOUT_MENU + '",\n'
             '      "show_title": true,\n'
-            '      "visual_proof": "Exact concrete diagram/scene that visually proves this spoken line",\n'
+            '      "visual_proof": "Specific people, place, and physical objects on screen and what they do during this line",\n'
             '      "on_screen_labels": [],\n'
             '      "text": "Spoken line for this beat"\n'
             "    }\n"
@@ -367,6 +399,7 @@ class DeepSeekStoryPlanner:
         if not isinstance(raw_beats, list) or len(raw_beats) < 3:
             raise RuntimeError("Creative director must return at least 3 spoken beats")
 
+        content_mode = normalize_content_mode(data.get("content_mode"))
         default_voice = resolve_deepgram_voice_id(requested_voice_id, language)
         beats: list[dict[str, Any]] = []
         dialogue_segments: list[dict[str, Any]] = []
@@ -382,7 +415,7 @@ class DeepSeekStoryPlanner:
             vid = resolve_deepgram_voice_id(raw_vid or requested_voice_id, language) if is_ai_auto_voice else default_voice
             energy = str(item.get("energy") or "curious").strip().lower()
             trigger_word = str(item.get("trigger_word") or "").strip()
-            layout_type = str(item.get("layout_type") or "labeled_cutaway").strip().lower()
+            layout_type = normalize_layout_type(item.get("layout_type"), content_mode)
             visual_proof = str(item.get("visual_proof") or item.get("visual_hook") or "").strip()
             raw_labels = item.get("on_screen_labels")
             on_screen_labels = (
@@ -390,8 +423,10 @@ class DeepSeekStoryPlanner:
                 if isinstance(raw_labels, list)
                 else []
             )
+            if layout_type in {"story_scene", "character_moment"}:
+                on_screen_labels = []
             beat_idx = len(beats)
-            show_title = bool(item.get("show_title")) if "show_title" in item else (beat_idx == 0)
+            show_title = _as_bool(item.get("show_title")) if "show_title" in item else (beat_idx == 0)
             beats.append({
                 "index": beat_idx,
                 "speaker": speaker,
@@ -460,6 +495,7 @@ class DeepSeekStoryPlanner:
         return {
             "title": str(data.get("title") or brief[:65]).strip()[:76],
             "core_premise": str(data.get("core_premise") or brief[:220]).strip(),
+            "content_mode": content_mode,
             "visual_metaphor": str(data.get("visual_metaphor") or "").strip(),
             "visual_language": visual_language,
             "secondary_visual_language": secondary_visual_language,
@@ -495,31 +531,41 @@ class DeepSeekStoryPlanner:
         system_prompt = (
             "You are a Lead Animation Director designing the complete **Reusable Visual Cast** and "
             "**Shot-by-Shot Kinetic Motion Blueprint** for a pure Canvas 2D animated short film.\n\n"
-            "CORE EXPLANATORY ANIMATION ARCHITECTURE:\n"
-            "1. CLEAN WORLD BACKDROPS + DIRECT PER-SHOT EXPLANATORY VISUALS:\n"
-            "   - Design **2-3 DISTINCT `environments`** (clean, high-contrast, receded studio backdrops so foreground explanatory diagrams, labels, arrows, and numbers POP with 100% clarity!).\n"
-            "   - Design **0-3 `characters`** ONLY when the topic genuinely involves people/creatures (give each distinct silhouette & `FaceDNA`). Never force humans into pure science/tech/finance topics!\n"
-            "   - Keep `props` empty (`[]`) — each shot will draw its OWN complete, bespoke explanatory diagram/cutaway/comparison directly in one cohesive canvas so visuals ALWAYS match the exact spoken sentence 1-to-1 (zero blind disconnected prop blobs!).\n"
-            "2. MUTE-TEST VISUAL PROOF PER SHOT (1 DOMINANT FOCAL ANCHOR & AUTHENTIC REAL-WORLD STRUCTURE):\n"
-            "   - Honor every beat's `layout_type` (`labeled_cutaway`, `cause_effect_flow`, `scale_comparison`, `zoom_reveal`, `split_contrast`, `character_explainer`), `visual_proof`, and `on_screen_labels` (0-2 optional crisp 2-4 word labels max).\n"
-            "   - Whenever a shot shows a real-world object, mechanism, organ, vehicle, tool, or cutaway, explicitly describe its **authentic physical silhouette, taper, stepped collars, curved walls, internal channels, proportions, and real physical internal motion** (hinging, rotating, pumping, sliding, flowing) in `visual_proof` and `visual_description` — NEVER generic names or cliché emoji/clipart silhouettes!\n"
-            "   - Vary `layout_type` across consecutive shots — NEVER repeat the same static layout twice in a row!\n"
-            "   - Coordinates are normalized `0.0..1.0` (`x: 0.18..0.82`, `y: 0.22.." + safe_caption_y + "` so nothing clips off-edge or behind captions). On `9:16` portrait frames, when a shot has 2+ elements (e.g. main object + magnified inset or source -> target), **stack them vertically or diagonally** across `y: 0.26..0.70` so they stay large and NEVER squeeze into a tiny horizontal row or overlap!\n"
-            "3. SNAPPY 3-STEP EXPLANATORY TIMING (NEVER SLEEPY OR SOFT!):\n"
-            "   - Every shot follows crisp explanatory choreography:\n"
-            "     • `setup` (0.00-0.22): Primary focal anchor snaps in (`popIn`) cleanly — immediate visual clarity.\n"
-            "     • `action` (0.22-0.72, synced to `trigger_word`): Active explanatory reveal — `flowArrow` draws Cause → Effect, `compareBars` / `lineChart` animates numbers up, `zoomLens` magnifies interior detail, `splitReveal` opens cutaway, and `calloutLabel` badges snap onto exact parts!\n"
-            "     • `settle` (0.72-1.00): Clean **Rest Beat** (minimal micro-motion, zero clutter) so the viewer's brain absorbs the fact before the next crisp transition.\n"
-            "4. BOLD CONTRAST & FRAMING: Vary `shot_scale` (`wide`, `medium`, `close_up`, `cutaway`, `macro`, `aerial`) and `transition_out` (`zoom_through`, `match_glide`, `whip_pan`, `cut`). Reserve heavy `slamIn` + `shockwave` for 1-2 peak beats.\n\n"
+            "ANIMATION ARCHITECTURE:\n"
+            "1. WORLD, CAST, AND PER-SHOT SUBJECTS:\n"
+            "   - Design **2-3 DISTINCT `environments`** that are real places from this topic (a bedroom, a forest path, a lab, deep space). "
+            "Keep them slightly receded so foreground subjects read clearly, and give character scenes a visible floor or ground.\n"
+            "   - Design **0-3 `characters`** when the film involves people or creatures. `story` and `human_behavior` films normally need at least one. "
+            "Never force humans into pure science/tech topics. Reuse any character speaker id from the spoken beats as that character's `id`.\n"
+            "   - Keep `props` empty (`[]`). Each shot draws its own objects so they match the spoken sentence exactly.\n"
+            f"{planner_rig_guide(creative['visual_language'])}"
+            "2. MUTE-TEST VISUAL PROOF PER SHOT:\n"
+            "   - Keep each beat's `layout_type` unless a better fit is obvious. `visual_proof` and `visual_description` must name the specific "
+            "subjects, their physical appearance, where they stand, and what they do.\n"
+            "   - Describe real objects with their authentic silhouette, proportions, materials, and moving parts. "
+            "NEVER fall back on generic symbols (check marks, crosses, equals signs, question marks, floating arrows, empty circles) or clipart icons.\n"
+            "   - Vary framing, subject, and action across shots. Do not switch a story or character scene into a diagram layout just for variety.\n"
+            "   - When characters are on screen, they are the focus. Keep other elements beside or behind them and never cover their faces or bodies.\n"
+            "   - Coordinates are normalized `0.0..1.0` (`x: 0.18..0.82`, `y: 0.22.." + safe_caption_y + "` for objects and faces). "
+            "For characters, anchors mark the feet on the ground (`y: 0.76..0.82`). "
+            "On `9:16` portrait frames, arrange 2+ objects vertically or diagonally across `y: 0.26..0.70` so they stay large and do not overlap.\n"
+            "3. 3-STEP TIMING (fractions of the shot):\n"
+            "     • `setup` (0.00-0.22): The main subject is visible immediately.\n"
+            "     • `action` (0.22-0.72, synced to `trigger_word`): The subject changes in a way that matches the line: a character reacts or moves, an object transforms, or a diagram reveals its data.\n"
+            "     • `settle` (0.72-1.00): Hold the result with subtle living motion.\n"
+            "4. FRAMING: Vary `shot_scale` (`wide`, `medium`, `close_up`, `extreme_closeup`, `cutaway`, `macro`, `aerial`) and `transition_out` (`zoom_through`, `match_glide`, `whip_pan`, `cut`). "
+            "Use `wide`, `medium`, `close_up`, or `extreme_closeup` for character shots. Reserve heavy `slamIn` + `shockwave` for 1-2 peak beats.\n\n"
             "Return STRICT JSON only with this exact schema:\n"
             "{\n"
             '  "visual_bible": {\n'
             '    "environments": [\n'
-            '      {"id": "snake_id", "name": "...", "design": "clean high-contrast receded backdrop", "background": "far plane", "midground": "subtle depth elements", "foreground": "minimal framing", "atmosphere": "clean directional light", "spatial_layout": "open center for foreground diagram"}\n'
+            '      {"id": "snake_id", "name": "...", "design": "specific place from this topic", "background": "far plane", "midground": "landmarks and depth elements", "foreground": "minimal framing", "atmosphere": "light and mood", "spatial_layout": "where the ground is and where subjects stand"}\n'
             "    ],\n"
             '    "props": [],\n'
             '    "characters": [\n'
-            '      {"id": "snake_id", "name": "...", "design": "distinctive silhouette, colors, face/form, clothing/features", "animation_params": ["pose", "expr", "lean"]}\n'
+            '      {"id": "snake_id", "name": "...", "kind": "human|pet|custom", "design": "who they are and how they look",\n'
+            '       "rig": {"faceStyle": "...", "skin": "#hex", "hair": "#hex", "hairStyle": "...", "iris": "#hex", "outfit": "...", "shirt": "#hex", "accent": "#hex", "pants": "#hex", "shoe": "#hex", "build": 1.0, "height": 1.0,\n'
+            '               "dna": {"headWidth": 1.0, "headHeight": 1.0, "jawWidth": 0.7, "cheekFullness": 1.0, "chinRoundness": 0.6, "eyeShape": "...", "eyeSpacing": 1.0, "noseShape": "...", "browWeight": 1.0, "wrinkles": 0, "mustache": "none", "beard": "none", "glasses": "none", "hat": "none", "hatColor": "#hex"}}}\n'
             "    ],\n"
             '    "mechanisms": []\n'
             "  },\n"
@@ -529,24 +575,25 @@ class DeepSeekStoryPlanner:
             '      "purpose": "2-4 word shot title",\n'
             '      "narration_beat": "exact spoken text from beat 0",\n'
             '      "trigger_word": "exact trigger word from beat 0",\n'
-            '      "layout_type": "labeled_cutaway|cause_effect_flow|scale_comparison|zoom_reveal|split_contrast|character_explainer",\n'
-            '      "visual_proof": "Exact concrete visual diagram/action + authentic physical silhouette & proportions that explain this spoken line even with audio muted",\n'
-            '      "on_screen_labels": ["SHORT LABEL 1", "KEY NUMBER"],\n'
+            '      "layout_type": "' + LAYOUT_MENU + '",\n'
+            '      "visual_proof": "Specific subjects and physical objects on screen and what happens, readable with audio muted",\n'
+            '      "on_screen_labels": [],\n'
             '      "shot_scale": "wide|medium|close_up|extreme_closeup|cutaway|aerial|macro",\n'
             '      "environment": "environment_id",\n'
-            '      "characters": [],\n'
+            '      "characters": ["character_id"],\n'
+            '      "character_acting": {"character_id": {"start": {"pose": "idle", "expr": "neutral"}, "end": {"pose": "point", "expr": "happy"}, "facing": "right", "holds": ""}},\n'
             '      "props": [],\n'
-            '      "opening_mystery": "primary focal anchor that snaps in at t=0..0.22",\n'
-            '      "visual_description": "exact foreground diagram layout, true real-world contours/proportions (tapers, curves, collars, internal ducts), clear visual hierarchy, high-contrast color coding",\n'
-            '      "visual_change": "exact animated explanatory transformation on trigger_word (arrows, bars, cutaway, zoom, labels)",\n'
+            '      "opening_mystery": "what is on screen at the start",\n'
+            '      "visual_description": "composition, appearance of each subject, and where each one is placed",\n'
+            '      "visual_change": "the exact change that happens on trigger_word",\n'
             '      "beats_timeline": {\n'
             '        "setup": "0.00-0.22: ...",\n'
             '        "action": "0.22-0.72 (on trigger_word): ...",\n'
             '        "settle": "0.72-1.00 (rest beat): ..."\n'
             "      },\n"
-            '      "motion_fx": ["popIn", "calloutLabel", "flowArrow"],\n'
+            '      "motion_fx": ["glide"],\n'
             '      "is_peak_accent": false,\n'
-            '      "camera_motion": "clean motivated zoom-in or steady explanatory framing",\n'
+            '      "camera_motion": "camera move that fits this shot",\n'
             '      "entry_anchors": {},\n'
             '      "exit_anchors": {},\n'
             '      "transition_out": "zoom_through|match_glide|whip_pan|cut"\n'
@@ -565,6 +612,7 @@ class DeepSeekStoryPlanner:
             f"TOPIC: {brief}\n"
             f"DURATION: {duration}s ({total_frames} frames @ 30 FPS) | ASPECT: {aspect_ratio} | SHOTS: {n_shots}\n"
             f"TITLE: {creative['title']}\n"
+            f"CONTENT MODE: {creative.get('content_mode', 'explainer')}\n"
             f"CORE PREMISE: {creative['core_premise']}\n"
             f"EVOLVING VISUAL METAPHOR: {creative['visual_metaphor']}\n"
             f"{lang_line}\n"
@@ -594,6 +642,12 @@ class DeepSeekStoryPlanner:
         })
         bible["visual_metaphor"] = creative["visual_metaphor"]
         bible["motion_personality"] = creative["motion_personality"]
+        content_mode = normalize_content_mode(creative.get("content_mode"))
+        bible["content_mode"] = content_mode
+        bible["visual_language"] = creative["visual_language"]
+        for character in bible["characters"]:
+            character["kind"] = character_kind(character)
+        char_ids = {c["id"] for c in bible["characters"]}
 
         raw_scenes = data.get("scenes")
         if not isinstance(raw_scenes, list) or len(raw_scenes) < 3:
@@ -609,10 +663,20 @@ class DeepSeekStoryPlanner:
             scene["index"] = len(scenes)
             scene["narration_beat"] = str(beat.get("text") or scene.get("narration_beat") or "").strip()
             scene["trigger_word"] = str(scene.get("trigger_word") or beat.get("trigger_word") or "").strip()
-            scene["layout_type"] = str(scene.get("layout_type") or beat.get("layout_type") or "labeled_cutaway").strip().lower()
-            scene["show_title"] = bool(scene["show_title"]) if "show_title" in scene else bool(beat.get("show_title", len(scenes) == 0))
+            scene_chars = [c for c in (scene.get("characters") or []) if isinstance(c, str) and c in char_ids] if isinstance(scene.get("characters"), list) else []
+            speaker = str(beat.get("speaker") or "").strip()
+            if speaker in char_ids and speaker not in scene_chars:
+                scene_chars.append(speaker)
+            scene["characters"] = scene_chars
+            scene["layout_type"] = normalize_layout_type(
+                scene.get("layout_type") or beat.get("layout_type"), content_mode, bool(scene_chars),
+            )
+            scene["character_acting"] = normalize_acting(scene.get("character_acting"), scene_chars)
+            scene["show_title"] = _as_bool(scene["show_title"]) if "show_title" in scene else bool(beat.get("show_title", len(scenes) == 0))
             scene["visual_proof"] = str(scene.get("visual_proof") or beat.get("visual_proof") or scene.get("visual_description") or "").strip()
-            raw_sc_labels = scene.get("on_screen_labels") or beat.get("on_screen_labels")
+            raw_sc_labels = scene.get("on_screen_labels") if isinstance(scene.get("on_screen_labels"), list) else beat.get("on_screen_labels")
+            if scene["layout_type"] in {"story_scene", "character_moment"}:
+                raw_sc_labels = []
             scene["on_screen_labels"] = (
                 [str(lbl).strip()[:32] for lbl in raw_sc_labels[:4] if str(lbl).strip()]
                 if isinstance(raw_sc_labels, list)
@@ -625,7 +689,7 @@ class DeepSeekStoryPlanner:
             if not isinstance(scene.get("motion_fx"), list):
                 scene["motion_fx"] = []
             scene["motion_fx"] = [str(fx).strip()[:40] for fx in scene["motion_fx"][:6] if str(fx).strip()]
-            scene["is_peak_accent"] = bool(scene.get("is_peak_accent", False))
+            scene["is_peak_accent"] = _as_bool(scene.get("is_peak_accent", False))
             scenes.append(scene)
 
         # Enforce Accent Budget: at most 2 peak high-impact accents in the whole film
@@ -803,6 +867,7 @@ class DeepSeekStoryPlanner:
             "planner_version": "unified-visual-language-director-v2",
             "title": creative["title"],
             "core_premise": creative["core_premise"],
+            "content_mode": creative.get("content_mode", "explainer"),
             "visual_metaphor": creative["visual_metaphor"],
             "visual_language": creative["visual_language"],
             "secondary_visual_language": creative.get("secondary_visual_language"),

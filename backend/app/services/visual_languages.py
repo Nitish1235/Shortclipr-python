@@ -77,19 +77,20 @@ VISUAL_LANGUAGES: dict[str, VisualLanguageSpec] = {
         },
         backdrop_call="StudioKit.roomBackdrop(g, env, t, roomTheme) // 'cozy_living_room' | 'night_bedroom' | 'sunny_park'",
         primitives=(
-            "- `StudioKit.roomBackdrop(g, env, t, 'cozy_living_room' | 'night_bedroom' | 'sunny_park')` (floor line at y=1382)\n"
-            "- `ComicRig.drawCharacter(g, x, y, spec, acting)` — origin `(x, y)` is FEET on floor (`y` ~1460..1540), `scale: 1.5..1.8`\n"
+            "- `StudioKit.roomBackdrop(g, env, t, 'cozy_living_room' | 'night_bedroom' | 'sunny_park')` (floor line at `env.H * 0.72`)\n"
+            "- `ComicRig.drawCharacter(g, x, y, spec, acting)` — origin `(x, y)` is FEET on floor; place with `STAGE_GEO.frameChar(shotScale)`\n"
             "  - **Unique FaceDNA (`spec.dna`)**: sculpt a bespoke face per character while keeping full auto-blink/gaze/lip-sync/expression control:\n"
-            "    `dna: { headWidth: 0.78..1.24, headHeight: 0.82..1.25, jawWidth: 0.58..1.22, cheekFullness: 0.68..1.25, chinRoundness: 0.25..1.15, eyeShape: 'round'|'almond'|'narrow'|'minimal_dot'|'wide_oval', noseShape: 'button'|'sharp_anime'|'straight_bridge'|'minimal_shadow'|'wide_round'|'hooked', browWeight: 0.6..1.7, wrinkles: 0..1, mustache: 'none'|'handlebar'|'walrus'|'thin', beard: 'none'|'stubble'|'goatee'|'full', glasses: 'none'|'round'|'square', hat: 'none'|'toque'|'beanie'|'fedora'|'cap'|'crown', hatColor, renderStyle: 'cel_ink'|'editorial_flat'|'painterly_soft'|'anime_crisp' }` (plus `hairStyle: 'bald'|'spiky'|'bob'|'bun'|'ponytail'|'swept'|'curly'` and optional `spec.drawOverlay(g, anchors, acting)` for scars/monocles/earrings)\n"
-            "  - `expr`: 'neutral'|'happy'|'laugh'|'shock'|'panic'|'rage'|'smug'|'sad'|'deadpan'|'determined'\n"
-            "  - `pose`: 'idle'|'hold_prop'|'hands_on_head'|'point'|'hands_up'|'hands_on_hips'|'walk'|'recoil'|'shrug'\n"
-            "- `ComicRig.drawPet(g, x, y, { fur, belly, collar }, { t, scale: 1.3, expr: 'happy'|'shock'|'proud' })`\n"
-            "- `StudioKit.speechBubble(g, x, y, 'Line 1\\nLine 2', { w, h })` — place at least 260px above character feet+head so it NEVER covers the face!\n"
-            "- `StudioKit.studioCard(g, 540, 1710, 860, 148, { accent, kicker, value, subtitle })`"
+            "    `dna: { headWidth: 0.8..1.2, headHeight: 0.86..1.2, jawWidth: 0.35..1.05, cheekFullness: 0.7..1.25, chinRoundness: 0.1..1.0, eyeShape: 'round'|'almond'|'narrow'|'minimal_dot'|'wide_oval', noseShape: 'button'|'sharp_anime'|'straight_bridge'|'minimal_shadow'|'wide_round'|'hooked', browWeight: 0.6..1.7, wrinkles: 0..1, mustache: 'none'|'handlebar'|'walrus'|'thin', beard: 'none'|'stubble'|'goatee'|'full', glasses: 'none'|'round'|'square', hat: 'none'|'toque'|'beanie'|'fedora'|'cap'|'crown'|'hood'|'helmet'|'wizard', hatColor, renderStyle: 'cel_ink'|'editorial_flat'|'painterly_soft'|'anime_crisp' }` (plus `hairStyle: 'short_messy'|'spiky'|'pompadour'|'swept'|'bob'|'long_wavy'|'curly'|'bun'|'bun_bangs'|'ponytail'|'bald'` and optional `spec.drawOverlay(g, anchors, acting)` for scars/monocles/earrings)\n"
+            "  - `expr`: 'neutral'|'happy'|'laugh'|'shock'|'panic'|'rage'|'smug'|'sad'|'deadpan'|'determined'|'curious'|'worried'|'angry'\n"
+            "  - `pose`: 'idle'|'hold_prop'|'hands_on_head'|'point'|'hands_up'|'hands_on_hips'|'walk'|'recoil'|'shrug'|'wave'|'talk'|'think'|'reach'|'cheer'|'run'\n"
+            "- `ComicRig.drawPet(g, x, y, { species: 'dog'|'cat'|'fox', fur, belly, collar }, { t, scale: 1.3, expr: 'happy'|'shock'|'proud'|'sad' })`\n"
+            "- `StudioKit.speechBubble(g, x, y, 'Line 1\\nLine 2', { w, h })` — place its bottom edge above the character's head so it NEVER covers the face!\n"
+            "- `StudioKit.studioCard(g, env.W / 2, y, env.W * 0.8, 148, { accent, kicker, value, subtitle })` — only for a real stat, never over a character"
         ),
         art_direction=(
-            "Ground characters, pets, and furniture firmly on the floor (`y = 1440..1540`). Change `expr` and `pose` dramatically "
-            "across acts to tell an emotional arc. Keep `speechBubble` cleanly above the hair (`y ~ 720..780`), never overlapping eyes."
+            "Ground characters, pets, and furniture firmly on the floor (below `env.H * 0.72`). Change `expr` and `pose` dramatically "
+            "across acts to tell an emotional arc. Keep `speechBubble` cleanly above the hair, never overlapping eyes. "
+            "Tell the moment through the characters and their surroundings; do not cover the scene with diagrams."
         ),
     ),
     "isometric": VisualLanguageSpec(
@@ -103,14 +104,14 @@ VISUAL_LANGUAGES: dict[str, VisualLanguageSpec] = {
         backdrop_call="StudioKit.backdrop(g, env, t, 'isometric', palette)",
         primitives=(
             "- `StudioKit.backdrop(g, env, t, 'isometric', palette)` — slate diorama studio + subtle isometric diamond grid\n"
-            "- `StudioKit.isoProj(ix, iy, iz, 540, 960, scale)` -> `[sx, sy]` (ALWAYS anchor origin at `ox=540, oy=960`!)\n"
-            "- `StudioKit.isoBox(g, ix, iy, iz, w, d, h, 540, 960, scale, color)` — 3D shaded isometric block/building/container/hull\n"
+            "- `StudioKit.isoProj(ix, iy, iz, env.W / 2, env.H * 0.5, scale)` -> `[sx, sy]` (anchor origin at the stage center)\n"
+            "- `StudioKit.isoBox(g, ix, iy, iz, w, d, h, env.W / 2, env.H * 0.5, scale, color)` — 3D shaded isometric block/building/container/hull\n"
             "- `StudioKit.flowArrow(g, [x0,y0], [cx,cy], [x1,y1], progress, { color })`\n"
-            "- `StudioKit.studioCard(g, 540, 1690, 860, 160, { accent, kicker, value, subtitle })`"
+            "- `StudioKit.studioCard(g, env.W / 2, y, env.W * 0.8, 160, { accent, kicker, value, subtitle })`"
         ),
         art_direction=(
-            "Build a rich, centered 2.5D isometric diorama anchored at `(540, 960)` using multi-color `isoBox` stacks "
-            "(back-to-front painter's order: increasing `ix + iy`), animated flow markers, and bold bottom telemetry cards."
+            "Build a rich, centered 2.5D isometric diorama anchored at `(env.W / 2, env.H * 0.5)` using multi-color `isoBox` stacks "
+            "(back-to-front painter's order: increasing `ix + iy`), animated flow markers, and at most one telemetry card when a real number matters."
         ),
     ),
     "paper_cutout": VisualLanguageSpec(
@@ -127,7 +128,7 @@ VISUAL_LANGUAGES: dict[str, VisualLanguageSpec] = {
             "- `StudioKit.paperWave(g, env, yBase, amp, freq, phase, color)` — layered paper ocean/hills with cast drop-shadows\n"
             "- `StudioKit.styledPath(g, svgD, x, y, scale, { mode: 'paper', color, rimColor, rot })` — ANY custom SVG Path2D silhouette as a physical paper cutout!\n"
             "- `StudioCam.apply(g, env, { x, y, zoom }, depth, fn)` — 4-plane parallax (`0.3` far, `0.65` mid, `1.0` hero, `1.25` foreground)\n"
-            "- `StudioKit.studioCard(g, 540, 1690, 860, 150, { accent: '#E9C46A', kicker, value, subtitle })`"
+            "- `StudioKit.studioCard(g, env.W / 2, y, env.W * 0.8, 150, { accent: '#E9C46A', kicker, value, subtitle })`"
         ),
         art_direction=(
             "Stack 4–5 overlapping `paperWave` planes with distinct tints and realistic drop shadows, place custom `styledPath(..., { mode:'paper' })` "
@@ -151,8 +152,9 @@ VISUAL_LANGUAGES: dict[str, VisualLanguageSpec] = {
             "- `StudioKit.titleBanner(g, env, title, subtitle, { lightBg: true, accent: '#0D9488' })`"
         ),
         art_direction=(
-            "Keep the canvas crisp and airy (`lightBg: true`), pair live `ink_reveal` SVG Path2D diagrams with soft `watercolorWash` accents, "
-            "draw numbered checklists or open/closed mental loops, and emphasize key phrases with `highlighterSweep`."
+            "Keep the canvas crisp and airy (`lightBg: true`), pair live `ink_reveal` SVG Path2D illustrations with soft `watercolorWash` accents. "
+            "Illustrate the idea as a concrete scene: a person in a recognizable situation, a sketched brain or body, or the real objects involved. "
+            "Use checklists or `highlighterSweep` only when the narration is literally about a list or a written phrase."
         ),
     ),
     "blueprint_schematic": VisualLanguageSpec(
@@ -172,7 +174,7 @@ VISUAL_LANGUAGES: dict[str, VisualLanguageSpec] = {
             "- `StudioKit.titleBanner(g, env, title, subtitle, { mono: true, accent: '#7DD3FC' })`"
         ),
         art_direction=(
-            "Center the mechanical cutaway horizontally around `(540, 860)`, animate rotating turbines/gears or flowing energy particles, "
+            "Center the mechanical cutaway horizontally around `(env.W / 2, env.H * 0.45)`, animate rotating turbines/gears or flowing energy particles, "
             "highlight active stages in glowing amber `#FB923C` against crisp cyan `#7DD3FC` CAD lines, and label stages with `dimensionLine`."
         ),
     ),
@@ -207,7 +209,7 @@ VISUAL_LANGUAGES: dict[str, VisualLanguageSpec] = {
         backdrop_call="StudioKit.backdrop(g, env, t, 'comic_pop', palette)",
         primitives=(
             "- `StudioKit.backdrop(g, env, t, 'comic_pop', palette)` — diagonal poster slash + Ben-Day halftone + yellow comic frame\n"
-            "- `DrawGrammar.speedLines(g, 540, 880, 960, t, { color: 'rgba(255,230,0,0.22)' })` — radial anime action lines\n"
+            "- `DrawGrammar.speedLines(g, env.W / 2, env.H * 0.46, env.W * 0.9, t, { color: 'rgba(255,230,0,0.22)' })` — radial anime action lines\n"
             "- `StudioKit.comicBurst(g, x, y, r, 'BOOM!', { bg: '#FFE600', textColor: '#0B0914', rot })` — punchy SFX starbursts\n"
             "- `ComicRig.drawCharacter(g, x, y, spec, acting)` — expressive hero character in dynamic pose (`walk`, `point`, `recoil`, `hands_up`)\n"
             "- `StudioKit.titleBanner(g, env, title, subtitle, { accent: '#22D3EE', size: 58 })`"
@@ -234,7 +236,7 @@ VISUAL_LANGUAGES: dict[str, VisualLanguageSpec] = {
             "- `StudioKit.titleBanner(g, env, title, subtitle, { serif: true, accent: '#DC2626' })`"
         ),
         art_direction=(
-            "Moody, restrained investigative cinema: place 2–3 slightly angled `dossierCard`s inside safe margins (`x` in `260..820`), "
+            "Moody, restrained investigative cinema: place 2–3 slightly angled `dossierCard`s inside safe margins (`x` in `env.W * 0.24..0.76`), "
             "link clues with `redString`, cast a stark silhouette in the central spotlight cone, and use Georgia serif headlines."
         ),
     ),
@@ -252,11 +254,11 @@ VISUAL_LANGUAGES: dict[str, VisualLanguageSpec] = {
             "- `StudioKit.sphere3D(g, x, y, r, { litColor: '#FB7185', midColor: '#9F1239', darkColor: '#3B0719', rimColor: '#FDA4AF' })` — 3D cells/organs/molecules\n"
             "- `StudioKit.styledPath(g, svgD, x, y, scale, { mode: 'fill', color: '#FB7185', stroke: '#FDA4AF' })` — clean anatomical organ/neuron/DNA silhouettes\n"
             "- `StudioKit.flowArrow(g, [x0,y0], [cx,cy], [x1,y1], progress, { color: '#2DD4BF' })` — neural/bloodstream signal flow\n"
-            "- `StudioKit.studioCard(g, 540, y, 760, 162, { accent: '#2DD4BF', kicker, value, subtitle, progress })` — ALWAYS use `w >= 640`!"
+            "- `StudioKit.studioCard(g, env.W / 2, y, env.W * 0.75, 162, { accent: '#2DD4BF', kicker, value, subtitle, progress })` — keep it wide"
         ),
         art_direction=(
             "Rich coral-rose `#FB7185` and bio-teal `#2DD4BF` contrast against deep burgundy tissue. Pulse organic structures gently with "
-            "`MotionFX.breathe`, draw crisp receptor/synapse bridges, and use wide centered `studioCard`s (`w: 760..840`, `h: 162`) at top/bottom."
+            "`MotionFX.breathe`, draw crisp receptor/synapse bridges, and use one wide centered `studioCard` only when a real stat is spoken."
         ),
     ),
     "retro_pixel_arcade": VisualLanguageSpec(
@@ -272,7 +274,7 @@ VISUAL_LANGUAGES: dict[str, VisualLanguageSpec] = {
             "- `StudioKit.backdrop(g, env, t, 'retro_pixel_arcade', { hudLeft, hudRight })` — CRT scanlines + neon synthwave grid + pixel stars\n"
             "- `StudioKit.pixelSprite(g, gridRows, x, y, pxSize, paletteMap)` — crisp 8-bit/16-bit pixel-art sprites (characters, mushrooms, pipes, coins, chips!)\n"
             "- `StudioKit.pixelBar(g, x, y, w, h, progress, '#22D3EE', 'MEMORY / XP')` — chunky segmented arcade meter\n"
-            "- `StudioKit.studioCard(g, 540, 1680, 860, 156, { accent: '#EC4899', kicker, value, subtitle })`\n"
+            "- `StudioKit.studioCard(g, env.W / 2, y, env.W * 0.8, 156, { accent: '#EC4899', kicker, value, subtitle })`\n"
             "- `StudioKit.titleBanner(g, env, title, subtitle, { mono: true, accent: '#FDE047' })`"
         ),
         art_direction=(
@@ -293,7 +295,7 @@ VISUAL_LANGUAGES: dict[str, VisualLanguageSpec] = {
             "- `StudioKit.backdrop(g, env, t, 'minimal_kinetic_type', { accent: '#E63946' })` — stark Swiss brutalist grid hairlines\n"
             "- `StudioKit.highlighterSweep(g, x, y, w, h, progress, '#E63946')` — bold graphic bar sweeps behind hero words\n"
             "- `MotionFX.popIn` / `MotionFX.slamIn` — rhythmic word-by-word kinetic type entrances\n"
-            "- `StudioKit.studioCard(g, 540, 1660, 860, 156, { theme: 'editorial', accent: '#E63946', kicker, value, subtitle })`"
+            "- `StudioKit.studioCard(g, env.W / 2, y, env.W * 0.8, 156, { theme: 'editorial', accent: '#E63946', kicker, value, subtitle })`"
         ),
         art_direction=(
             "Typography IS the visual spectacle (Apple/Nike poster craft, NEVER a plain text slide!): "
@@ -311,15 +313,15 @@ VISUAL_LANGUAGES: dict[str, VisualLanguageSpec] = {
         },
         backdrop_call="StudioKit.backdrop(g, env, t, 'storybook_myth', palette)",
         primitives=(
-            "- `StudioKit.backdrop(g, env, t, 'storybook_myth', palette)` — golden-hour sunset sky, horizon sun at `y=1325`, shimmering sunset sea below `y=1325`, misty mountains, floating golden embers!\n"
-            "- `StudioKit.styledPath(g, svgD, x, y, scale, { mode: 'fill', color: '#130B1D', stroke: '#F4C078', lineWidth: 2 })` — sculpted cloaked figures, temple columns, grounded ships, mythic creatures\n"
+            "- `StudioKit.backdrop(g, env, t, 'storybook_myth', palette)` — golden-hour sunset sky, horizon sun at `env.H * 0.69`, shimmering sunset sea below `env.H * 0.69`, misty mountains, floating golden embers!\n"
+            "- `StudioKit.styledPath(g, svgD, x, y, scale, { mode: 'fill', color: '#130B1D', stroke: '#F4C078', lineWidth: 2 })` — temple columns, grounded ships, mythic creatures; named human characters use the shared `drawChar_<id>` rig\n"
             "- `StudioCam.apply(g, env, { x, y, zoom }, depth, fn)` — slow cinematic pan & gentle push-in\n"
             "- `StudioKit.titleBanner(g, env, title, subtitle, { serif: true, accent: '#F4C078', size: 54 })`"
         ),
         art_direction=(
-            "GROUNDING & SILHOUETTE CRAFT (CRITICAL): The sunset horizon/waterline is at `y = 1325`! "
-            "Ships/boats MUST sit ON the shimmering water (`y = 1350..1520`) with soft water reflections — NEVER floating in the sky! "
-            "NEVER draw stick figures or thin line-legs: draw sculpted, flowing cloaked silhouettes (broad draped robes/capes via `Path2D`), "
+            "GROUNDING & SILHOUETTE CRAFT (CRITICAL): The sunset horizon/waterline is at `env.H * 0.69`! "
+            "Ships/boats MUST sit ON the shimmering water (`env.H * 0.70..0.79`) with soft water reflections — NEVER floating in the sky! "
+            "NEVER draw stick figures or thin line-legs: use the shared character rigs for people and sculpted `Path2D` forms for creatures and scenery, "
             "dramatic sunbeams (`globalCompositeOperation='lighter'`), and classic Georgia serif chapter titles."
         ),
     ),
@@ -405,7 +407,7 @@ def build_language_prompt_pack(
         f"ACTIVE VISUAL LANGUAGE: `{primary.id}` ({primary.name})",
         f"- Mandatory Backdrop Call: `{primary.backdrop_call}`",
         f"- Art Direction: {primary.art_direction}",
-        "- Primary StudioKit Primitives (already loaded globally — DO NOT redeclare):\n" + primary.primitives,
+        "- Available StudioKit Primitives (already loaded globally — DO NOT redeclare; use only those this shot's content needs):\n" + primary.primitives,
     ]
     if room_theme and primary.id == "cartoon_world":
         parts.append(f"- Preferred Cartoon Setting: `'{room_theme}'`")
@@ -422,12 +424,59 @@ def build_language_prompt_pack(
     parts.append(
         "\nCAMERA, SCREEN-SPACE HUD & LAYOUT GUARANTEES:\n"
         "- `StudioCam.apply(g, env, { x: panX, y: panY, zoom, rot }, depth, (g) => { ... })`: `panX: 0, panY: 0` means zero camera pan; "
-        "drawing coordinates inside the callback are ALWAYS full canvas pixels (`0..1080`, `0..1920`, screen center is `(540, 960)`) — NEVER draw around `(0, 0)`!\n"
+        "drawing coordinates inside the callback are ALWAYS full canvas pixels (`0..env.W`, `0..env.H`, screen center is `(env.W / 2, env.H / 2)`) — NEVER draw around `(0, 0)`!\n"
         "- SCREEN-SPACE HUD RULE: ALWAYS call `StudioKit.titleBanner(...)` and `StudioKit.studioCard(...)` OUTSIDE `StudioCam.apply(...)` "
         "so camera pans/zooms NEVER shift titles or cards off-screen!\n"
-        "- `StudioKit.studioCard` auto-clamps and auto-fits text; keep `w` generous (`640..880`) and space cards >= 40px apart.\n"
+        "- `StudioKit.studioCard` auto-clamps and auto-fits text; keep `w` generous (`env.W * 0.65..0.85`) and space cards >= 40px apart.\n"
         "- `MotionFX.glide(t, [{ t, x, y, scale, rot }, ...])` accepts BOTH object and array keyframes.\n"
         "- PALETTE: Always pass the topic's own `PALETTE` (`{ bg, bg2, ink, primary, accent }`) into `StudioKit.backdrop(...)`.\n"
         "- Pure deterministic JS only: NO `Math.random()`, NO DOM, NO `Date`, NO external image URLs."
     )
     return "\n".join(parts)
+
+
+CONTENT_MODES: tuple[str, ...] = (
+    "story", "human_behavior", "explainer", "history", "data", "motivation", "promo",
+)
+SCENE_LAYOUTS: tuple[str, ...] = ("story_scene", "character_moment", "illustrated_scene", "object_showcase")
+DIAGRAM_LAYOUTS: tuple[str, ...] = (
+    "labeled_cutaway", "cause_effect_flow", "scale_comparison", "zoom_reveal", "split_contrast",
+)
+LAYOUT_TYPES: tuple[str, ...] = SCENE_LAYOUTS + DIAGRAM_LAYOUTS + ("character_explainer",)
+LAYOUT_MENU = "|".join(LAYOUT_TYPES)
+
+_LAYOUT_ALIASES = {
+    "story": "story_scene", "narrative": "story_scene", "scene": "illustrated_scene",
+    "character": "character_moment", "dialogue": "character_moment", "reaction": "character_moment",
+    "illustration": "illustrated_scene", "object": "object_showcase", "hero_object": "object_showcase",
+    "cutaway": "labeled_cutaway", "comparison": "scale_comparison", "flow": "cause_effect_flow",
+}
+
+
+def normalize_content_mode(raw: Any, default: str = "explainer") -> str:
+    key = str(raw or "").strip().lower().replace("-", "_").replace(" ", "_")
+    aliases = {
+        "fiction": "story", "narrative": "story", "fable": "story", "psychology": "human_behavior",
+        "behavior": "human_behavior", "lifestyle": "human_behavior", "science": "explainer",
+        "educational": "explainer", "finance": "data", "motivational": "motivation",
+        "marketing": "promo", "advertisement": "promo", "documentary": "history",
+    }
+    if key in CONTENT_MODES:
+        return key
+    return aliases.get(key, default)
+
+
+def normalize_layout_type(raw: Any, content_mode: str = "explainer", has_characters: bool = False) -> str:
+    """Resolve a shot layout and keep diagram widgets out of story and character scenes."""
+    key = str(raw or "").strip().lower().replace("-", "_").replace(" ", "_")
+    key = _LAYOUT_ALIASES.get(key, key)
+    fallback = "story_scene" if content_mode == "story" else (
+        "character_moment" if has_characters else "illustrated_scene"
+    )
+    if key not in LAYOUT_TYPES:
+        return fallback
+    if content_mode == "story" and key not in SCENE_LAYOUTS:
+        return "story_scene"
+    if has_characters and key in {"labeled_cutaway", "zoom_reveal", "cause_effect_flow", "scale_comparison"}:
+        return "character_explainer"
+    return key

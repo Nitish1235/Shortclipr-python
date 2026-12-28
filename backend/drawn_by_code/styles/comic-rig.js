@@ -2,12 +2,12 @@
    ShortClipr ComicRig — Studio 2D Comic & Cartoon Character Engine
    Pure HTML5 Canvas 2D parametric character rig with:
    - Variable-width tapered comic ink ribbons
-   - 5 sculpted head silhouettes, 7 layered hair styles, 6 tailored outfits
+   - Parametric FaceDNA heads, 11 layered hair styles, 12 tailored outfits
    - 10 broadcast-grade facial expressions (wild-take panic, shock, rage, happy,
      laugh, smug, sad, deadpan, determined, neutral) with dynamic eyes, pinpoint
      pupils, stress veins, bezier brows, tooth-ridge + wavy-tongue mouths & FX
-   - 9 unambiguous semantic body poses + real hands with fingers + held prop hook
-   - Canonical 440px height at scale=1.0, (x, y) at bottom of feet
+   - 15 unambiguous semantic body poses + real hands with fingers + held prop hook
+   - Canonical ~460px height at scale=1.0, (x, y) at bottom of feet
    - Zero g.clip() inside faces (100% painter's-order cel shading)
    ============================================================================ */
 (function (root) {
@@ -19,14 +19,38 @@
 
     /* ── Color Helpers ── */
     function parseHex(hex) {
-        const s = String(hex || '#888888').replace('#', '').trim();
-        if (s.length === 3) {
+        const raw = String(hex || '#888888').trim();
+        const rgb = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(raw);
+        if (rgb) return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])].map((c) => clamp(Math.round(c), 0, 255));
+        const s = raw.replace('#', '');
+        if (/^[0-9a-f]{3}$/i.test(s)) {
             return [parseInt(s[0] + s[0], 16), parseInt(s[1] + s[1], 16), parseInt(s[2] + s[2], 16)];
         }
-        if (s.length >= 6) {
+        if (/^[0-9a-f]{6}([0-9a-f]{2})?$/i.test(s)) {
             return [parseInt(s.slice(0, 2), 16), parseInt(s.slice(2, 4), 16), parseInt(s.slice(4, 6), 16)];
         }
         return [136, 136, 136];
+    }
+
+    function mixHex(a, b, u) {
+        const ca = parseHex(a), cb = parseHex(b);
+        return `rgb(${Math.round(lerp(ca[0], cb[0], u))},${Math.round(lerp(ca[1], cb[1], u))},${Math.round(lerp(ca[2], cb[2], u))})`;
+    }
+
+    const key = (v) => String(v || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+    const has = (obj, k) => Object.prototype.hasOwnProperty.call(obj, k);
+    const numOr = (v, fb) => (v !== null && v !== '' && v !== undefined && Number.isFinite(Number(v)) ? Number(v) : fb);
+
+    // Accept radians, or degrees when a caller clearly meant degrees, then bound the joint.
+    function angle(v, limit) {
+        let a = numOr(v, 0);
+        if (Math.abs(a) > Math.PI * 1.01) a = a * Math.PI / 180;
+        return clamp(a, -limit, limit);
+    }
+
+    function facingOf(v) {
+        if (typeof v === 'string') return ['left', 'l', '-1', 'west'].includes(v.trim().toLowerCase()) ? -1 : 1;
+        return Number(v) < 0 ? -1 : 1;
     }
 
     function shadeHex(hex, factor) {
@@ -161,14 +185,39 @@
     const POSES = {
         idle:          { aL: 0.16, eL: -0.14, aR: 0.16, eR:  0.14, handL: 'open',       handR: 'open' },
         hold_prop:     { aL: 0.22, eL: -0.18, aR: 0.92, eR: -0.72, handL: 'open',       handR: 'grip' },
-        hands_on_head: { aL: 2.02, eL:  1.88, aR: 2.02, eR: -1.88, handL: 'panic_grip', handR: 'panic_grip' },
+        hands_on_head: { aL: 2.20, eL:  1.70, aR: 2.20, eR: -1.70, handL: 'panic_grip', handR: 'panic_grip' },
         point:         { aL: 0.20, eL: -0.18, aR: 1.52, eR: -0.08, handL: 'fist',       handR: 'point' },
         hands_up:      { aL: 2.52, eL:  0.22, aR: 2.52, eR: -0.22, handL: 'open',       handR: 'open' },
         hands_on_hips: { aL: 0.78, eL: -1.32, aR: 0.78, eR:  1.32, handL: 'fist',       handR: 'fist' },
         walk:          { aL: 0.32, eL: -0.24, aR: 0.32, eR:  0.24, handL: 'open',       handR: 'open' },
         recoil:        { aL: 1.48, eL:  1.05, aR: 1.48, eR: -1.05, handL: 'open',       handR: 'open' },
         shrug:         { aL: 1.15, eL:  1.22, aR: 1.15, eR: -1.22, handL: 'open',       handR: 'open' },
+        wave:          { aL: 0.16, eL: -0.14, aR: 1.45, eR: -1.35, handL: 'open',       handR: 'open' },
+        talk:          { aL: 0.18, eL: -0.20, aR: 0.42, eR: -1.55, handL: 'open',       handR: 'open' },
+        think:         { aL: 0.25, eL: -1.75, aR: 0.12, eR:  2.72, handL: 'fist',       handR: 'fist', reachR: 34 },
+        reach:         { aL: 0.20, eL: -0.20, aR: 1.30, eR: -0.20, handL: 'open',       handR: 'open' },
+        cheer:         { aL: 2.35, eL:  0.55, aR: 2.35, eR: -0.55, handL: 'fist',       handR: 'fist' },
+        run:           { aL: 0.45, eL: -0.90, aR: 0.45, eR:  0.90, handL: 'fist',       handR: 'fist' },
     };
+    const POSE_ALIASES = {
+        stand: 'idle', standing: 'idle', rest: 'idle', neutral: 'idle', relaxed: 'idle',
+        hold: 'hold_prop', holding: 'hold_prop', carry: 'hold_prop', holding_prop: 'hold_prop',
+        panic: 'hands_on_head', despair: 'hands_on_head', hands_on_face: 'hands_on_head',
+        pointing: 'point', present: 'reach', presenting: 'reach', show: 'reach', give: 'reach', offer: 'reach',
+        celebrate: 'cheer', cheering: 'cheer', victory: 'cheer', excited: 'cheer',
+        surrender: 'hands_up', arms_up: 'hands_up', hands_up_high: 'hands_up',
+        akimbo: 'hands_on_hips', confident: 'hands_on_hips',
+        walking: 'walk', stroll: 'walk', running: 'run', sprint: 'run',
+        startled: 'recoil', surprised: 'recoil', flinch: 'recoil',
+        shrugging: 'shrug', confused: 'shrug', waving: 'wave', greet: 'wave', hello: 'wave',
+        talking: 'talk', speak: 'talk', speaking: 'talk', explain: 'talk', explaining: 'talk', gesture: 'talk',
+        thinking: 'think', ponder: 'think', pondering: 'think', reaching: 'reach',
+    };
+    function poseOf(v) {
+        const k = key(v);
+        if (has(POSES, k)) return k;
+        return has(POSE_ALIASES, k) ? POSE_ALIASES[k] : 'idle';
+    }
 
     /* ── 5. 10 Broadcast-Grade Facial Expressions ── */
     const EXPRS = {
@@ -182,7 +231,29 @@
         sad:        { eyeW: 1.0,  eyeH: 0.96, pupilS: 1.08, lidTop: 0.18, lidBot: 0.10, browY: -8,  browSlant: -0.40, mouth: 'frown',   veins: false, sweat: true,  blush: 0.22, dreadShadow: 0.16, angerVein: false },
         deadpan:    { eyeW: 1.0,  eyeH: 0.60, pupilS: 0.85, lidTop: 0.48, lidBot: 0.0,  browY:  2,  browSlant:  0.0,  mouth: 'flat',    veins: false, sweat: false, blush: 0.0,  dreadShadow: 0.0,  angerVein: false },
         determined: { eyeW: 1.04, eyeH: 0.82, pupilS: 0.88, lidTop: 0.22, lidBot: 0.10, browY:  5,  browSlant:  0.34, mouth: 'grit',    veins: false, sweat: false, blush: 0.12, dreadShadow: 0.08, angerVein: false },
+        curious:    { eyeW: 1.06, eyeH: 1.08, pupilS: 1.10, lidTop: 0.0,  lidBot: 0.0,  browY: -8,  browSlant: -0.10, mouth: 'neutral', veins: false, sweat: false, blush: 0.18, dreadShadow: 0.0,  angerVein: false, asymBrow: true },
+        worried:    { eyeW: 1.06, eyeH: 1.06, pupilS: 0.80, lidTop: 0.0,  lidBot: 0.06, browY: -8,  browSlant: -0.42, mouth: 'frown',   veins: false, sweat: true,  blush: 0.10, dreadShadow: 0.10, angerVein: false },
+        angry:      { eyeW: 1.02, eyeH: 0.84, pupilS: 0.80, lidTop: 0.26, lidBot: 0.08, browY:  7,  browSlant:  0.50, mouth: 'frown',   veins: false, sweat: false, blush: 0.24, dreadShadow: 0.10, angerVein: false },
     };
+    const EXPR_ALIASES = {
+        calm: 'neutral', normal: 'neutral', idle: 'neutral', default: 'neutral', serious: 'deadpan',
+        smile: 'happy', smiling: 'happy', joy: 'happy', joyful: 'happy', excited: 'happy', cheerful: 'happy',
+        proud: 'smug', confident: 'smug', smirk: 'smug', sly: 'smug',
+        laughing: 'laugh', amused: 'laugh',
+        surprised: 'shock', surprise: 'shock', shocked: 'shock', amazed: 'shock', astonished: 'shock',
+        scared: 'panic', terrified: 'panic', afraid: 'panic', fear: 'panic', frightened: 'panic', panicked: 'panic', horrified: 'panic',
+        furious: 'rage', mad: 'angry', annoyed: 'angry', frustrated: 'angry', irritated: 'angry',
+        crying: 'sad', upset: 'sad', disappointed: 'sad', sorrow: 'sad', grief: 'sad', lonely: 'sad',
+        bored: 'deadpan', tired: 'deadpan', sleepy: 'deadpan', unimpressed: 'deadpan', blank: 'deadpan',
+        focused: 'determined', brave: 'determined', resolute: 'determined', intense: 'determined',
+        thinking: 'curious', thoughtful: 'curious', confused: 'curious', puzzled: 'curious', intrigued: 'curious', skeptical: 'curious',
+        nervous: 'worried', anxious: 'worried', concerned: 'worried', uneasy: 'worried', worried_face: 'worried',
+    };
+    function exprOf(v) {
+        const k = key(v);
+        if (has(EXPRS, k)) return k;
+        return has(EXPR_ALIASES, k) ? EXPR_ALIASES[k] : 'neutral';
+    }
 
     /* ── Helper: Real Articulated Comic Hand (Palm + Thumb + Fingers) ── */
     function drawHand(g, kind, skin, skinShade, ink, inkW, mirror = 1) {
@@ -285,7 +356,22 @@
     }
 
     /* ── Helper: Layered Hair (Back Layer & Front Bangs/Tufts) ── */
-    function drawHairBack(g, style, hair, hairDark, ink, inkW) {
+    const HAIR_STYLES = ['short_messy', 'spiky', 'pompadour', 'swept', 'bob', 'long_wavy', 'curly', 'bun', 'bun_bangs', 'ponytail', 'bald'];
+    const HAIR_ALIASES = {
+        short: 'short_messy', messy: 'short_messy', buzz: 'short_messy', crew: 'short_messy', crew_cut: 'short_messy',
+        long: 'long_wavy', wavy: 'long_wavy', long_straight: 'long_wavy', flowing: 'long_wavy',
+        afro: 'curly', curls: 'curly', top_knot: 'bun', topknot: 'bun', buns: 'bun',
+        pigtail: 'ponytail', pigtails: 'ponytail', braid: 'ponytail', braids: 'ponytail',
+        side_part: 'swept', parted: 'swept', slicked: 'pompadour', slick: 'pompadour', quiff: 'pompadour',
+        none: 'bald', shaved: 'bald', spikey: 'spiky',
+    };
+    function hairOf(v) {
+        const k = key(v);
+        if (HAIR_STYLES.includes(k)) return k;
+        return has(HAIR_ALIASES, k) ? HAIR_ALIASES[k] : 'short_messy';
+    }
+
+    function drawHairBack(g, style, hair, hairDark, ink, inkW, hatted = false) {
         g.save();
         g.fillStyle = hairDark;
         g.strokeStyle = ink;
@@ -293,8 +379,9 @@
         g.lineCap = 'round';
         g.lineJoin = 'round';
 
-        if (style === 'bun_bangs') {
+        if (style === 'bun_bangs' || style === 'bun') {
             // High messy cartoon bun on top-right + back volume (inspired by modern-expressive-cartoon!)
+            if (!hatted) {
             g.fillStyle = hair;
             g.beginPath();
             g.arc(38, -116, 34, 0, Math.PI * 2);
@@ -307,6 +394,7 @@
             g.beginPath();
             g.arc(38, -116, 34, 0, Math.PI * 2);
             g.stroke();
+            }
             // Back hair base behind ears
             g.fillStyle = hairDark;
             g.beginPath();
@@ -314,6 +402,7 @@
             g.bezierCurveTo(-72, -30, -64, 8, -46, 18);
             g.lineTo(48, 18);
             g.bezierCurveTo(66, 8, 72, -30, 64, -74);
+            g.bezierCurveTo(60, -130, -60, -130, -64, -74);
             g.closePath();
             g.fill();
             g.stroke();
@@ -324,6 +413,7 @@
             g.quadraticCurveTo(-30, 56, 0, 68);
             g.quadraticCurveTo(32, 56, 64, 68);
             g.bezierCurveTo(80, 36, 84, -20, 68, -78);
+            g.bezierCurveTo(64, -140, -64, -140, -68, -78);
             g.closePath();
             g.fill();
             g.stroke();
@@ -333,6 +423,7 @@
             g.bezierCurveTo(-78, -28, -74, 14, -54, 24);
             g.lineTo(54, 24);
             g.bezierCurveTo(74, 14, 78, -28, 68, -76);
+            g.bezierCurveTo(64, -136, -64, -136, -68, -76);
             g.closePath();
             g.fill();
             g.stroke();
@@ -340,12 +431,28 @@
             g.fillStyle = hair;
             const puffs = [[-56, -78, 28], [-64, -46, 26], [-58, -12, 24], [56, -78, 28], [64, -46, 26], [58, -12, 24], [0, -104, 34], [-34, -96, 30], [34, -96, 30]];
             for (const [px, py, pr] of puffs) {
+                if (hatted && py < -70) continue;
                 g.beginPath();
                 g.arc(px, py, pr, 0, Math.PI * 2);
                 g.fill();
                 g.stroke();
             }
-        } else if (style === 'spiky') {
+        } else if (style === 'ponytail') {
+            g.fillStyle = hair;
+            g.beginPath();
+            g.moveTo(40, -100);
+            g.bezierCurveTo(110, -120, 108, -30, 86, 30);
+            g.bezierCurveTo(80, 44, 70, 40, 70, 26);
+            g.bezierCurveTo(78, -20, 70, -60, 40, -70);
+            g.closePath();
+            g.fill();
+            g.stroke();
+            g.fillStyle = hairDark;
+            g.beginPath();
+            g.ellipse(62, -92, 10, 13, 0.5, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+        } else if (style === 'spiky' && !hatted) {
             g.fillStyle = hair;
             g.beginPath();
             g.moveTo(-66, -54);
@@ -366,7 +473,7 @@
         g.restore();
     }
 
-    function drawHairFront(g, style, hair, hairDark, hairLight, ink, inkW) {
+    function drawHairFront(g, style, hair, hairDark, hairLight, ink, inkW, hatted = false) {
         g.save();
         g.fillStyle = hair;
         g.strokeStyle = ink;
@@ -399,11 +506,48 @@
             g.fill();
             g.stroke();
             // Stray expressive cowlick tufts on top
+            if (!hatted) {
+                g.beginPath();
+                g.moveTo(-26, -132);
+                g.quadraticCurveTo(-36, -148, -16, -140);
+                g.moveTo(14, -134);
+                g.quadraticCurveTo(22, -150, 34, -136);
+                g.stroke();
+            }
+        } else if (style === 'bun' || style === 'ponytail') {
             g.beginPath();
-            g.moveTo(-26, -132);
-            g.quadraticCurveTo(-36, -148, -16, -140);
-            g.moveTo(14, -134);
-            g.quadraticCurveTo(22, -150, 34, -136);
+            g.moveTo(-64, -74);
+            g.bezierCurveTo(-68, -118, -32, -134, 0, -134);
+            g.bezierCurveTo(34, -134, 68, -118, 64, -74);
+            g.quadraticCurveTo(56, -84, 50, -92);
+            g.quadraticCurveTo(24, -104, 0, -100);
+            g.quadraticCurveTo(-24, -104, -50, -92);
+            g.quadraticCurveTo(-56, -84, -64, -74);
+            g.closePath();
+            g.fill();
+            g.stroke();
+            g.strokeStyle = hairDark;
+            g.lineWidth = inkW * 0.5;
+            g.beginPath();
+            g.moveTo(0, -100);
+            g.quadraticCurveTo(4, -116, 10, -130);
+            g.stroke();
+        } else if (style === 'swept') {
+            g.beginPath();
+            g.moveTo(-64, -76);
+            g.bezierCurveTo(-70, -120, -30, -142, 8, -138);
+            g.bezierCurveTo(46, -134, 72, -114, 64, -74);
+            g.quadraticCurveTo(58, -86, 44, -88);
+            g.quadraticCurveTo(10, -84, -24, -106);
+            g.quadraticCurveTo(-44, -96, -54, -84);
+            g.closePath();
+            g.fill();
+            g.stroke();
+            g.strokeStyle = hairDark;
+            g.lineWidth = inkW * 0.5;
+            g.beginPath();
+            g.moveTo(-24, -106);
+            g.quadraticCurveTo(-20, -122, -10, -132);
             g.stroke();
         } else if (style === 'spiky') {
             g.beginPath();
@@ -478,53 +622,125 @@
                 ? { headWidth: 0.92, headHeight: 1.12, jawWidth: 0.62, cheekFullness: 1.04, chinRoundness: 0.62, eyeShape: 'wide_oval', eyeScaleX: 0.72, eyeScaleY: 0.82, eyeTilt: 0, eyeSpacing: 0.92, noseShape: 'button', browWeight: 0.95, renderStyle: 'painterly_soft' }
             : { headWidth: 1.0, headHeight: 1.0, jawWidth: 0.70, cheekFullness: 1.06, chinRoundness: 0.58, eyeShape: 'round', eyeScaleX: 1.0, eyeScaleY: 1.0, eyeTilt: 0, eyeSpacing: 1.0, noseShape: 'button', browWeight: 1.0, renderStyle: 'cel_ink' };
 
-        const num = (v, fb, lo, hi) => clamp(Number.isFinite(Number(v)) ? Number(v) : fb, lo, hi);
+        const num = (v, fb, lo, hi) => clamp(numOr(v, fb), lo, hi);
+        const glassesRaw = d.glasses ?? s.glasses ?? 'none';
+        const glasses = glassesRaw === true ? 'square' : (glassesRaw ? key(glassesRaw) : 'none');
+        const hat = key(d.hat || s.hat || 'none');
+        const rs = key(d.renderStyle || s.renderStyle || base.renderStyle);
         return {
             headWidth: num(d.headWidth, base.headWidth, 0.76, 1.24),
             headHeight: num(d.headHeight, base.headHeight, 0.84, 1.26),
             jawWidth: num(d.jawWidth, base.jawWidth, 0.28, 1.08),
             cheekFullness: num(d.cheekFullness, base.cheekFullness, 0.65, 1.30),
             chinRoundness: num(d.chinRoundness, base.chinRoundness, 0.0, 1.0),
-            eyeShape: String(d.eyeShape || base.eyeShape).toLowerCase(),
-            eyeScaleX: num(d.eyeScaleX, base.eyeScaleX, 0.55, 1.38),
-            eyeScaleY: num(d.eyeScaleY, base.eyeScaleY, 0.45, 1.38),
+            eyeShape: key(d.eyeShape || base.eyeShape),
+            eyeScaleX: num(d.eyeScaleX ?? d.eyeSize, base.eyeScaleX, 0.55, 1.38),
+            eyeScaleY: num(d.eyeScaleY ?? d.eyeSize, base.eyeScaleY, 0.45, 1.38),
             eyeTilt: num(d.eyeTilt, base.eyeTilt, -0.24, 0.24),
             eyeSpacing: num(d.eyeSpacing, base.eyeSpacing, 0.78, 1.24),
-            noseShape: String(d.noseShape || base.noseShape).toLowerCase(),
+            noseShape: key(d.noseShape || d.noseStyle || base.noseShape),
             browWeight: num(d.browWeight, base.browWeight, 0.45, 2.0),
             wrinkles: num(d.wrinkles ?? s.wrinkles, 0, 0, 1),
-            mustache: String(d.mustache || s.mustache || 'none').toLowerCase(),
-            beard: String(d.beard || s.beard || 'none').toLowerCase(),
-            glasses: d.glasses ?? s.glasses ?? 'none',
-            hat: String(d.hat || s.hat || 'none').toLowerCase(),
-            hatColor: d.hatColor || s.hatColor || '#ffffff',
+            mustache: key(d.mustache || s.mustache || 'none'),
+            beard: key(d.beard || s.beard || 'none'),
+            glasses,
+            glassesColor: d.glassesColor || s.glassesColor || '',
+            hat: HATS.includes(hat) ? hat : 'none',
+            hatColor: d.hatColor || s.hatColor || (hat === 'crown' ? '#facc15' : '#ffffff'),
             freckles: Boolean(d.freckles ?? s.freckles),
-            renderStyle: String(d.renderStyle || base.renderStyle).toLowerCase(),
+            renderStyle: has(RENDER_STYLES, rs) ? rs : (has(RENDER_ALIASES, rs) ? RENDER_ALIASES[rs] : 'cel_ink'),
         };
+    }
+
+    const HATS = ['toque', 'beanie', 'fedora', 'cap', 'crown', 'hood', 'helmet', 'wizard'];
+    // ink: outline multiplier, tint/tintAmt: colour wash, rim: edge light
+    const RENDER_STYLES = {
+        cel_ink:        { ink: 1.0,  max: 99 },
+        anime_crisp:    { ink: 0.85, max: 99 },
+        editorial_flat: { ink: 0.42, max: 2.2 },
+        painterly_soft: { ink: 0.68, max: 3.4, soft: true },
+        noir:           { ink: 0.70, max: 3.6, tint: '#141210', tintAmt: 0.62, rim: '#F5DEB3' },
+        paper:          { ink: 0.40, max: 2.0, tint: '#F3E6CC', tintAmt: 0.12 },
+        sketch:         { ink: 0.62, max: 3.2, tint: '#FFFFFF', tintAmt: 0.38 },
+        blueprint:      { ink: 0.55, max: 2.8, tint: '#0F335E', tintAmt: 0.72, line: '#BAE6FD' },
+        silhouette:     { ink: 0.45, max: 2.4, tint: '#130B1D', tintAmt: 0.80, rim: '#F4C078' },
+        glow:           { ink: 0.50, max: 2.6, rim: '#E0F2FE' },
+    };
+    const RENDER_ALIASES = {
+        storybook: 'painterly_soft', painterly: 'painterly_soft', soft: 'painterly_soft',
+        flat: 'editorial_flat', editorial: 'editorial_flat', minimal: 'editorial_flat',
+        anime: 'anime_crisp', comic: 'cel_ink', cartoon: 'cel_ink',
+        paper_cutout: 'paper', whiteboard: 'sketch', ink: 'sketch', blueprint_schematic: 'blueprint',
+        noir_documentary: 'noir', storybook_myth: 'silhouette', tech_glass: 'glow', cosmos: 'glow',
+    };
+    function styleInkW(spec, rs) {
+        const baseInkW = Number(spec.inkWidth) || 5.2;
+        const st = RENDER_STYLES[rs] || RENDER_STYLES.cel_ink;
+        return Math.min(st.max, baseInkW * st.ink);
+    }
+    function tintSpec(spec) {
+        const dna = resolveFaceDNA(spec);
+        const st = RENDER_STYLES[dna.renderStyle];
+        if (!st.tint && !st.line && !st.rim) return spec;
+        const out = Object.assign({}, spec);
+        const defaults = { skin: '#f4c29f', hair: '#2f4b7c', iris: '#3b7dd8', shirt: spec.topColor || '#3b82f6', accent: '#facc15', pants: spec.bottomColor || '#2d3748', shoe: '#dc2626' };
+        if (st.tint) {
+            for (const k of Object.keys(defaults)) {
+                const amt = (k === 'skin' && st.tintAmt > 0.5 && dna.renderStyle === 'noir') ? st.tintAmt * 0.7 : st.tintAmt;
+                out[k] = mixHex(spec[k] || defaults[k], st.tint, amt);
+            }
+            if (spec.skinShade) out.skinShade = mixHex(spec.skinShade, st.tint, st.tintAmt);
+            out.dna = Object.assign({}, spec.dna || {}, { hatColor: mixHex(dna.hatColor, st.tint, st.tintAmt) });
+        }
+        if (st.line) out.ink = st.line;
+        if (st.rim) out.rim = spec.rim || st.rim;
+        return out;
+    }
+
+    // Hair art is authored for a default skull; fit it to this skull's width and crown.
+    function withHairFit(g, dna, fn) {
+        const templeY = -82 * dna.headHeight;
+        g.save();
+        g.translate(0, templeY);
+        g.scale(dna.headWidth * lerp(1, dna.cheekFullness, 0.35), dna.headHeight);
+        g.translate(0, 82);
+        fn();
+        g.restore();
+    }
+
+    function headInk(spec, dna, ink) {
+        const skin = spec.skin || '#f4c29f';
+        const st = RENDER_STYLES[dna.renderStyle];
+        return { inkW: styleInkW(spec, dna.renderStyle), lineInk: st.soft ? shadeHex(skin, -0.52) : ink };
+    }
+
+    function drawHeadBack(g, spec, ink) {
+        const dna = resolveFaceDNA(spec);
+        const hairStyle = hairOf(spec.hairStyle);
+        if (hairStyle === 'bald') return;
+        const hair = spec.hair || '#2f4b7c';
+        const { inkW, lineInk } = headInk(spec, dna, ink);
+        const hatted = dna.hat !== 'none' && dna.hat !== 'crown';
+        withHairFit(g, dna, () => drawHairBack(g, hairStyle, hair, shadeHex(hair, -0.26), lineInk, inkW, hatted));
     }
 
     function drawHead(g, spec, acting, ink) {
         const dna = resolveFaceDNA(spec);
-        const hairStyle = spec.hairStyle || 'short_messy';
+        const hairStyle = hairOf(spec.hairStyle);
+        const hatted = dna.hat !== 'none' && dna.hat !== 'crown';
         const skin = spec.skin || '#f4c29f';
         const skinShade = spec.skinShade || shadeHex(skin, -0.18);
         const hair = spec.hair || '#2f4b7c';
         const hairDark = shadeHex(hair, -0.26);
         const hairLight = shadeHex(hair, 0.34);
         const irisColor = spec.iris || '#3b7dd8';
-        const baseInkW = Number(spec.inkWidth) || 5.2;
-        const inkW = dna.renderStyle === 'editorial_flat'
-            ? Math.min(2.2, baseInkW * 0.42)
-            : dna.renderStyle === 'painterly_soft'
-                ? Math.min(3.4, baseInkW * 0.68)
-                : baseInkW;
-        const lineInk = dna.renderStyle === 'painterly_soft' ? shadeHex(skin, -0.52) : ink;
+        const { inkW, lineInk } = headInk(spec, dna, ink);
 
-        const exprKey = String(acting.expr || 'neutral').toLowerCase();
-        const ex = EXPRS[exprKey] || EXPRS.neutral;
+        const exprKey = exprOf(acting.expr);
+        const ex = EXPRS[exprKey];
         const t = Number(acting.t) || 0;
-        const eyeScale = Number.isFinite(acting.eyeScale) ? acting.eyeScale : 1;
-        const pupilScale = Number.isFinite(acting.pupilScale) ? acting.pupilScale : 1;
+        const eyeScale = clamp(numOr(acting.eyeScale, 1), 0.6, 1.4);
+        const pupilScale = clamp(numOr(acting.pupilScale, 1), 0.2, 1.6);
         let blink = Number.isFinite(acting.blink) ? clamp(acting.blink, 0, 1) : 0;
         if (!Number.isFinite(acting.blink) && t > 0 && !ex.arcEyes && exprKey !== 'shock' && exprKey !== 'panic') {
             const phase = (t + (Number(acting._seed) || 0)) % 3.2;
@@ -534,13 +750,13 @@
         }
         const lookX = clamp(Number(acting.lookX) || 0, -1, 1);
         const lookY = clamp(Number(acting.lookY) || 0, -1, 1);
-        const browTilt = Number(acting.browTilt) || 0;
+        const browTilt = clamp(numOr(acting.browTilt, 0), -0.6, 0.6);
         const speakWave = acting.speaking
             ? clamp(0.18 + Math.abs(Math.sin(t * 11.5) * 0.48 + Math.sin(t * 23.0) * 0.24), 0, 0.88)
             : 0;
         const mouthOpen = clamp(Math.max(Number(acting.mouthOpen) || 0, speakWave), 0, 1);
         const jawDrop = clamp(Number(acting.jawDrop) || 0, 0, 1);
-        const jawStretch = (ex.mouth === 'scream' ? 18 : ex.mouth === 'shock' ? 12 : 0) + jawDrop * 22;
+        const jawStretch = (ex.mouth === 'scream' ? 22 : ex.mouth === 'shock' ? 14 : 0) + jawDrop * 22 + (mouthOpen > 0.58 ? 8 : 0);
 
         // Parametric skull geometry & computed anatomical anchors
         const hw = 58 * dna.headWidth;
@@ -550,15 +766,21 @@
         const jawX = hw * dna.jawWidth;
         const chinY = 16 * dna.headHeight + jawStretch;
         const chinFlatX = jawX * 0.55 * dna.chinRoundness;
-        const earX = hw + 2;
+        const earX = lerp(hw, cheekX, 0.6) + 1;
+        const crownY = templeY + (topY - templeY) * 0.75;
 
         g.save();
         g.lineCap = 'round';
         g.lineJoin = 'round';
 
-        // 1. Back Hair Layer
-        if (hairStyle !== 'bald') {
-            drawHairBack(g, hairStyle, hair, hairDark, lineInk, inkW);
+        // 1. Back hair is drawn behind the torso by drawCharacter.
+        if (dna.hat === 'hood') {
+            g.fillStyle = shadeHex(dna.hatColor, -0.25);
+            g.strokeStyle = lineInk;
+            g.lineWidth = inkW;
+            g.beginPath();
+            g.ellipse(0, (crownY + chinY) * 0.5, hw + 16, (chinY - crownY) * 0.5 + 14, 0, 0, Math.PI * 2);
+            g.fill(); g.stroke();
         }
 
         // 2. Sculpted Ears anchored cleanly to skull width
@@ -655,6 +877,7 @@
             g.fillStyle = `rgba(235, 96, 106, ${ex.blush * (dna.eyeShape === 'narrow' ? 0.45 : 1)})`;
             g.beginPath();
             g.ellipse(-hw * 0.56, -30, 12, 7, -0.1, 0, Math.PI * 2);
+            g.moveTo(hw * 0.56 + 12, -30);
             g.ellipse(hw * 0.56, -30, 12, 7, 0.1, 0, Math.PI * 2);
             g.fill();
         }
@@ -688,12 +911,17 @@
         g.stroke();
 
         // 4. Parametric Eyes (driven by dna.eyeShape + eyeScaleX/Y + eyeTilt + eyeSpacing)
-        const eyeY = -54;
-        const eyeOffset = 22.5 * dna.eyeSpacing * clamp(dna.headWidth, 0.86, 1.12);
+        const eyeY = -54 * lerp(1, dna.headHeight, 0.5);
+        const faceHalf = Math.min(hw, cheekX) * 0.90;
         const baseRx = dna.eyeShape === 'minimal_dot' ? 8.5 : dna.eyeShape === 'wide_oval' ? 16 : 21;
         const baseRy = dna.eyeShape === 'minimal_dot' ? 10.5 : dna.eyeShape === 'narrow' ? 13 : 20;
-        const rx = baseRx * dna.eyeScaleX * ex.eyeW * eyeScale;
-        const ry = Math.max(2.5, baseRy * dna.eyeScaleY * ex.eyeH * eyeScale * (1 - blink * 0.92));
+        const rawRx = baseRx * dna.eyeScaleX * ex.eyeW * eyeScale;
+        const rawRy = baseRy * dna.eyeScaleY * ex.eyeH * eyeScale;
+        const eyeOffset = clamp(23.5 * dna.eyeSpacing * dna.headWidth, 16, faceHalf * 0.58);
+        const rx = Math.min(rawRx, eyeOffset - 3.5, faceHalf - eyeOffset);
+        const fit = rx / Math.max(1, rawRx);
+        const openRy = Math.min(rawRy * lerp(1, fit, 0.6), 24);
+        const ry = Math.max(2.5, openRy * (1 - blink * 0.92));
 
         // Reuse existing eye renderer keyed cleanly off dna.eyeShape
         const faceStyle =
@@ -732,6 +960,7 @@
                 // Sleek angled almond anime eye + thick sweeping upper lash + gradient iris + dual sparkle
                 g.translate(exX, eyeY);
                 g.rotate(side * (-0.09 + (dna.eyeTilt || 0)));
+                g.scale(side, 1);
                 g.fillStyle = '#ffffff';
                 g.beginPath();
                 g.moveTo(-rx, 2);
@@ -741,7 +970,7 @@
                 g.fill();
 
                 // Tall glossy anime iris
-                const ix = lookX * rx * 0.25;
+                const ix = side * lookX * rx * 0.25;
                 const iy = lookY * ry * 0.2;
                 const irW = rx * 0.48 * clamp(ex.pupilS * pupilScale, 0.28, 1.15);
                 const irH = ry * 0.76 * clamp(ex.pupilS * pupilScale, 0.28, 1.15);
@@ -761,6 +990,7 @@
                 g.fillStyle = '#ffffff';
                 g.beginPath();
                 g.arc(ix - irW * 0.36, iy - irH * 0.36, Math.max(2.6, irW * 0.32), 0, Math.PI * 2);
+                g.moveTo(ix + irW * 0.30 + Math.max(1.6, irW * 0.16), iy + irH * 0.30);
                 g.arc(ix + irW * 0.30, iy + irH * 0.30, Math.max(1.6, irW * 0.16), 0, Math.PI * 2);
                 g.fill();
 
@@ -769,7 +999,7 @@
                 g.lineWidth = inkW * 1.15;
                 g.beginPath();
                 g.moveTo(-rx - 2, 2);
-                g.quadraticCurveTo(0, -ry * 1.32, rx + side * 4, -4);
+                g.quadraticCurveTo(0, -ry * 1.32, rx + 4, -4);
                 g.stroke();
                 g.lineWidth = inkW * 0.45;
                 g.beginPath();
@@ -782,8 +1012,8 @@
                 g.strokeStyle = ink;
                 g.lineWidth = inkW * 0.78;
                 g.beginPath();
-                g.moveTo(exX - rx, eyeY - ry * 0.55);
-                g.lineTo(exX + rx, eyeY - ry * 0.75);
+                g.moveTo(exX - rx, eyeY - ry * (side < 0 ? 0.75 : 0.45));
+                g.lineTo(exX + rx, eyeY - ry * (side < 0 ? 0.45 : 0.75));
                 g.lineTo(exX + rx * 0.82, eyeY + ry * 0.85);
                 g.lineTo(exX - rx * 0.82, eyeY + ry * 0.85);
                 g.closePath();
@@ -802,8 +1032,8 @@
                 g.strokeStyle = ink;
                 g.lineWidth = inkW * 0.82;
                 g.beginPath();
-                g.moveTo(exX - rx, eyeY - ry * 0.55);
-                g.lineTo(exX + rx, eyeY - ry * 0.75);
+                g.moveTo(exX - rx, eyeY - ry * (side < 0 ? 0.75 : 0.45));
+                g.lineTo(exX + rx, eyeY - ry * (side < 0 ? 0.45 : 0.75));
                 g.lineTo(exX + rx * 0.82, eyeY + ry * 0.85);
                 g.lineTo(exX - rx * 0.82, eyeY + ry * 0.85);
                 g.closePath();
@@ -830,8 +1060,8 @@
                     g.stroke();
                 }
 
-                const px = exX + lookX * rx * 0.32;
-                const py = eyeY + lookY * ry * 0.25;
+                const px = exX + lookX * rx * 0.28;
+                const py = eyeY + lookY * ry * 0.22;
                 const pRatio = clamp(ex.pupilS * pupilScale, 0.14, 1.25);
 
                 if (pRatio < 0.42) {
@@ -849,17 +1079,18 @@
                     g.fillStyle = '#ffffff';
                     g.beginPath();
                     g.arc(px - ir * 0.34, py - ir * 0.34, Math.max(2.4, ir * 0.30), 0, Math.PI * 2);
+                    g.moveTo(px + ir * 0.26 + Math.max(1.4, ir * 0.14), py + ir * 0.28);
                     g.arc(px + ir * 0.26, py + ir * 0.28, Math.max(1.4, ir * 0.14), 0, Math.PI * 2);
                     g.fill();
                 }
 
+                const lidA = Math.asin(clamp(ex.lidTop * 2 - 1, -1, 1));
+                const lidY = eyeY + ry * Math.sin(lidA);
+                const lidX = rx * Math.cos(lidA);
                 if (ex.lidTop > 0.02) {
-                    const lidY = eyeY - ry + ry * 2 * ex.lidTop;
                     g.fillStyle = skin;
                     g.beginPath();
-                    g.ellipse(exX, eyeY, rx + 1, ry + 1, 0, Math.PI, Math.PI * 2);
-                    g.lineTo(exX + rx + 1, lidY);
-                    g.lineTo(exX - rx - 1, lidY);
+                    g.ellipse(exX, eyeY, rx + 0.8, ry + 0.8, 0, Math.PI - lidA, Math.PI * 2 + lidA);
                     g.closePath();
                     g.fill();
                 }
@@ -871,11 +1102,10 @@
                 g.stroke();
 
                 if (ex.lidTop > 0.02) {
-                    const lidY = eyeY - ry + ry * 2 * ex.lidTop;
                     g.lineWidth = inkW * 0.85;
                     g.beginPath();
-                    g.moveTo(exX - rx * 0.96, lidY);
-                    g.lineTo(exX + rx * 0.96, lidY);
+                    g.moveTo(exX - lidX, lidY);
+                    g.lineTo(exX + lidX, lidY);
                     g.stroke();
                 }
 
@@ -889,7 +1119,7 @@
                     g.lineWidth = inkW * 0.55;
                     g.beginPath();
                     g.moveTo(exX + side * (rx - 1), eyeY - 4);
-                    g.lineTo(exX + side * (rx + 8), eyeY - 9);
+                    g.lineTo(exX + side * Math.min(rx + 7, hw - eyeOffset), eyeY - 9);
                     g.stroke();
                 }
             }
@@ -901,28 +1131,32 @@
             g.save();
             g.strokeStyle = spec.glassesColor || dna.glassesColor || lineInk;
             g.lineWidth = 4.0;
-            const grx = Math.max(19, rx + 5);
-            const gry = Math.max(17, ry + 5);
+            const grx = Math.min(Math.max(17, rx + 4), eyeOffset - 2.5);
+            const gry = Math.min(Math.max(15, openRy + 4), 26);
             for (const side of [-1, 1]) {
                 g.fillStyle = 'rgba(255,255,255,0.14)';
                 g.beginPath();
                 if (dna.glasses === 'round') {
-                    g.arc(side * eyeOffset, eyeY, Math.max(grx, gry) * 0.92, 0, Math.PI * 2);
+                    g.ellipse(side * eyeOffset, eyeY, grx, Math.min(gry, grx * 1.1), 0, 0, Math.PI * 2);
                 } else {
-                    g.roundRect(side * eyeOffset - grx, eyeY - gry, grx * 2, gry * 2, 10);
+                    g.roundRect(side * eyeOffset - grx, eyeY - gry, grx * 2, gry * 2, 9);
                 }
                 g.fill();
                 g.stroke();
             }
             g.beginPath();
-            g.moveTo(-4, eyeY);
-            g.lineTo(4, eyeY);
+            g.moveTo(-(eyeOffset - grx), eyeY - 2);
+            g.quadraticCurveTo(0, eyeY - 6, eyeOffset - grx, eyeY - 2);
+            g.moveTo(-(eyeOffset + grx), eyeY - 3); g.lineTo(-earX, -50);
+            g.moveTo(eyeOffset + grx, eyeY - 3); g.lineTo(earX, -50);
             g.stroke();
             g.restore();
         }
 
         // 5. Parametric Sculpted Nose (driven by dna.noseShape)
         g.save();
+        const noseShift = clamp((eyeY + openRy) + 34, -3, 5);
+        g.translate(0, noseShift);
         if (dna.noseShape === 'sharp_anime') {
             g.fillStyle = rgbaHex(skinShade, 0.72);
             g.beginPath();
@@ -982,15 +1216,21 @@
         g.restore();
 
         // 6. Sculpted Expressive Mouth (Teeth, Wavy Tongue, Dark Throat, Chin Creases!)
-        const mY = -12 + jawStretch * 0.35;
+        const mY = -10 + noseShift * 0.5 + jawStretch * 0.25;
         const mOpen = clamp(mouthOpen + jawDrop * 0.85, 0, 1);
+        const mouthHalf = Math.max(16, lerp(jawX, cheekX, 0.45) * 0.72);
+        const mouthRoom = Math.max(10, chinY - mY - 7);
+        const fitW = (w) => Math.min(w, mouthHalf);
+        const fitH = (h) => Math.min(h, mouthRoom);
         g.save();
         g.strokeStyle = ink;
         g.lineWidth = inkW * 0.75;
+        const closedMouth = ex.mouth === 'frown' || ex.mouth === 'smirk' || ex.mouth === 'flat';
+        const talking = closedMouth && mOpen > 0.14;
 
-        if (ex.mouth === 'scream' || ex.mouth === 'shock' || mOpen > 0.58) {
-            const mw = ex.mouth === 'scream' ? 40 : 32;
-            const mh = (ex.mouth === 'scream' ? 32 : 24) + mOpen * 12 + jawDrop * 10;
+        if (ex.mouth === 'scream' || ex.mouth === 'shock' || (mOpen > 0.58 && ex.mouth !== 'laugh' && ex.mouth !== 'grin' && !closedMouth)) {
+            const mw = fitW(ex.mouth === 'scream' ? 34 : 26);
+            const mh = fitH((ex.mouth === 'scream' ? 32 : 24) + mOpen * 12 + jawDrop * 10);
             // Dark oral cavity
             g.fillStyle = '#2d0a16';
             g.beginPath();
@@ -1033,15 +1273,9 @@
             g.closePath();
             g.stroke();
 
-            // Chin stress creases beneath open jaw
-            g.lineWidth = 2.0;
-            g.beginPath();
-            g.moveTo(-10, mY + mh + 5);
-            g.quadraticCurveTo(0, mY + mh + 9, 10, mY + mh + 5);
-            g.stroke();
         } else if (ex.mouth === 'grin' || ex.mouth === 'laugh') {
-            const mw = ex.mouth === 'laugh' ? 32 : 26;
-            const mh = (ex.mouth === 'laugh' ? 24 : 16) + mOpen * 10;
+            const mw = fitW(ex.mouth === 'laugh' ? 30 : 25);
+            const mh = Math.min((ex.mouth === 'laugh' ? 24 : 16) + mOpen * 10, mouthRoom / 0.75);
             g.fillStyle = '#3a0e1a';
             g.beginPath();
             g.moveTo(-mw, mY - 4);
@@ -1061,7 +1295,7 @@
             // Tongue
             g.fillStyle = '#e85a68';
             g.beginPath();
-            g.ellipse(0, mY + mh * 0.68, mw * 0.42, mh * 0.28, 0, 0, Math.PI * 2);
+            g.ellipse(0, mY + mh * 0.52, mw * 0.36, mh * 0.16, 0, 0, Math.PI * 2);
             g.fill();
             // Bold outline
             g.beginPath();
@@ -1071,15 +1305,15 @@
             g.closePath();
             g.stroke();
         } else if (ex.mouth === 'grit') {
-            const mw = 28;
-            const mh = 14 + mOpen * 6;
+            const mw = fitW(26);
+            const mh = fitH(14 + mOpen * 6);
             g.fillStyle = '#ffffff';
             g.beginPath();
             g.roundRect(-mw, mY - 6, mw * 2, mh, 6);
             g.fill();
             g.stroke();
             g.lineWidth = 2.2;
-            for (const tx of [-14, 0, 14]) {
+            for (const tx of [-mw * 0.5, 0, mw * 0.5]) {
                 g.beginPath();
                 g.moveTo(tx, mY - 6);
                 g.lineTo(tx, mY - 6 + mh);
@@ -1089,17 +1323,17 @@
             g.moveTo(-mw, mY - 6 + mh * 0.5);
             g.lineTo(mw, mY - 6 + mh * 0.5);
             g.stroke();
-        } else if (ex.mouth === 'frown') {
+        } else if (ex.mouth === 'frown' && !talking) {
             g.beginPath();
             g.moveTo(-20, mY + 8);
             g.bezierCurveTo(-10, mY - 6, 10, mY - 6, 20, mY + 8);
             g.stroke();
-        } else if (ex.mouth === 'smirk') {
+        } else if (ex.mouth === 'smirk' && !talking) {
             g.beginPath();
             g.moveTo(-16, mY + 2);
             g.quadraticCurveTo(6, mY + 4, 24, mY - 8);
             g.stroke();
-        } else if (ex.mouth === 'flat') {
+        } else if (ex.mouth === 'flat' && !talking) {
             g.beginPath();
             g.moveTo(-18, mY);
             g.lineTo(18, mY);
@@ -1107,8 +1341,8 @@
         } else {
             // Neutral / talking mouth
             if (mOpen > 0.14) {
-                const mw = 18 + mOpen * 8;
-                const mh = 7 + mOpen * 16;
+                const mw = fitW(14 + mOpen * 8);
+                const mh = Math.min(5 + mOpen * 12, mouthRoom - 2);
                 g.fillStyle = '#3a0e1a';
                 g.beginPath();
                 g.ellipse(0, mY + 2, mw, mh, 0, 0, Math.PI * 2);
@@ -1136,7 +1370,8 @@
             g.fillStyle = mFill;
             g.strokeStyle = lineInk;
             g.lineWidth = Math.max(2.2, inkW * 0.55);
-            const my = mY - 12;
+            const my = mY - 11;
+            g.scale(Math.min(1, hw / 58), 1);
             if (dna.mustache === 'handlebar') {
                 g.beginPath();
                 g.moveTo(0, my - 3);
@@ -1172,12 +1407,16 @@
         }
 
         // 7. Front Hair Bangs & Specular Shine
-        if (hairStyle !== 'bald') {
-            drawHairFront(g, hairStyle, hair, hairDark, hairLight, lineInk, inkW);
+        if (hairStyle !== 'bald' && dna.hat !== 'hood' && dna.hat !== 'helmet') {
+            const frontStyle = hatted && (hairStyle === 'pompadour' || hairStyle === 'curly' || hairStyle === 'spiky') ? 'short_messy' : hairStyle;
+            withHairFit(g, dna, () => {
+                if (hatted) { g.translate(0, -80); g.scale(0.94, 0.62); g.translate(0, 80); }
+                drawHairFront(g, frontStyle, hair, hairDark, hairLight, lineInk, inkW, hatted);
+            });
         }
 
-        // 7b. Mathematically Grounded Hats (seated flush on skull scalpTop — ZERO floating hats!)
-        const scalpY = topY + 26;
+        // 7b. Mathematically Grounded Hats (seated flush on the skull crown — ZERO floating hats!)
+        const scalpY = crownY + 15;
         if (dna.hat && dna.hat !== 'none') {
             g.save();
             const hCol = dna.hatColor || '#ffffff';
@@ -1238,8 +1477,42 @@
                 g.beginPath();
                 g.ellipse(hw * 0.35, scalpY + 6, hw * 0.92, 12, -0.06, 0, Math.PI * 2);
                 g.fill(); g.stroke();
+            } else if (dna.hat === 'hood') {
+                g.fillStyle = hCol;
+                g.beginPath();
+                g.moveTo(-hw - 16, chinY + 4);
+                g.bezierCurveTo(-hw - 30, crownY - 48, hw + 30, crownY - 48, hw + 16, chinY + 4);
+                g.lineTo(hw + 2, chinY);
+                g.bezierCurveTo(hw + 12, crownY - 6, -hw - 12, crownY - 6, -hw - 2, chinY);
+                g.closePath();
+                g.fill(); g.stroke();
+            } else if (dna.hat === 'helmet') {
+                g.fillStyle = hCol;
+                g.beginPath();
+                g.moveTo(-hw - 6, -40);
+                g.bezierCurveTo(-hw - 12, crownY - 52, hw + 12, crownY - 52, hw + 6, -40);
+                g.lineTo(hw - 6, -40);
+                g.lineTo(hw - 8, templeY + 2);
+                g.quadraticCurveTo(0, templeY - 8, -hw + 8, templeY + 2);
+                g.lineTo(-hw + 6, -40);
+                g.closePath();
+                g.fill(); g.stroke();
+                g.fillStyle = hDark;
+                g.fillRect(-4, crownY - 14, 8, templeY - crownY + 10);
+            } else if (dna.hat === 'wizard') {
+                g.fillStyle = hCol;
+                g.beginPath();
+                g.moveTo(-hw * 0.85, scalpY + 2);
+                g.quadraticCurveTo(-hw * 0.3, scalpY - 70, hw * 0.45, scalpY - 110);
+                g.quadraticCurveTo(hw * 0.4, scalpY - 50, hw * 0.85, scalpY + 2);
+                g.closePath();
+                g.fill(); g.stroke();
+                g.fillStyle = hDark;
+                g.beginPath();
+                g.ellipse(0, scalpY + 4, hw * 1.35, 14, 0, 0, Math.PI * 2);
+                g.fill(); g.stroke();
             } else if (dna.hat === 'crown') {
-                g.fillStyle = dna.hatColor || '#facc15';
+                g.fillStyle = dna.hatColor;
                 g.beginPath();
                 g.moveTo(-hw * 0.68, scalpY + 4);
                 g.lineTo(-hw * 0.72, scalpY - 42);
@@ -1255,13 +1528,14 @@
         }
 
         // 8. Dynamic Quadratic Bézier Eyebrows (scaled by dna.browWeight)
-        const baseBrowY = eyeY - ry - 8 + ex.browY * 0.65;
+        const baseBrowY = Math.max(templeY - 6, eyeY - openRy - 8 + ex.browY * 0.65);
         const browColor = dna.wrinkles > 0.35 ? hair : ink;
         for (const side of [-1, 1]) {
             const asym = ex.asymBrow && side === 1 ? -7 : 0;
             const slant = (ex.browSlant + browTilt) * 15;
-            const bx0 = side * (eyeOffset - 16);
-            const bx1 = side * (eyeOffset + 18);
+            const browHalf = clamp(rx * 0.85, 11, 18);
+            const bx0 = side * Math.max(5, eyeOffset - browHalf);
+            const bx1 = side * Math.min(hw - 6, eyeOffset + browHalf);
             const by0 = baseBrowY + slant + asym;
             const by1 = baseBrowY - slant * 0.65 + asym;
             const cx = (bx0 + bx1) * 0.5;
@@ -1278,11 +1552,13 @@
         if (typeof spec.drawOverlay === 'function') {
             const anchors = {
                 scalpTop: [0, scalpY],
+                crown: [0, crownY],
+                headWidth: hw * 2,
                 earL: [-earX, -48],
                 earR: [earX, -48],
                 eyeL: [-eyeOffset, eyeY],
                 eyeR: [eyeOffset, eyeY],
-                noseBase: [0, -32],
+                noseBase: [0, -32 + noseShift],
                 mouthCenter: [0, mY],
                 jawBottom: [0, chinY],
             };
@@ -1295,7 +1571,7 @@
         if (ex.sweat) {
             const dropSlide = t > 0 ? ((t * 14) % 16) : 0;
             g.save();
-            g.translate(0, dropSlide);
+            g.translate(hw - 56, dropSlide);
             g.fillStyle = '#7dd3fc';
             g.strokeStyle = ink;
             g.lineWidth = 2.6;
@@ -1317,7 +1593,7 @@
             g.save();
             g.strokeStyle = '#ef4444';
             g.lineWidth = 4.0;
-            g.translate(-42, -92);
+            g.translate(-hw * 0.7, templeY - 8);
             g.scale(pulse, pulse);
             for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
                 g.beginPath();
@@ -1332,27 +1608,43 @@
     }
 
     /* ── 6. Main Studio Character Renderer: ComicRig.drawCharacter(g, x, y, spec, acting) ── */
-    function drawCharacter(g, x, y, spec = {}, acting = {}) {
+    const OUTFITS = ['tshirt', 'apron', 'jacket', 'suit', 'hoodie', 'dress', 'robe', 'cloak', 'coat', 'lab_coat', 'uniform', 'armor'];
+    const OUTFIT_ALIASES = {
+        shirt: 'tshirt', t_shirt: 'tshirt', tee: 'tshirt', sweater: 'hoodie', sweatshirt: 'hoodie',
+        gown: 'dress', skirt: 'dress', tunic: 'robe', kimono: 'robe', cape: 'cloak', mantle: 'cloak',
+        trench: 'coat', trench_coat: 'coat', overcoat: 'coat', blazer: 'suit', labcoat: 'lab_coat',
+        scrubs: 'uniform', armour: 'armor', knight: 'armor',
+    };
+    function outfitOf(v) {
+        const k = key(v);
+        if (OUTFITS.includes(k)) return k;
+        return has(OUTFIT_ALIASES, k) ? OUTFIT_ALIASES[k] : 'tshirt';
+    }
+    const LONG_SLEEVES = ['jacket', 'suit', 'hoodie', 'robe', 'cloak', 'coat', 'lab_coat', 'uniform', 'armor'];
+
+    function drawCharacter(g, x, y, rawSpec = {}, rawActing = {}) {
         if (!isCtx(g)) return;
+        const spec = tintSpec(rawSpec && typeof rawSpec === 'object' ? rawSpec : {});
+        const acting = rawActing && typeof rawActing === 'object' ? rawActing : {};
+        const dna = resolveFaceDNA(spec);
         const t = Number(acting.t) || 0;
-        const exprKey = String(acting.expr || 'neutral').toLowerCase();
-        const scale = Number.isFinite(acting.scale) ? acting.scale : 1;
-        const facing = acting.facing === -1 ? -1 : 1;
+        const exprKey = exprOf(acting.expr);
+        const scale = clamp(numOr(acting.scale, 1), 0.05, 8);
+        const facing = facingOf(acting.facing);
         // Automatic living micro-motion: breathing, speaking nod, panic/rage tremor, laugh bounce!
         const breathe = t > 0 ? Math.sin(t * 2.7 + (Number(x) || 0) * 0.01) : 0;
         const tremorX = t > 0 && (exprKey === 'panic' || exprKey === 'rage') ? Math.sin(t * 48) * 2.2 : 0;
         const laughBounce = t > 0 && exprKey === 'laugh' ? Math.abs(Math.sin(t * 11)) * 7 : 0;
         const speakNod = t > 0 && acting.speaking ? Math.sin(t * 7.5) * 0.032 : 0;
 
-        const lean = (Number(acting.lean) || 0) + breathe * 0.014;
+        const lean = angle(acting.lean, 0.35) + breathe * 0.014;
         const crouch = clamp((Number(acting.crouch) || 0) + laughBounce * 0.4, 0, 48);
-        const jumpY = (Number(acting.jumpY) || 0) + laughBounce;
+        const jumpY = Math.max(0, Number(acting.jumpY) || 0) + laughBounce;
         const squashAmt = clamp((Number(acting.squash) || 0) + breathe * 0.012, -0.35, 0.35);
-        const stride = Number(acting.stride) || 0;
-        const headTilt = (Number(acting.headTilt) || 0) + speakNod + breathe * 0.018;
-        const poseKey = String(acting.pose || 'idle').toLowerCase();
-        const basePose = POSES[poseKey] || POSES.idle;
-        const headActing = Object.assign({}, acting, { _seed: ((Number(x) || 0) * 0.017) % 3.1 });
+        const headTilt = angle(acting.headTilt, 0.3) + speakNod + breathe * 0.018;
+        const poseKey = poseOf(acting.pose);
+        const basePose = POSES[poseKey];
+        const headActing = Object.assign({}, acting, { expr: exprKey, _seed: ((Number(x) || 0) * 0.017) % 3.1 });
 
         const skin = spec.skin || '#f4c29f';
         const skinShade = spec.skinShade || shadeHex(skin, -0.18);
@@ -1363,15 +1655,29 @@
         const pantsDark = shadeHex(pants, -0.25);
         const shoe = spec.shoe || '#dc2626';
         const ink = spec.ink || '#181124';
-        const inkW = Number(spec.inkWidth) || 5.2;
-        const outfit = spec.outfit || 'tshirt';
+        const inkW = styleInkW(spec, dna.renderStyle);
+        const lineInk = RENDER_STYLES[dna.renderStyle].soft ? shadeHex(shirt, -0.55) : ink;
+        const outfit = outfitOf(spec.outfit);
+        const build = clamp(numOr(spec.build, 1), 0.8, 1.25);
 
-        // Compute outward-verified arm angles (left rotates +aL outward left, right rotates -aR outward right)
-        const walkSwing = poseKey === 'walk' ? Math.sin(stride) * 0.26 : 0;
-        const aL = Math.max(-0.08, basePose.aL + walkSwing + (Number(acting.armL) || 0));
-        const eL = basePose.eL + (Number(acting.elbowL) || 0);
-        const aR = Math.max(-0.08, basePose.aR - walkSwing + (Number(acting.armR) || 0));
-        const eR = basePose.eR + (Number(acting.elbowR) || 0);
+        // Walk/run cycles animate on their own; other poses keep both feet planted.
+        const locomotion = poseKey === 'walk' || poseKey === 'run';
+        const gait = locomotion ? Math.sin(Number.isFinite(acting.stride) && acting.stride !== 0 ? acting.stride : t * (poseKey === 'run' ? 11 : 7)) : 0;
+        const gaitAmp = poseKey === 'run' ? 1.5 : 1;
+
+        // Optional pose blend emitted by ComicRig.act for smooth transitions.
+        const fromPose = acting._poseFrom ? POSES[poseOf(acting._poseFrom)] : null;
+        const mixP = fromPose ? clamp(numOr(acting._poseMix, 1), 0, 1) : 1;
+        const pj = (k) => (fromPose ? lerp(fromPose[k], basePose[k], mixP) : basePose[k]);
+        const handPose = fromPose && mixP < 0.5 ? fromPose : basePose;
+
+        const walkSwing = gait * 0.22 * gaitAmp;
+        const waveSwing = poseKey === 'wave' && t > 0 ? Math.sin(t * 10) * 0.25 : 0;
+        const talkSwing = poseKey === 'talk' && t > 0 ? Math.sin(t * 5) * 0.12 : 0;
+        const aL = clamp(pj('aL') + walkSwing + angle(acting.armL, 1.2), -0.08, 3.0);
+        const eL = clamp(pj('eL') + angle(acting.elbowL, 1.2), -2.8, 2.8);
+        const aR = clamp(pj('aR') - walkSwing + angle(acting.armR, 1.2), -0.08, 3.0);
+        const eR = clamp(pj('eR') + waveSwing + talkSwing + angle(acting.elbowR, 1.2), -2.8, 2.8);
 
         g.save();
         g.translate((Number(x) || 0) + tremorX, Number(y) || 0);
@@ -1395,133 +1701,216 @@
         g.lineCap = 'round';
         g.lineJoin = 'round';
 
-        // ── LEGS & SHOES (y = 0 up to hips y = -152) ──
-        const hipY = -152 + crouch;
-        const legSwing = Math.sin(stride) * 0.42;
-        const drawLeg = (hipX, swing, color) => {
+        // ── LEGS & SHOES (sole rests on y = 0, hips at y = -152) ──
+        const bob = locomotion ? Math.abs(gait) * 5 * gaitAmp : 0;
+        const hipY = -152 + crouch - bob;
+        const drawLeg = (side, phase, color) => {
+            const hipX = side * 25 * build;
+            const lift = locomotion ? Math.max(0, phase) * 20 * gaitAmp : 0;
+            const footX = side * 26 * build + phase * 13 * gaitAmp;
+            const footY = -lift;
+            const kneeX = lerp(hipX, footX, 0.5) + side * crouch * 0.35 + (locomotion ? 6 * gaitAmp : 0);
+            const kneeY = lerp(hipY, footY, 0.5);
+            const ankleY = footY - 18;
             g.save();
-            g.translate(hipX, hipY);
-            g.rotate(swing);
-            const legH = 140 - crouch * 0.7;
-            // Tapered sculpted trouser leg
             g.fillStyle = color;
-            g.strokeStyle = ink;
+            g.strokeStyle = lineInk;
             g.lineWidth = inkW;
             g.beginPath();
-            g.moveTo(-21, -8);
-            g.lineTo(21, -8);
-            g.lineTo(15, legH - 12);
-            g.lineTo(-15, legH - 12);
+            g.moveTo(hipX - 21, hipY - 10);
+            g.lineTo(hipX + 21, hipY - 10);
+            g.quadraticCurveTo(kneeX + 20, kneeY, footX + 14, ankleY);
+            g.lineTo(footX - 14, ankleY);
+            g.quadraticCurveTo(kneeX - 20, kneeY, hipX - 21, hipY - 10);
             g.closePath();
             g.fill();
             g.stroke();
             // Detailed cartoon sneaker/shoe with white sole
+            g.translate(footX, footY);
             g.fillStyle = shoe;
             g.beginPath();
-            g.moveTo(-18, legH - 14);
-            g.lineTo(16, legH - 14);
-            g.bezierCurveTo(32, legH - 10, 34, legH + 6, 26, legH + 10);
-            g.lineTo(-20, legH + 10);
-            g.bezierCurveTo(-24, legH + 4, -22, legH - 8, -18, legH - 14);
+            g.moveTo(-17, -24);
+            g.lineTo(16, -24);
+            g.bezierCurveTo(32, -20, 34, -4, 26, 0);
+            g.lineTo(-20, 0);
+            g.bezierCurveTo(-24, -6, -22, -18, -17, -24);
             g.closePath();
             g.fill();
             g.stroke();
-            // White rubber sole stripe
             g.fillStyle = '#f8fafc';
             g.beginPath();
-            g.roundRect(-20, legH + 3, 47, 7, 3);
+            g.roundRect(-20, -7, 47, 7, 3);
             g.fill();
             g.stroke();
             g.restore();
         };
 
-        drawLeg(-26, -legSwing, pantsDark);
-        drawLeg(26, legSwing, pants);
-
         // ── UPPER BODY ROOT (pivoted at hips for natural lean & squash!) ──
-        g.save();
-        g.translate(0, hipY);
-        g.rotate(lean);
+        const shX = 54 * build;
+        const shY = -124;
+        const neckBase = -140;
+        const headY = -172;
+
+        const enterUpper = () => { g.save(); g.translate(0, hipY); g.rotate(lean); };
+        const enterHead = () => { g.save(); g.translate(0, neckBase - 8); g.rotate(headTilt); g.translate(0, headY - (neckBase - 8)); };
+
+        // Layers that sit behind the whole body: cloak, backpack-style overlay, long hair.
+        enterUpper();
+        if (outfit === 'cloak' || outfit === 'robe' || spec.cape) {
+            const capeCol = spec.cape || (outfit === 'cloak' ? shirtDark : shadeHex(shirt, -0.3));
+            g.fillStyle = capeCol;
+            g.strokeStyle = lineInk;
+            g.lineWidth = inkW;
+            const sway = Math.sin(t * 2.2) * 6;
+            g.beginPath();
+            g.moveTo(-shX, -136);
+            g.bezierCurveTo(-shX - 30, -40, -shX - 40, 60, -shX - 34 + sway, 120);
+            g.quadraticCurveTo(0, 134, shX + 34 + sway, 120);
+            g.bezierCurveTo(shX + 40, 60, shX + 30, -40, shX, -136);
+            g.closePath();
+            g.fill(); g.stroke();
+        }
+        const bodyAnchors = {
+            hip: [0, 0], chest: [0, -92], neck: [0, neckBase],
+            shoulderL: [-shX, shY], shoulderR: [shX, shY],
+            waistL: [-52 * build, 0], waistR: [52 * build, 0],
+        };
+        if (typeof spec.drawBackOverlay === 'function') {
+            g.save(); spec.drawBackOverlay(g, bodyAnchors, acting); g.restore();
+        }
+        enterHead();
+        drawHeadBack(g, spec, ink);
+        g.restore();
+        g.restore();
+
+        drawLeg(-1, gait, pantsDark);
+        drawLeg(1, -gait, pants);
+        // Pelvis bridges the two legs under the shirt hem.
+        g.fillStyle = pants;
+        g.fillRect(-20 * build, hipY - 8, 40 * build, 26);
+
+        enterUpper();
 
         // Helper for articulated arm (upper arm -> elbow -> forearm -> hand + optional prop)
-        const drawArm = (shX, shY, upperAngle, elbowAngle, handKind, isRight) => {
+        const drawArm = (isRight, upperAngle, elbowAngle, handKind) => {
             const sideSign = isRight ? -1 : 1; // +angle swings left arm outward left, right arm outward right
+            const longSleeve = LONG_SLEEVES.includes(outfit);
+            const fore = 56 + (isRight ? (basePose.reachR || 0) * mixP : 0);
             g.save();
-            g.translate(shX, shY);
+            g.translate(isRight ? shX : -shX, shY);
             g.rotate(sideSign * upperAngle);
+
+            // Forearm first so the upper-arm sleeve caps the elbow joint cleanly.
+            g.save();
+            g.translate(0, 54);
+            g.rotate(elbowAngle);
+            g.fillStyle = longSleeve ? shirtDark : skin;
+            g.strokeStyle = lineInk;
+            g.lineWidth = inkW;
+            g.beginPath();
+            g.roundRect(-12, -12, 24, fore + 8, 12);
+            g.fill();
+            g.stroke();
+            if (longSleeve) {
+                g.fillStyle = accent;
+                g.beginPath();
+                g.roundRect(-13, fore - 16, 26, 10, 4);
+                g.fill(); g.stroke();
+            }
+            g.restore();
 
             // Sleeve / Upper arm
             g.fillStyle = shirt;
-            g.strokeStyle = ink;
+            g.strokeStyle = lineInk;
             g.lineWidth = inkW;
             g.beginPath();
-            g.roundRect(-17, -12, 34, 72, 16);
+            g.roundRect(-16, -14, 32, 72, 16);
             g.fill();
             g.stroke();
-            // Sleeve cuff band
-            g.fillStyle = accent;
-            g.beginPath();
-            g.roundRect(-18, 42, 36, 14, 6);
-            g.fill();
-            g.stroke();
+            if (!longSleeve) {
+                g.fillStyle = accent;
+                g.beginPath();
+                g.roundRect(-16.5, 46, 33, 11, 5);
+                g.fill();
+                g.stroke();
+            }
 
-            // Elbow Pivot -> Forearm
-            g.translate(0, 56);
+            g.translate(0, 54);
             g.rotate(elbowAngle);
-            g.fillStyle = outfit === 'jacket' || outfit === 'suit' || outfit === 'hoodie' ? shirtDark : skin;
-            g.beginPath();
-            g.roundRect(-13, -8, 26, 62, 12);
-            g.fill();
-            g.stroke();
-
-            // Hand Pivot at palm (0, 56)
-            g.translate(0, 56);
-            if (isRight && typeof acting.drawHandProp === 'function') {
+            g.translate(0, fore);
+            const hasProp = isRight && typeof acting.drawHandProp === 'function';
+            if (hasProp) {
+                // Keep the held prop upright regardless of arm angle.
                 g.save();
+                g.rotate(-(sideSign * upperAngle + elbowAngle) - lean);
                 acting.drawHandProp(g);
                 g.restore();
             }
-            drawHand(g, handKind, skin, skinShade, ink, inkW * 0.85, isRight ? -1 : 1);
+            drawHand(g, hasProp ? 'grip' : handKind, skin, skinShade, lineInk, inkW * 0.85, isRight ? 1 : -1);
             g.restore();
         };
 
-        // Back/Left arm drawn behind torso unless raised high
-        const raiseArmsFront = poseKey === 'hands_on_head';
-        if (!raiseArmsFront) {
-            drawArm(-58, -124, aL, eL, basePose.handL, false);
-        }
+        // Neck sits behind the collar and reaches up under the chin.
+        g.fillStyle = skinShade;
+        g.strokeStyle = lineInk;
+        g.lineWidth = inkW * 0.85;
+        g.beginPath();
+        g.roundRect(-15, headY - 6, 30, neckBase - headY + 16, 8);
+        g.fill();
+        g.stroke();
 
         // ── SCULPTED TORSO & TAILORED OUTFIT (hip y=0 up to shoulders y=-140) ──
-        g.fillStyle = shirt;
-        g.strokeStyle = ink;
+        const tw = 58 * build;
+        const traceTorso = () => {
+            g.beginPath();
+            g.moveTo(-tw, -130);
+            g.bezierCurveTo(-tw * 0.86, -150, tw * 0.86, -150, tw, -130);
+            g.bezierCurveTo(tw * 1.08, -84, tw * 1.02, -24, tw * 0.9, 8);
+            g.quadraticCurveTo(0, 16, -tw * 0.9, 8);
+            g.bezierCurveTo(-tw * 1.02, -24, -tw * 1.08, -84, -tw, -130);
+            g.closePath();
+        };
+        if (outfit === 'dress' || outfit === 'robe' || outfit === 'coat' || outfit === 'lab_coat' || outfit === 'cloak') {
+            const hem = outfit === 'robe' || outfit === 'cloak' ? 128 : outfit === 'dress' ? 78 : 70;
+            const flare = outfit === 'dress' ? 1.45 : 1.25;
+            g.fillStyle = outfit === 'lab_coat' ? '#f1f5f9' : shirt;
+            g.strokeStyle = lineInk;
+            g.lineWidth = inkW;
+            g.beginPath();
+            g.moveTo(-tw * 0.95, -40);
+            g.lineTo(tw * 0.95, -40);
+            g.quadraticCurveTo(tw * flare, hem * 0.5, tw * flare, hem);
+            g.quadraticCurveTo(0, hem + 10, -tw * flare, hem);
+            g.quadraticCurveTo(-tw * flare, hem * 0.5, -tw * 0.95, -40);
+            g.closePath();
+            g.fill(); g.stroke();
+        }
+        g.fillStyle = outfit === 'lab_coat' ? '#f1f5f9' : shirt;
+        g.strokeStyle = lineInk;
         g.lineWidth = inkW;
-        g.beginPath();
-        g.moveTo(-58, -134);
-        g.bezierCurveTo(-50, -148, 50, -148, 58, -134);
-        g.bezierCurveTo(64, -84, 60, -24, 52, 6);
-        g.quadraticCurveTo(0, 14, -52, 6);
-        g.bezierCurveTo(-60, -24, -64, -84, -58, -134);
-        g.closePath();
+        traceTorso();
         g.fill();
 
         // Cel shadow on right side of torso
-        g.fillStyle = rgbaHex(shirtDark, 0.55);
+        g.fillStyle = rgbaHex(shirtDark, 0.45);
         g.beginPath();
-        g.moveTo(28, -140);
-        g.bezierCurveTo(54, -134, 62, -74, 52, 5);
-        g.lineTo(24, 8);
-        g.bezierCurveTo(36, -42, 36, -98, 28, -140);
+        g.moveTo(tw * 0.45, -138);
+        g.bezierCurveTo(tw * 0.9, -132, tw * 1.02, -74, tw * 0.88, 6);
+        g.lineTo(tw * 0.4, 9);
+        g.bezierCurveTo(tw * 0.6, -42, tw * 0.6, -98, tw * 0.45, -138);
         g.closePath();
         g.fill();
-
-        // Re-stroke torso outline
-        g.beginPath();
-        g.moveTo(-58, -134);
-        g.bezierCurveTo(-50, -148, 50, -148, 58, -134);
-        g.bezierCurveTo(64, -84, 60, -24, 52, 6);
-        g.quadraticCurveTo(0, 14, -52, 6);
-        g.bezierCurveTo(-60, -24, -64, -84, -58, -134);
-        g.closePath();
+        if (spec.rim) {
+            g.strokeStyle = rgbaHex(spec.rim, 0.7);
+            g.lineWidth = 3;
+            g.beginPath();
+            g.moveTo(-tw * 0.92, -124);
+            g.bezierCurveTo(-tw * 1.0, -84, -tw * 0.95, -30, -tw * 0.86, 0);
+            g.stroke();
+            g.strokeStyle = lineInk;
+            g.lineWidth = inkW;
+        }
+        traceTorso();
         g.stroke();
 
         // Outfit-specific tailored details
@@ -1531,20 +1920,18 @@
             g.roundRect(-34, -104, 68, 108, 10);
             g.fill();
             g.stroke();
-            // Apron pocket + straps
             g.lineWidth = inkW * 0.75;
             g.beginPath();
-            g.moveTo(-26, -104); g.lineTo(-22, -140);
-            g.moveTo(26, -104);  g.lineTo(22, -140);
+            g.moveTo(-26, -104); g.lineTo(-20, -140);
+            g.moveTo(26, -104);  g.lineTo(20, -140);
             g.stroke();
             g.fillStyle = shadeHex(accent, -0.14);
             g.beginPath();
             g.roundRect(-22, -46, 44, 30, 6);
             g.fill();
             g.stroke();
-        } else if (outfit === 'jacket' || outfit === 'suit') {
-            // Center shirt V + lapels
-            g.fillStyle = accent;
+        } else if (outfit === 'jacket' || outfit === 'suit' || outfit === 'coat' || outfit === 'lab_coat') {
+            g.fillStyle = outfit === 'lab_coat' ? shirt : accent;
             g.beginPath();
             g.moveTo(-20, -142);
             g.lineTo(20, -142);
@@ -1552,58 +1939,84 @@
             g.closePath();
             g.fill();
             g.stroke();
+            if (outfit === 'suit') {
+                g.fillStyle = shadeHex(accent, -0.45);
+                g.beginPath();
+                g.moveTo(-5, -134); g.lineTo(5, -134); g.lineTo(7, -92); g.lineTo(0, -80); g.lineTo(-7, -92);
+                g.closePath(); g.fill();
+            }
             g.lineWidth = inkW * 0.7;
             g.beginPath();
             g.moveTo(0, -68);
-            g.lineTo(0, 8);
+            g.lineTo(0, outfit === 'coat' || outfit === 'lab_coat' ? 72 : 10);
             g.stroke();
         } else if (outfit === 'hoodie') {
-            // Hoodie drawstrings + front kangaroo pocket
             g.strokeStyle = accent;
             g.lineWidth = 4.5;
             g.beginPath();
-            g.moveTo(-14, -126); g.lineTo(-16, -86);
-            g.moveTo(14, -126);  g.lineTo(16, -86);
+            g.moveTo(-14, -132); g.lineTo(-16, -90);
+            g.moveTo(14, -132);  g.lineTo(16, -90);
             g.stroke();
-            g.strokeStyle = ink;
+            g.strokeStyle = lineInk;
             g.fillStyle = shirtDark;
             g.lineWidth = inkW * 0.72;
             g.beginPath();
             g.roundRect(-34, -46, 68, 38, 12);
             g.fill();
             g.stroke();
+        } else if (outfit === 'dress' || outfit === 'robe' || outfit === 'cloak') {
+            g.fillStyle = accent;
+            g.lineWidth = inkW * 0.75;
+            g.beginPath();
+            g.roundRect(-tw * 0.98, -36, tw * 1.96, 14, 5);
+            g.fill(); g.stroke();
+        } else if (outfit === 'uniform') {
+            g.fillStyle = accent;
+            g.lineWidth = inkW * 0.6;
+            for (const by of [-110, -80, -50]) { g.beginPath(); g.arc(0, by, 5, 0, Math.PI * 2); g.fill(); g.stroke(); }
+            g.fillRect(-tw * 0.95, -16, tw * 1.9, 12);
+            g.beginPath(); g.roundRect(18, -108, 22, 16, 4); g.fill(); g.stroke();
+        } else if (outfit === 'armor') {
+            g.fillStyle = shadeHex(shirt, 0.25);
+            g.lineWidth = inkW * 0.75;
+            g.beginPath();
+            g.moveTo(-tw * 0.75, -128); g.lineTo(tw * 0.75, -128);
+            g.lineTo(tw * 0.6, -60); g.lineTo(0, -40); g.lineTo(-tw * 0.6, -60);
+            g.closePath(); g.fill(); g.stroke();
+            g.fillStyle = accent;
+            g.beginPath(); g.arc(0, -96, 12, 0, Math.PI * 2); g.fill(); g.stroke();
         }
 
-        // Crisp crew/shirt collar
-        g.fillStyle = accent;
-        g.strokeStyle = ink;
+        // Crisp crew/shirt collar around the neck opening
+        g.fillStyle = skinShade;
+        g.strokeStyle = lineInk;
         g.lineWidth = inkW * 0.8;
         g.beginPath();
-        g.ellipse(0, -140, 26, 11, 0, 0, Math.PI);
+        g.ellipse(0, neckBase - 2, 18, 9, 0, 0, Math.PI);
         g.fill();
-        g.stroke();
-
-        // Neck
-        g.fillStyle = skinShade;
-        g.strokeStyle = ink;
-        g.lineWidth = inkW * 0.85;
+        g.strokeStyle = accent;
+        g.lineWidth = Math.max(3, inkW);
         g.beginPath();
-        g.roundRect(-16, -166, 32, 30, 10);
-        g.fill();
+        g.ellipse(0, neckBase - 2, 22, 12, 0, 0.05, Math.PI - 0.05);
         g.stroke();
 
-        // ── HEAD PIVOT (neck y = -152 -> head top reaches -292, total height 444px!) ──
-        g.save();
-        g.translate(0, -152);
-        g.rotate(headTilt);
+        if (typeof spec.drawBodyOverlay === 'function') {
+            g.save(); spec.drawBodyOverlay(g, bodyAnchors, acting); g.restore();
+        }
+
+        // Arms attach over the shoulders; hands that touch the face are drawn after the head.
+        const overHead = poseKey === 'hands_on_head';
+        const rightOverHead = overHead || poseKey === 'think';
+        if (!overHead) drawArm(false, aL, eL, handPose.handL);
+        if (!rightOverHead) drawArm(true, aR, eR, handPose.handR);
+
+        // ── HEAD PIVOT (rotates about the top of the neck) ──
+        enterHead();
         drawHead(g, spec, headActing, ink);
         g.restore();
 
-        // Front / Right Arm (drawn over torso; both arms drawn over head in hands_on_head panic!)
-        if (raiseArmsFront) {
-            drawArm(-58, -124, aL, eL, basePose.handL, false);
-        }
-        drawArm(58, -124, aR, eR, basePose.handR, true);
+        if (overHead) drawArm(false, aL, eL, handPose.handL);
+        if (rightOverHead) drawArm(true, aR, eR, handPose.handR);
 
         g.restore(); // end upper body
         g.restore(); // end character root
@@ -1612,15 +2025,20 @@
     /* ── 7. Expressive Comic Pet/Animal Helper: ComicRig.drawPet(g, x, y, spec, acting) ── */
     function drawPet(g, x, y, spec = {}, acting = {}) {
         if (!isCtx(g)) return;
-        const scale = Number.isFinite(acting.scale) ? acting.scale : 1;
-        const facing = acting.facing === -1 ? -1 : 1;
+        spec = spec && typeof spec === 'object' ? spec : {};
+        acting = acting && typeof acting === 'object' ? acting : {};
+        const scale = clamp(numOr(acting.scale, 1), 0.05, 8);
+        const facing = facingOf(acting.facing);
+        const species = key(spec.species || spec.kind || 'dog');
+        const pointy = ['cat', 'fox', 'wolf'].includes(species);
         const fur = spec.fur || '#c98a4b';
         const furDark = shadeHex(fur, -0.24);
         const belly = spec.belly || '#f5dfb8';
         const collar = spec.collar || '#e11d48';
         const ink = spec.ink || '#181124';
         const inkW = Number(spec.inkWidth) || 4.8;
-        const expr = String(acting.expr || 'happy').toLowerCase();
+        const rawExpr = key(acting.expr || 'happy');
+        const expr = ['sneeze', 'proud'].includes(rawExpr) ? rawExpr : exprOf(rawExpr);
         const t = Number(acting.t) || 0;
         const wag = Math.sin(t * 14) * 0.35;
         const petTremorX = t > 0 && expr === 'sneeze' ? Math.sin(t * 45) * 2.4 : 0;
@@ -1642,13 +2060,13 @@
 
         // Wagging tail
         g.save();
-        g.translate(-46, -68);
-        g.rotate(-0.4 + wag);
+        g.translate(-34, -40);
+        g.rotate(-0.5 + wag);
         g.fillStyle = furDark;
         g.strokeStyle = ink;
         g.lineWidth = inkW;
         g.beginPath();
-        g.ellipse(-16, -12, 22, 10, -0.5, 0, Math.PI * 2);
+        g.ellipse(-22, 0, pointy ? 30 : 26, pointy ? 8 : 10, 0, 0, Math.PI * 2);
         g.fill();
         g.stroke();
         g.restore();
@@ -1676,6 +2094,12 @@
             g.stroke();
         }
 
+        // Neck bridge so the head is attached to the body
+        g.fillStyle = fur;
+        g.beginPath();
+        g.ellipse(2, -104, 28, 20, 0, 0, Math.PI * 2);
+        g.fill();
+
         // Collar
         g.fillStyle = collar;
         g.beginPath();
@@ -1690,13 +2114,20 @@
 
         // Big expressive comic dog head
         g.save();
-        g.translate(4, -142);
-        g.rotate(Number(acting.headTilt) || 0);
-        // Floppy ears
-        g.fillStyle = furDark;
+        g.translate(4, -136);
+        g.rotate(angle(acting.headTilt, 0.3));
+        // Ears
+        g.fillStyle = pointy ? fur : furDark;
         for (const side of [-1, 1]) {
             g.beginPath();
-            g.ellipse(side * 48, 2, 18, 34, side * 0.25, 0, Math.PI * 2);
+            if (pointy) {
+                g.moveTo(side * 12, -40);
+                g.lineTo(side * 38, -72);
+                g.lineTo(side * 46, -20);
+                g.closePath();
+            } else {
+                g.ellipse(side * 46, 0, 17, 32, -side * 0.25, 0, Math.PI * 2);
+            }
             g.fill();
             g.stroke();
         }
@@ -1709,24 +2140,24 @@
         // Muzzle
         g.fillStyle = belly;
         g.beginPath();
-        g.ellipse(4, 12, 30, 22, 0, 0, Math.PI * 2);
+        g.ellipse(0, 14, pointy ? 22 : 28, pointy ? 16 : 20, 0, 0, Math.PI * 2);
         g.fill();
         g.stroke();
         // Eyes
         const bigEye = expr === 'shock' || expr === 'panic';
         for (const side of [-1, 1]) {
-            const ex = side * 18;
-            const ey = -14;
-            if (expr === 'sneeze') {
+            const ex = side * 19;
+            const ey = -16;
+            if (expr === 'sneeze' || expr === 'laugh') {
                 g.lineWidth = inkW * 0.85;
                 g.beginPath();
-                g.moveTo(ex - 10, ey - 6); g.lineTo(ex + 8 * side, ey); g.lineTo(ex - 10, ey + 6);
+                g.moveTo(ex + 9 * side, ey - 6); g.lineTo(ex - 8 * side, ey); g.lineTo(ex + 9 * side, ey + 6);
                 g.stroke();
             } else {
                 g.fillStyle = '#ffffff';
                 g.lineWidth = inkW * 0.7;
                 g.beginPath();
-                g.ellipse(ex, ey, bigEye ? 16 : 13, bigEye ? 18 : 15, 0, 0, Math.PI * 2);
+                g.ellipse(ex, ey, bigEye ? 15 : 12.5, bigEye ? 17 : 14.5, 0, 0, Math.PI * 2);
                 g.fill();
                 g.stroke();
                 g.fillStyle = ink;
@@ -1742,19 +2173,42 @@
         // Big glossy nose
         g.fillStyle = ink;
         g.beginPath();
-        g.ellipse(4, 4, 13, 9, 0, 0, Math.PI * 2);
+        g.ellipse(0, 6, pointy ? 7 : 12, pointy ? 5 : 8.5, 0, 0, Math.PI * 2);
         g.fill();
         g.fillStyle = 'rgba(255,255,255,0.45)';
         g.beginPath();
-        g.ellipse(0, 1, 4.5, 2.2, -0.2, 0, Math.PI * 2);
+        g.ellipse(-3, 3.5, pointy ? 2.5 : 4.5, pointy ? 1.4 : 2.2, -0.2, 0, Math.PI * 2);
         g.fill();
         // Happy tongue / mouth
         if (expr === 'happy' || expr === 'proud') {
             g.fillStyle = '#fb7185';
             g.lineWidth = inkW * 0.6;
             g.beginPath();
-            g.ellipse(4, 24, 10, 13, 0, 0, Math.PI * 2);
+            g.ellipse(0, 24, 9, 11, 0, 0, Math.PI * 2);
             g.fill();
+            g.stroke();
+        } else if (bigEye || expr === 'sneeze' || acting.speaking) {
+            g.fillStyle = '#3a0e1a';
+            g.lineWidth = inkW * 0.6;
+            g.beginPath();
+            g.ellipse(0, 24, 9, acting.speaking ? 4 + Math.abs(Math.sin(t * 12)) * 6 : 9, 0, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+        } else {
+            g.lineWidth = inkW * 0.6;
+            g.beginPath();
+            const sad = expr === 'sad' || expr === 'worried' || expr === 'angry' || expr === 'rage';
+            g.moveTo(-10, sad ? 26 : 21);
+            g.quadraticCurveTo(0, sad ? 18 : 28, 10, sad ? 26 : 21);
+            g.stroke();
+        }
+        if (species === 'cat') {
+            g.lineWidth = inkW * 0.4;
+            g.beginPath();
+            for (const side of [-1, 1]) {
+                g.moveTo(side * 16, 12); g.lineTo(side * 44, 8);
+                g.moveTo(side * 16, 17); g.lineTo(side * 44, 20);
+            }
             g.stroke();
         }
         g.restore();
@@ -1767,20 +2221,43 @@
        across normalized shot progress u = clamp(t / dur, 0, 1). */
     function act(t, dur = 4, beats = {}) {
         const safeDur = Math.max(0.25, Number(dur) || 4);
-        const u = clamp((Number(t) || 0) / safeDur, 0, 1);
+        const now = Number(t) || 0;
+        const u = clamp(now / safeDur, 0, 1);
         const easeInOut = (p) => (p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2);
         const easeOutBack = (p) => {
             const c1 = 1.45, c3 = c1 + 1;
             return 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2);
         };
+        // `u` is normalized; `t` is normalized unless it exceeds 1, in which case it is seconds.
+        const at = (b, fb) => {
+            if (Number.isFinite(b.u)) return clamp(b.u, 0, 1);
+            if (Number.isFinite(b.at)) return clamp(b.at > 1 ? b.at / safeDur : b.at, 0, 1);
+            if (Number.isFinite(b.t)) return clamp(b.t > 1 ? b.t / safeDur : b.t, 0, 1);
+            return fb;
+        };
 
+        const src = beats || {};
         const list = [];
-        if (beats.setup) list.push(Object.assign({ u: 0 }, beats.setup));
-        if (beats.antic) list.push(Object.assign({ u: Number.isFinite(beats.antic.u) ? beats.antic.u : (Number.isFinite(beats.antic.t) ? beats.antic.t : 0.30) }, beats.antic));
-        if (beats.action) list.push(Object.assign({ u: Number.isFinite(beats.action.u) ? beats.action.u : (Number.isFinite(beats.action.t) ? beats.action.t : 0.48), _overshoot: true }, beats.action));
-        if (beats.settle) list.push(Object.assign({ u: Number.isFinite(beats.settle.u) ? beats.settle.u : (Number.isFinite(beats.settle.t) ? beats.settle.t : 0.78) }, beats.settle));
-        if (!list.length) return { t: Number(t) || 0 };
+        if (Array.isArray(src)) {
+            const items = src.filter((b) => b && typeof b === 'object');
+            items.forEach((b, i) => list.push(Object.assign({}, b, { u: at(b, items.length > 1 ? i / (items.length - 1) : 0) })));
+        } else {
+            const slots = [['setup', 0], ['antic', 0.30], ['anticipation', 0.30], ['action', 0.48], ['settle', 0.78]];
+            for (const [name, fb] of slots) {
+                const b = src[name];
+                if (!b || typeof b !== 'object') continue;
+                list.push(Object.assign({}, b, { u: name === 'setup' ? 0 : at(b, fb), _overshoot: name === 'action' }));
+            }
+            if (!list.length && (src.pose || src.expr)) list.push(Object.assign({}, src, { u: 0 }));
+        }
+        if (!list.length) return { t: now };
         list.sort((a, b) => a.u - b.u);
+
+        // Carry discrete state forward so a beat that only changes one value keeps the rest.
+        const carried = ['pose', 'expr', 'speaking', 'facing', 'scale', 'showShadow', 'drawHandProp'];
+        for (let i = 1; i < list.length; i++) {
+            for (const k of carried) if (list[i][k] === undefined && list[i - 1][k] !== undefined) list[i][k] = list[i - 1][k];
+        }
 
         let a = list[0], b = list[list.length - 1];
         for (let i = 0; i < list.length - 1; i++) {
@@ -1794,23 +2271,27 @@
         const rawP = a === b ? 1 : clamp((u - a.u) / span, 0, 1);
         const p = b._overshoot ? easeOutBack(rawP) : easeInOut(rawP);
 
-        const numKeys = ['lean', 'crouch', 'jumpY', 'squash', 'stride', 'armL', 'armR', 'elbowL', 'elbowR', 'headTilt', 'lookX', 'lookY', 'eyeScale', 'pupilScale', 'browTilt', 'mouthOpen', 'jawDrop'];
-        const out = { t: Number(t) || 0 };
+        const numKeys = ['lean', 'crouch', 'jumpY', 'squash', 'stride', 'armL', 'armR', 'elbowL', 'elbowR', 'headTilt', 'lookX', 'lookY', 'eyeScale', 'pupilScale', 'browTilt', 'mouthOpen', 'jawDrop', 'scale'];
+        const neutral = { eyeScale: 1, pupilScale: 1, scale: 1 };
+        const out = { t: now };
         for (const k of numKeys) {
             if (Number.isFinite(a[k]) || Number.isFinite(b[k])) {
-                const va = Number.isFinite(a[k]) ? a[k] : 0;
+                const va = Number.isFinite(a[k]) ? a[k] : (neutral[k] || 0);
                 const vb = Number.isFinite(b[k]) ? b[k] : va;
                 out[k] = lerp(va, vb, p);
             }
         }
         const active = rawP >= 0.45 ? b : a;
-        out.pose = active.pose || a.pose || b.pose || 'idle';
-        out.expr = active.expr || a.expr || b.expr || 'neutral';
-        if (active.speaking !== undefined || a.speaking !== undefined) {
-            out.speaking = active.speaking !== undefined ? active.speaking : a.speaking;
+        out.pose = poseOf(active.pose || a.pose || b.pose);
+        out.expr = exprOf(active.expr || a.expr || b.expr);
+        const fromPose = poseOf(a.pose), toPose = poseOf(b.pose || a.pose);
+        if (a !== b && fromPose !== toPose) {
+            out.pose = toPose;
+            out._poseFrom = fromPose;
+            out._poseMix = easeInOut(clamp((rawP - 0.2) / 0.5, 0, 1));
         }
-        if (active.facing !== undefined || a.facing !== undefined) {
-            out.facing = active.facing !== undefined ? active.facing : a.facing;
+        for (const k of ['speaking', 'facing', 'showShadow', 'drawHandProp']) {
+            if (active[k] !== undefined) out[k] = active[k];
         }
         return out;
     }
@@ -1825,6 +2306,10 @@
         act,
         POSES: Object.keys(POSES),
         EXPRS: Object.keys(EXPRS),
+        HAIR_STYLES: HAIR_STYLES.slice(),
+        OUTFITS: OUTFITS.slice(),
+        HATS: HATS.slice(),
+        RENDER_STYLES: Object.keys(RENDER_STYLES),
     };
 
     if (typeof module !== 'undefined' && module.exports) {

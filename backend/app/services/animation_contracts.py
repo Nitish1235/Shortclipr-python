@@ -435,6 +435,10 @@ def validate_scene_plan(scenes: Any, total_frames: int) -> list[dict[str, Any]]:
         scene.setdefault("energy", "building")
         if scene["camera_angle"] not in {"low_angle", "eye_level", "high_angle", "overhead", "dutch_tilt", "macro_closeup", "isometric"}:
             scene["camera_angle"] = "eye_level"
+        scene["energy"] = {
+            "warm": "calm", "curious": "building", "tense": "building",
+            "punchy": "action", "dramatic": "action",
+        }.get(str(scene["energy"]).strip().lower(), scene["energy"])
         if scene["energy"] not in {"calm", "building", "action", "climax"}:
             scene["energy"] = "building"
         scene.setdefault("camera_position", scene["camera"])

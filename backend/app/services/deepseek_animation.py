@@ -33,7 +33,21 @@ from .animation_contracts import (
 )
 from .art_direction import build_art_direction, format_art_direction, validate_art_direction
 from .shot_design_contracts import build_visual_continuity_contract
-from .visual_languages import build_language_prompt_pack, normalize_visual_language
+from .character_rig import (
+    EXPRS as RIG_EXPRS,
+    POSES as RIG_POSES,
+    build_rig_function,
+    character_kind,
+    normalize_acting,
+    normalize_rig,
+    rig_runtime_reference,
+)
+from .visual_languages import (
+    build_language_prompt_pack,
+    normalize_content_mode,
+    normalize_layout_type,
+    normalize_visual_language,
+)
 from .style_registry import extract_caption_style
 from .video_formats import apply_format_prompt_override, resolve_video_format
 
@@ -55,7 +69,7 @@ async def _gather_cancel_on_error(*coroutines):
 
 _TOOLKIT_REFERENCE = """
 CORE RUNTIME PRIMITIVES (pre-loaded globals — NEVER redefine them):
-0. StudioKit & StudioCam (PRIMARY 14-LANGUAGE VISUAL-O-GRAPHY ENGINE — USE FIRST!):
+0. StudioKit & StudioCam (visual-language backdrops and optional diagram widgets — use widgets only when this shot's layout calls for them):
    - StudioKit.backdrop(g, env, t, lang, palette) — 14 studio worlds: 'cosmos', 'editorial', 'cartoon_world', 'isometric', 'paper_cutout', 'whiteboard', 'blueprint_schematic', 'tech_glass', 'comic_pop', 'noir_documentary', 'anatomical_bio', 'retro_pixel_arcade', 'minimal_kinetic_type', 'storybook_myth'
    - StudioKit.roomBackdrop(g, env, t, 'cozy_living_room'|'night_bedroom'|'sunny_park') — illustrated cartoon interiors/outdoors (floor at y = env.H * 0.72)
    - StudioKit.sphere3D(g, x, y, r, { litColor, midColor, darkColor, rimColor, outerGlow, drawSurface }) | StudioKit.glowRing(g, x, y, rx, ry, tilt, t, { pass:'back'|'front', innerColor, midColor, outerColor }) | StudioKit.warpedGrid(g, env, t, wells, opts)
@@ -68,7 +82,7 @@ CORE RUNTIME PRIMITIVES (pre-loaded globals — NEVER redefine them):
    - StudioKit.studioCard(g, x, y, w, h, { theme:'dark'|'editorial', accent, kicker, value, subtitle, progress }) & StudioKit.titleBanner(g, env, title, subtitle, opts) — ALWAYS auto-fit & auto-clamp; draw OUTSIDE StudioCam.apply!
    - StudioKit.calloutLabel(g, targetX, targetY, labelX, labelY, text, { progress, accent }) — crisp mobile-readable 2-4 word pointer label with glowing anchor dot & animated leader line (auto-clamped!)
    - StudioKit.compareBars(g, x, y, w, h, [{ label, valueText, ratio, color }], progress) — crisp Kurzgesagt/Vox side-by-side animated bar & number comparison card (auto-clamped!)
-   - StudioKit.cutawayLens(g, x, y, r, (g, R) => { /* draw magnified/cross-section interior centered at (0,0) */ }, { rimColor, bg, label, progress }) — studio-grade glowing circular microscope/cutaway viewport (USE INSTEAD OF FLAT BOXES!)
+   - StudioKit.cutawayLens(g, x, y, r, (g, R) => { /* draw magnified/cross-section interior centered at (0,0) */ }, { rimColor, bg, label, progress }) — circular cutaway viewport, ONLY for `labeled_cutaway`/`zoom_reveal` shots and never over a character
    - StudioKit.flowNode(g, x, y, w, h, { step, title, subtitle, accent, drawIcon, progress }) — sleek numbered Cause -> Effect / Process node card with icon medallion (auto-clamped!)
    - StudioCam.apply(g, env, { x: panX, y: panY, zoom, rot }, depth, (g) => { ... }) — panX=0, panY=0 is zero pan; drawing coords inside callback are ALWAYS full canvas pixels (0..W, 0..H, center is W/2, H/2)!
 1. Ease (timing curves):
@@ -85,12 +99,12 @@ CORE RUNTIME PRIMITIVES (pre-loaded globals — NEVER redefine them):
 3. MotionFX (STUDIO KINETIC MOTION & MAGIC-MOVE CONTINUITY — CRITICAL COORDINATE RULES!):
    - **PREFERRED MAGIC MOVE (`MotionFX.glide`) — ZERO DOUBLE-TRANSFORM BUGS:**
      `const p = MotionFX.glide(t, [[0, x0, y0, scale0, rot0], [triggerT, x1, y1, scale1, rot1]], { arc: 0.14 });`
-     `drawProp_<id>(g, p.x, p.y, { scale: p.scale, rot: p.rot, t });`
-     (Always prefer `MotionFX.glide(...)` + passing `p.x, p.y, { scale: p.scale, rot: p.rot }` directly to `drawProp_*`/`drawChar_*`! NEVER wrap a `drawProp_*(g, p.x, p.y)` inside `glideTransform` or add an extra `g.translate(p.x, p.y)` — that doubles coordinates and pushes objects off-screen!)
-   - MotionFX.popIn(g, t, at, (g) => drawProp_<id>(g, 0, 0, { scale: 1, t }), { x, y, scale=1, dur=0.36, overshoot=1.55, ringColor, ringMaxR=140, sparks=true, shadowW })
-     -> IMPORTANT: `popIn` ALREADY translates to `(x, y)` and scales by `scale`! Inside its callback ALWAYS pass `(g, 0, 0, { scale: 1 })`!
-   - MotionFX.slamIn(g, t, at, (g) => drawProp_<id>(g, 0, 0, { scale: 1, t }), { x, y, scale=1, dropH=260, fallDur=0.20, ringColor, dust=true, shadowW }) + MotionFX.slamShake(t, at + 0.20, amp=9, dur=0.28)
-     -> IMPORTANT: `slamIn` ALREADY translates to `(x, y)` and scales! Inside its callback ALWAYS pass `(g, 0, 0, { scale: 1 })`! (Reserve for `is_peak_accent: true`!)
+     `drawChar_<id>(g, p.x, p.y, { ...acting, scale: p.scale, t });` or `g.save(); g.translate(p.x, p.y); g.rotate(p.rot); g.scale(p.scale, p.scale); /* draw object at (0,0) */ g.restore();`
+     (NEVER pass `p.x, p.y` to a helper that is also inside `g.translate(p.x, p.y)` — that doubles coordinates and pushes objects off-screen!)
+   - MotionFX.popIn(g, t, at, (g) => { /* draw object centered at (0, 0) */ }, { x, y, scale=1, dur=0.36, overshoot=1.55, ringColor, ringMaxR=140, sparks=true, shadowW })
+     -> IMPORTANT: `popIn` ALREADY translates to `(x, y)` and scales by `scale`! Inside its callback ALWAYS draw around `(0, 0)` at scale 1!
+   - MotionFX.slamIn(g, t, at, (g) => { /* draw object centered at (0, 0) */ }, { x, y, scale=1, dropH=260, fallDur=0.20, ringColor, dust=true, shadowW }) + MotionFX.slamShake(t, at + 0.20, amp=9, dur=0.28)
+     -> IMPORTANT: `slamIn` ALREADY translates to `(x, y)` and scales! Inside its callback ALWAYS draw around `(0, 0)`! (Reserve for `is_peak_accent: true`!)
    - MotionFX.focusDim(g, env, cx, cy, r=240, amount=0.48, { rimColor }) -> soft spotlight scrim that dims surroundings and locks viewer focus!
    - MotionFX.shockwave(g, x, y, t, at, { color, r0=20, maxR=180, dur=0.45, lineWidth=7, sparks=true })
    - MotionFX.breathe(t, { rate=2.1, phase=0, ampY=6, ampScale=0.016, ampRot=0.012 }) -> { dy, scaleX, scaleY, rot, glowAlpha } — NOTE: `scaleX`/`scaleY` are ALREADY centered at `1.0` (pass `g.scale(b.scaleX, b.scaleY)` directly, NEVER `1 + b.scaleX`!)
@@ -112,12 +126,8 @@ CORE RUNTIME PRIMITIVES (pre-loaded globals — NEVER redefine them):
 5. DrawGrammar & STAGE_GEO:
    - DrawGrammar.inkPath, DrawGrammar.celShape (zero g.clip!), DrawGrammar.halftone, DrawGrammar.crosshatch, DrawGrammar.squashStretch, DrawGrammar.smearTrail, DrawGrammar.speedLines, DrawGrammar.driftParticles, DrawGrammar.energyAura.
    - STAGE_GEO.W, STAGE_GEO.H, STAGE_GEO.safeCaptionY (keep hero focal visuals cleanly above safeCaptionY).
-   - Use STAGE_GEO.frameChar(shotScale) ONLY when placing bipedal humanoid characters on a floor; never force it on objects, diagrams, cutaways, or aerial views.
-6. ComicRig (Parametric FaceDNA Character Rig — auto-blink, gaze, lip-sync, 10 expressions, 9 poses, grounded hats):
-   - ComicRig.drawCharacter(g, x, y, spec, acting) — origin `(x, y)` is feet on floor; pass unique `spec.dna` (`headWidth`, `headHeight`, `jawWidth`, `cheekFullness`, `chinRoundness`, `eyeShape`, `noseShape`, `browWeight`, `wrinkles`, `mustache`, `beard`, `glasses`, `hat`, `hatColor`, `renderStyle`), `hairStyle`, `shirt`/`pants`, and optional `spec.drawOverlay(g, anchors, acting)`.
-   - ComicRig.act(t, dur, beats) -> smoothly interpolated `acting` state (`pose`, `expr`, `speaking`, `lookX`, `lookY`, `lean`, `headTilt`, `stride`) across beat keyframes!
-   - ComicRig.drawPet(g, x, y, { fur, belly, collar }, acting) | ComicRig.speedLines | ComicRig.radialBurst
-""".strip()
+   - `const f = STAGE_GEO.frameChar(shotScale)` -> `{ y, scale, showShadow }` for grounding characters. Do not use it for objects or diagrams.
+""".strip() + "\n" + rig_runtime_reference()
 
 _CRAFT_REFERENCE_SNIPPET = """
 STUDIO 2D ANIMATION CRAFT (BOLD, LUMINOUS, LIVING CINEMA — NEVER TINY DOTS IN AN EMPTY VOID!):
@@ -128,8 +138,8 @@ STUDIO 2D ANIMATION CRAFT (BOLD, LUMINOUS, LIVING CINEMA — NEVER TINY DOTS IN 
    - Keep 75% of motion smooth, weighted, and deliberate (`MotionFX.glide`, `MotionFX.popIn`, `MotionFX.breathe`, `MotionFX.focusDim`, `MotionFX.staggerProgress`, gentle `cameraRig` drift).
    - Reserve loud impact effects (`MotionFX.slamIn`, `MotionFX.slamShake`, crash-zoom, `impactFlash`) ONLY when `is_peak_accent` is true!
 3. PROGRESSIVE DISCLOSURE + WORD-SYNCED MAGIC MOVE:
-   - Open clean/intriguing, then trigger a **clear, unmistakable visual change** right on `trigger_t` (pop-in, curved glide to a new layout, cutaway split, or spotlight focus)!
-   - Use `const p = MotionFX.glide(t, [[0, x0, y0, s0, r0], [triggerT, x1, y1, s1, r1]])` and call `drawProp_<id>(g, p.x, p.y, { scale: p.scale, rot: p.rot, t })` directly — NEVER double-translate!
+   - Open with the subject visible, then trigger a **clear, unmistakable visual change** right on `TRIGGER_T` (a character reaction, an object transforming, a glide, or a reveal)!
+   - Use `const p = MotionFX.glide(t, [[0, x0, y0, s0, r0], [triggerT, x1, y1, s1, r1]])` and apply `p` exactly once — NEVER double-translate!
 4. LIVING PAINTING MICRO-MOTION & DETERMINISM:
    - Every frame feels alive: subtle camera breathing (`Motion.noise1`), drifting ambient motes, light shimmer, and `MotionFX.cinemaFrame` polish.
    - Always pair `g.save()`/`g.restore()`. NEVER use `Math.random`, `Date`, `performance`, `window`, `document`, `fetch`, `eval`, `g.filter`, `g.clip()` inside character faces, or bare `mix()`.
@@ -1106,6 +1116,62 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
                 issues.append("Character call(s) do not pass a semantic `pose` (`idle`, `hold_prop`, `hands_on_head`, `point`, `hands_up`, `hands_on_hips`, `walk`, `recoil`).")
         return issues
 
+    @staticmethod
+    def _character_shot_guide(
+        scene: dict[str, Any],
+        chars: list[dict[str, Any]],
+        shot_dur: float,
+        trigger_t: float,
+        W: int,
+        H: int,
+    ) -> str:
+        """Tell a shot exactly how to place and animate its shared character rigs."""
+        ids = [c["id"] for c in chars]
+        acting = normalize_acting(scene.get("character_acting"), ids)
+        speaker = str(scene.get("speaking_character") or "").strip()
+        shot_scale = str(scene.get("shot_scale") or "medium").strip().lower()
+        if shot_scale not in {"wide", "extreme_wide", "medium", "close_up", "extreme_closeup", "extreme_close_up"}:
+            shot_scale = "medium"
+        if shot_scale == "extreme_wide":
+            shot_scale = "wide"
+        if len(chars) > 1 and "close" in shot_scale:
+            shot_scale = "medium"
+        action_u = round(max(0.2, min(0.8, trigger_t / max(shot_dur, 0.2))), 2)
+        lines = [
+            "CHARACTER DIRECTION:",
+            f"- Ground every character with `const f = STAGE_GEO.frameChar('{shot_scale}');` and draw at `f.y` with `scale: f.scale` and `showShadow: f.showShadow`. "
+            "Use anchor x positions only; keep feet on `f.y`.",
+            f"- A character is about `460 * scale` px tall and `200 * scale` px wide above `(x, y)`. Keep that area clear: "
+            "draw scenery behind characters and put other objects beside them. Never draw lenses, cards, circles, or text over a character.",
+        ]
+        count = len(chars)
+        for idx, entry in enumerate(chars):
+            cid, fn = entry["id"], entry["fn_name"]
+            act = acting.get(cid) or {}
+            start = act.get("start") or {"pose": "talk" if cid == speaker else "idle", "expr": "neutral"}
+            end = act.get("end") or {"pose": "talk" if cid == speaker else "reach", "expr": "curious"}
+            facing = act.get("facing") or ("left" if count > 1 and idx >= count / 2 else "right")
+            speaking = "true" if cid == speaker else "false"
+            solo_x = 0.3 if str(scene.get("layout_type") or "") == "character_explainer" else 0.5
+            x = round(W * (solo_x if count == 1 else 0.28 + 0.44 * idx / (count - 1)))
+            kind = character_kind(entry["spec"])
+            scale_expr = "f.scale" if count == 1 else f"f.scale * {0.82 if count == 2 else 0.7}"
+            if kind == "pet":
+                scale_expr = f"{scale_expr} * 1.1"
+            var = f"a{idx}"
+            lines.append(
+                f"- {cid}: `const {var} = Object.assign(ComicRig.act(t, {shot_dur:.2f}, {{ "
+                f"setup: {{ pose: '{start['pose']}', expr: '{start['expr']}', speaking: {speaking}, facing: {-1 if facing == 'left' else 1} }}, "
+                f"action: {{ u: {action_u}, pose: '{end['pose']}', expr: '{end['expr']}' }} }}), "
+                f"{{ scale: {scale_expr}, showShadow: f.showShadow }}); {fn}(g, {x}, f.y, {var});`"
+                + (f" Holds: {act['holds']} — draw it with `{var}.drawHandProp = (g) => {{ ... }}` around (0, 0)." if act.get("holds") else "")
+            )
+        lines.append(
+            "- You may adjust x, add `lookX`, `lean`, `headTilt`, or `jumpY`, and move x with `MotionFX.glide` while `pose: 'walk'`. "
+            "Always keep `t` in the acting state. Speech bubbles, if any, go above the head."
+        )
+        return "\n".join(lines)
+
     async def _compile_two_stage(
         self,
         *,
@@ -1128,6 +1194,12 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
         vd_json = json.dumps(visual_direction, ensure_ascii=False, separators=(",", ":"))
         motion_personality = visual_bible.get("motion_personality") if isinstance(visual_bible.get("motion_personality"), dict) else {}
         visual_metaphor = str(visual_bible.get("visual_metaphor") or "").strip()
+        content_mode = normalize_content_mode(visual_bible.get("content_mode"))
+        lang_match = re.search(r"ACTIVE VISUAL LANGUAGE: `([a-z_]+)`", art_direction_instructions or "")
+        visual_language = normalize_visual_language(
+            visual_bible.get("visual_language") or (lang_match.group(1) if lang_match else None),
+            default="cartoon_world" if style_id == "comic" else "cosmos",
+        )
 
         def _safe_fn(prefix: str, raw_id: str) -> str:
             cleaned = re.sub(r"[^a-zA-Z0-9_]+", "_", str(raw_id or "").strip()).strip("_") or "item"
@@ -1140,6 +1212,7 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             f"1. `const PALETTE = ...;` (from VISUAL DIRECTION palette) and `const STAGE = {{ W:{W}, H:{H}, safeCaptionY:{safe_caption_y} }};`\n"
             "2. 2-3 lightweight reusable atmospheric/shading/rim-light helpers tailored to this film's aesthetic (each with a 1-line `//` comment above it).\n"
             "3. Do NOT call `Motion.scene(...)`. Return raw executable JavaScript only.\n\n"
+            f"CONTENT MODE: {content_mode} | VISUAL LANGUAGE: {visual_language}\n"
             f"VISUAL METAPHOR: {visual_metaphor or 'topic-native animated world'}\n"
             f"MOTION PERSONALITY: {json.dumps(motion_personality, ensure_ascii=False, separators=(',', ':'))}\n"
             f"VISUAL DIRECTION: {vd_json}\n"
@@ -1217,7 +1290,8 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             "(c) subtle foreground framing silhouettes + living drifting motes (`ShortcliprStyles.particles`).\n"
             "3. LUMINOUS READABILITY & PERFORMANCE: Cache static custom layers with `Motion.sprite('env_<id>_static', { x: 0, y: 0, w: env.W, h: env.H }, env.k, (sg) => { ... }).draw(g)` "
             "and animate living light/particles live on top! Keep high figure-ground contrast so foreground subjects pop vividly.\n"
-            "4. PURE BACKDROP ONLY: NEVER call `StudioKit.titleBanner`, `StudioKit.studioCard`, `calloutLabel`, or `fillText` inside `drawEnv_*` (titles and labels belong exclusively in `drawShot_*` so they never double-stack!).\n"
+            "4. PURE BACKDROP ONLY: NEVER call `StudioKit.titleBanner`, `StudioKit.studioCard`, `calloutLabel`, `cutawayLens`, `compareBars`, `flowNode`, or `fillText` inside `drawEnv_*`, and do not draw characters or symbols there.\n"
+            f"   When this film has characters, paint a clear ground plane starting near `y = {round(H*0.72)}` so they have somewhere to stand.\n"
             "5. Never call `Motion.scene`, `Math.random`, `g.filter`, or `mix()`. Always pair `g.save()`/`g.restore()`. Return raw executable JS only (~80-160 lines).\n\n"
             f"{_TOOLKIT_REFERENCE}"
         )
@@ -1240,12 +1314,14 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             f"ART DIRECTION:\n{art_direction_instructions}\n"
             f"VISUAL DIRECTION: {vd_json}{seed_const_block}\n"
             "BESPOKE CHARACTER CRAFT RULES:\n"
-            "1. Signature: `function drawChar_<id>(g, x, y, acting = {}) { ... }` where `(x, y)` is the grounded base/feet at `scale = 1` (~360-440px tall for bipeds), with a 1-line `//` comment above it.\n"
+            "1. Signature: `function drawChar_<id>(g, x, y, acting = {}) { ... }` where `(x, y)` is the grounded base/feet at `scale = 1` (~360-460px tall for bipeds), with a 1-line `//` comment above it.\n"
             "2. LANGUAGE-NATIVE CHARACTER RIGS (NEVER STICK FIGURES!):\n"
-            "   - For `cartoon_world` or `comic_pop` humans/pets: wrap `ComicRig.drawCharacter(g, x, y, spec, acting)` or `ComicRig.drawPet(g, x, y, spec, acting)` directly! Sculpt a UNIQUE face per character using `spec.dna` (`headWidth`, `headHeight`, `jawWidth`, `cheekFullness`, `chinRoundness`, `eyeShape`, `noseShape`, `browWeight`, `wrinkles`, `mustache`, `beard`, `glasses`, `hat`, `hatColor`, `renderStyle`), plus `hairStyle` (`'bald'|'spiky'|'bob'|'bun'|'ponytail'|'swept'|'curly'`), `outfit`, and optional `spec.drawOverlay(g, anchors, acting)` — characters must NEVER look like clones!\n"
-            "   - For `retro_pixel_arcade`: use `StudioKit.pixelSprite(...)`.\n"
-            "   - For `storybook_myth` / `noir_documentary` / `paper_cutout`: sculpt bold draped cloaked silhouettes via `StudioKit.styledPath(g, svgD, ...)` — NEVER thin stick-figure legs!\n"
-            "3. SMOOTH ACTING PARAMETERS: Support `acting = { scale=1, facing=1, t=0, pose='idle', expr='neutral', lean=0, headTilt=0, armL=0, armR=0, stride=0, squash=0, mouthOpen=0, drawHandProp=null }`.\n"
+            "   - For a person or humanoid in any visual language except `retro_pixel_arcade`: call `ComicRig.drawCharacter(g, x, y, spec, acting)` directly with a unique `spec` and pass `acting` through unchanged. Do not translate or scale `g` around that call.\n"
+            "   - For a dog, cat, fox, or wolf: call `ComicRig.drawPet(g, x, y, spec, acting)`.\n"
+            "   - For `retro_pixel_arcade`: use `StudioKit.pixelSprite(...)` and honor `acting.scale`, `acting.facing`, and `acting.t`.\n"
+            "   - For other creatures: sculpt bold connected body parts with `StudioKit.styledPath(g, svgD, ...)` or bezier contours, overlapping each joint so limbs stay attached.\n"
+            "3. ACTING PARAMETERS: Support `acting = { scale=1, facing=1, t=0, pose='idle', expr='neutral', speaking=false, lean=0, headTilt=0, squash=0, mouthOpen=0, showShadow=true, drawHandProp=null }`.\n"
+            f"   Poses: {'|'.join(RIG_POSES)}. Expressions: {'|'.join(RIG_EXPRS)}.\n"
             "4. Never call `Motion.scene`, `Math.random`, `g.filter`, `g.clip()`, or `mix()`. Always pair `g.save()`/`g.restore()`. Return raw executable JS only (~60-180 lines).\n\n"
             f"{_TOOLKIT_REFERENCE}"
         )
@@ -1266,6 +1342,9 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
                     f"OBJECT SPEC: {json.dumps(entry['spec'], ensure_ascii=False, separators=(',', ':'))}"
                 )
             else:
+                rig_code = None if visual_language == "retro_pixel_arcade" else build_rig_function(fn_name, entry["spec"], visual_language)
+                if rig_code:
+                    return kind, entry["id"], rig_code
                 sys_p = char_system_prompt
                 usr_p = (
                     f"Write `function {fn_name}(g, x, y, acting = {{}})` for character `{entry['id']}` "
@@ -1319,6 +1398,10 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
                 combined_shared = shared_js + "\n\n// ── Reusable Animated Asset Library ──\n" + "\n\n".join(valid_blocks)
                 if len(combined_shared) <= MAX_SHARED_SOURCE:
                     shared_js = combined_shared
+                else:
+                    reusable_envs.clear()
+                    reusable_props.clear()
+                    reusable_chars.clear()
 
         shared_signatures = extract_shared_function_signatures(shared_js)
         shared_api_doc = "\n".join(
@@ -1330,36 +1413,47 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
 
         # ── 3. Parallel Shot Choreographers (Self-Contained Explanatory Visuals & Snappy Word Sync) ──
         shot_system_prompt = (
-            f"ROLE: Lead Explanatory Motion Graphics Director (Kurzgesagt / Vox / Cleo Abram craft) writing ONE complete, crystal-clear animated shot ({W}x{H}, 30 FPS, `{style_id}`).\n"
-            f"VISUAL PROGRESSION: {visual_metaphor or 'clear step-by-step visual explanation'}\n"
+            f"ROLE: Lead 2D Animation Director writing ONE complete, clear animated shot ({W}x{H}, 30 FPS, `{style_id}`, content mode `{content_mode}`).\n"
+            f"VISUAL PROGRESSION: {visual_metaphor or 'clear visual progression'}\n"
             f"MOTION PERSONALITY: {json.dumps(motion_personality, ensure_ascii=False, separators=(',', ':'))}\n"
             f"VISUAL DIRECTION: {vd_json}\n"
             f"ART DIRECTION:\n{art_direction_instructions}\n\n"
-            "EXPLANATORY SHOT CHOREOGRAPHY RULES (CRITICAL — KURZGESAGT / VOX STUDIO QUALITY & MUTE-TEST CLARITY!):\n"
-            "1. DRAW THE COMPLETE EXPLANATORY VISUAL DIRECTLY (1-TO-1 WITH THE SPOKEN LINE): "
-            "Start with `drawEnv_<id>` (and `drawChar_<id>` if listed), then build the ENTIRE foreground explanatory visual directly in this shot so every diagram, icon, arrow, number, and label aligns with pixel precision to `VISUAL_PROOF` and `ON_SCREEN_LABELS`!\n"
-            "2. BALANCED VERTICAL FRAMING, RELATIVE PLACEMENT & SMART TEXT RESTRAINT:\n"
-            f"   - **Zone 1 (Top Headline, y = {round(H*0.09)}..{round(H*0.15)}):** Draw `StudioKit.titleBanner(g, env, punchyTitle, shortKicker, {{ y: {round(H*0.11)} }})` **ONLY when `SHOW_TITLE = true`**. When `SHOW_TITLE = false`, skip the title banner and center the hero composition cleanly around `cy = {round(H*0.48)}` so the frame feels balanced, never hollow!\n"
-            f"   - **Zone 2 (Hero Visual Stage, fit cleanly inside x = {round(W*0.14)}..{round(W*0.86)}, y = {round(H*0.24)}..{round(H*0.72)}):** Keep hero visuals well-proportioned with clean margins (strictly BELOW `titleBanner` and ABOVE captions; keep `StudioCam` zoom restrained at `1.0..1.16` max — NEVER over-zoom or collide with the title!). Derive EVERY connected object, surface, arrow, and label **mathematically from ONE shared `(cx, cy, R)` anchor** so parts touch/align cleanly and NEVER overlap or drift apart! In tall portrait frames (`H > W`), when showing 2+ elements (main object + magnified `cutawayLens`, or source -> target), **stack them vertically or diagonally** across `y = {round(H*0.28)}..{round(H*0.70)}` so each stays clear and NEVER collides horizontally! Keep >= 36px clearance between separate labels/cards, and route `calloutLabel` target dots to outer rims.\n"
-            f"   - **Zone 3 (Bottom Insight Card, y = {round(H*0.76)}..{round(H*0.84)}):** **OPTIONAL** — use `StudioKit.studioCard` ONLY when a concrete stat/comparison genuinely adds clarity (strictly above bottom captions!).\n"
-            "3. PRO VECTOR CRAFT, REAL-WORLD STRUCTURAL ACCURACY & LAYOUT PATTERNS (NEVER BLUNT `fillRect`/`roundRect` OR CHUNKY CLIPART!):\n"
-            "   - **AUTHENTIC SILHOUETTES, INTERNALS & PHYSICAL MOTION:** Build every real-world object, mechanism, organ, vehicle, tool, or cutaway from **true multi-point tapered `moveTo`/`lineTo`/`bezierCurveTo`/`quadraticCurveTo` contours** matching its actual physical anatomy (stepped shoulders/collars, asymmetric/tapered cones, curved shells, narrow internal ducts/chambers, beveled lips, and directional cylindrical/metallic/organic gradients across its width) — NEVER approximate tapered/curved real structures with blunt `fillRect`/`roundRect` blocks or cliché emoji/clipart icons! Continuously animate its real internal moving parts (hinging valves, spinning rotors, sliding pistons, pumping chambers, flowing streams) with `t`!\n"
-            "   - **REFINED STUDIO SHADING (NO CHUNKY OUTLINES):** Build depth with **multi-stop 3D form gradients + layered inner shadows + fine crisp 1.5–2.5px specular/rim highlights** (`0.55-0.85` alpha) — NEVER wrap objects in chunky 5–8px uniform marker outlines (unless the chosen visual language is explicitly `comic_pop` or `cartoon_world`)!\n"
-            f"   - `labeled_cutaway` & `zoom_reveal`: Use **`StudioKit.cutawayLens(g, {round(W*0.5)}, {round(H*0.47)}, {round(W*0.32)}, (g, R) => {{ ... }}, {{ rimColor, bg, label, progress }})`** — inside `(g, R) => {{ ... }}`, `(0, 0)` is ALREADY the lens center (fit sculpted interior cleanly within `±0.86 * R`), and place optional side `StudioKit.calloutLabel` badges in the left/right margins (`y` between `cy - R*0.45` and `cy + R*0.35`, strictly above the bottom bezel pill at `cy + R`)!\n"
-            "   - `cause_effect_flow`: Stack 2-3 sleek **`StudioKit.flowNode(...)`** cards vertically top-to-bottom linked by animated **`StudioKit.flowArrow`** beams + glowing traveling data/energy pulses!\n"
-            f"   - `scale_comparison`: Use **`StudioKit.compareBars(g, {round(W*0.5)}, {round(H*0.50)}, {round(W*0.82)}, {round(H*0.30)}, items, barP)`** with crisp sculpted icons (`StudioKit.sphere3D` / styled vector icons) cleanly ABOVE the bars — NEVER draw `calloutLabel` on top of the bars!\n"
-            "   - `split_contrast`: Two clean stacked or side-by-side high-contrast visual panels comparing Before vs. After or Myth vs. Reality with grounded surfaces & bold icons!\n"
-            "   - `character_explainer`: Expressive `drawChar_<id>` / `ComicRig.drawCharacter` grounded cleanly with visual props/action (use `speechBubble` only if a punchy 2-4 word reaction truly adds comedy/clarity)!\n"
-            "4. SNAPPY 3-STEP EXPLANATORY TIMING — **ZERO BLANK OPENING FRAMES**:\n"
-            "   - `0.00..0.22` (Immediate Setup): Primary focal anchor MUST snap in immediately from `t = 0..0.22s` (`MotionFX.popIn` or `Ease.outBack`) so **NO frame is ever blank**! NEVER gate the entire shot's `globalAlpha` on `t >= TRIGGER_T`!\n"
-            "   - `0.22..0.72` (Action synced to `TRIGGER_T`): Transform the already-visible subject — animate `cutawayLens` expansion, draw `flowArrow`, rise `compareBars`/`lineChart`, or reveal secondary parts sequentially (`MotionFX.staggerProgress`)!\n"
-            "   - `0.72..1.00` (Rest Beat): Hold resolved visual cleanly with subtle living pulses/motes so the viewer absorbs the moment!\n"
-            "5. SCREEN-SPACE HUD & ZERO DOUBLE-TRANSFORM: ALWAYS draw `titleBanner`, `studioCard`, `compareBars`, `flowNode`, and `calloutLabel` OUTSIDE camera transforms (`StudioCam.apply` / `cameraRig`). "
-            "NEVER wrap `StudioKit.cutawayLens`, `compareBars`, `flowNode`, or `studioCard` inside `MotionFX.popIn` (use their built-in `{ progress }` option directly!). "
+            "SHOT CHOREOGRAPHY RULES:\n"
+            "1. DRAW WHAT THE LINE IS ABOUT: Start with `drawEnv_<id>`, then draw the specific subjects and physical objects from `VISUAL_PROOF`. "
+            "Follow ONLY the `LAYOUT RECIPE` given for this shot. Do not add diagram widgets, lenses, cards, arrows, or icons that the recipe does not ask for.\n"
+            "   - Represent ideas with recognizable things: people, places, bodies, tools, nature, machines. "
+            "NEVER use generic symbols (check marks, crosses, equals signs, question marks, floating arrows, empty circles or rings) as the main visual or as decoration.\n"
+            "2. FRAMING:\n"
+            f"   - **Top headline (y = {round(H*0.09)}..{round(H*0.15)}):** Draw `StudioKit.titleBanner(g, env, punchyTitle, shortKicker, {{ y: {round(H*0.11)} }})` **ONLY when `SHOW_TITLE = true`**.\n"
+            f"   - **Hero stage (x = {round(W*0.12)}..{round(W*0.88)}, y = {round(H*0.22)}..{round(H*0.72)}):** Keep subjects and faces here, below the title and above captions. Keep `StudioCam` zoom at `1.0..1.16`. "
+            "Derive connected parts from ONE shared anchor so they touch cleanly. In portrait frames, arrange 2+ separate objects vertically or diagonally. Keep >= 36px between separate labels/cards.\n"
+            f"   - **Captions sit at y = {round(H*0.78)}.** Keep text, cards, and faces out of y = {round(H*0.73)}..{round(H*0.86)}. Character feet may stand there.\n"
+            "3. VECTOR CRAFT:\n"
+            "   - Build real objects from multi-point `moveTo`/`lineTo`/`bezierCurveTo`/`quadraticCurveTo` contours that match their actual shape, and animate their real moving parts with `t`.\n"
+            "   - Shade with multi-stop gradients, layered shadows, and fine rim highlights. Match the line weight of the active visual language.\n"
+            "4. 3-STEP TIMING — **ZERO BLANK OPENING FRAMES** (fractions of the shot duration):\n"
+            "   - `0.00..0.22`: The main subject is visible from `t = 0`. NEVER gate the entire shot's `globalAlpha` on `t >= TRIGGER_T`!\n"
+            "   - `0.22..0.72`: Change the already-visible subject on `TRIGGER_T`.\n"
+            "   - `0.72..1.00`: Hold the result with subtle living motion.\n"
+            "5. TECHNICAL: Draw `titleBanner`, `studioCard`, `compareBars`, `flowNode`, and `calloutLabel` OUTSIDE camera transforms (`StudioCam.apply` / `cameraRig`). "
+            "NEVER wrap `StudioKit.cutawayLens`, `compareBars`, `flowNode`, or `studioCard` inside `MotionFX.popIn` (use their `{ progress }` option). "
             "Inside `MotionFX.popIn`/`slamIn` callbacks draw custom shapes centered at `(0, 0)`. Pair every `g.save()`/`g.restore()`. NEVER use `Math.random`, `g.filter`, `drawShotImage`, `mix()`, or `Motion.scene`.\n"
             "6. Return ONLY raw executable JS statements for the body of `drawShot_N(g, t, env, absoluteTime)` (no function wrapper, no markdown).\n\n"
             f"SHARED HELPERS:\n{shared_api_doc}{constants_block}\n{_TOOLKIT_REFERENCE}\n\n{_CRAFT_REFERENCE_SNIPPET}"
         )
+
+        layout_recipes = {
+            "story_scene": "Stage a film scene: the characters act in this place with the physical objects the story needs. No diagram widgets, lenses, cards, or symbols.",
+            "character_moment": "Focus on the character's reaction or exchange. Add only physical objects that belong in the moment. No diagram widgets, lenses, cards, or symbols.",
+            "illustrated_scene": "Illustrate the concrete scene or physical process itself with detailed objects. No diagram widgets or lenses.",
+            "object_showcase": "Draw one large, detailed physical object and animate its real parts. A `calloutLabel` is allowed only for ON_SCREEN_LABELS.",
+            "character_explainer": "Place the character on one side and one concrete explanatory object beside them, with clear space between. Nothing may overlap the character.",
+            "labeled_cutaway": f"Show the inside of a physical thing with `StudioKit.cutawayLens(g, {round(W*0.5)}, {round(H*0.47)}, {round(min(W, H)*0.32)}, (g, R) => {{ ... }}, {{ rimColor, bg, label, progress }})`. Inside the callback `(0, 0)` is the lens center; fit the interior within `±0.86 * R`. Place optional `calloutLabel` badges beside it.",
+            "zoom_reveal": f"Show the whole object and a magnified `StudioKit.cutawayLens(g, x, y, {round(min(W, H)*0.22)}, (g, R) => {{ ... }}, {{ rimColor, bg, progress }})` beside it without covering it.",
+            "cause_effect_flow": "Show the steps as concrete objects linked by `StudioKit.flowArrow`, or 2-3 `StudioKit.flowNode(...)` cards stacked vertically.",
+            "scale_comparison": f"Compare real quantities with `StudioKit.compareBars(g, {round(W*0.5)}, {round(H*0.50)}, {round(W*0.82)}, {round(H*0.30)}, items, barP)` or with the real objects drawn to scale.",
+            "split_contrast": "Show two concrete scenes in separate panels. Do not label them with check marks or crosses.",
+        }
 
         def _anchors_to_pixels(raw_anchors: Any) -> dict[str, dict[str, Any]]:
             if not isinstance(raw_anchors, dict):
@@ -1383,6 +1477,8 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             shot_idx = int(scene["index"])
             shot_visual_context = self._shot_visual_context(visual_bible, scene)
             compact_scene = self._compact_scene_for_prompt(scene)
+            compact_scene.pop("character_acting", None)
+            compact_scene.pop("layout_type", None)
 
             trigger_t = scene.get("trigger_t")
             if not isinstance(trigger_t, (int, float)) or isinstance(trigger_t, bool):
@@ -1398,6 +1494,21 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             char_calls = [f"`{reusable_chars[c]['fn_name']}(g, x, y, acting)` (for '{c}')" for c in shot_chars if c in reusable_chars]
             if char_calls:
                 reuse_lines.append("CHARACTERS TO REUSE: " + ", ".join(char_calls))
+                reuse_lines.append(self._character_shot_guide(
+                    {**scene, "layout_type": normalize_layout_type(scene.get("layout_type"), content_mode, True)}, [reusable_chars[c] for c in shot_chars if c in reusable_chars],
+                    shot_dur, float(trigger_t), W, H,
+                ))
+            for c in shot_chars:
+                if c in reusable_chars or c not in chars_by_id:
+                    continue
+                spec = None if visual_language == "retro_pixel_arcade" else normalize_rig(chars_by_id[c], visual_language)
+                if spec:
+                    call = "drawPet" if character_kind(chars_by_id[c]) == "pet" else "drawCharacter"
+                    reuse_lines.append(
+                        f"EXTRA CHARACTER '{c}': `ComicRig.{call}(g, x, y, {json.dumps(spec, separators=(',', ':'))}, acting)`"
+                    )
+                else:
+                    reuse_lines.append(f"EXTRA CHARACTER '{c}': draw it in this shot from its REFS entry.")
             reuse_block = ("\n" + "\n".join(reuse_lines) + "\n") if reuse_lines else ""
 
             entry_px = _anchors_to_pixels(scene.get("entry_anchors"))
@@ -1417,7 +1528,7 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
                 )
 
             spoken_line = str(scene.get("narration_beat") or "").strip()
-            layout_type = str(scene.get("layout_type") or "labeled_cutaway").strip()
+            layout_type = normalize_layout_type(scene.get("layout_type"), content_mode, bool(shot_chars))
             visual_proof = str(scene.get("visual_proof") or scene.get("visual_description") or "").strip()
             on_screen_labels = scene.get("on_screen_labels") or []
             show_title = bool(scene.get("show_title", shot_idx == 0))
@@ -1426,6 +1537,8 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
                 f"Write `drawShot_{shot_idx}` ({start_s:.2f}s-{end_s:.2f}s, local duration `t` in 0..{shot_dur:.2f}s).\n"
                 f"SPOKEN_LINE: \"{spoken_line}\"\n"
                 f"LAYOUT_TYPE = '{layout_type}' | SHOW_TITLE = {str(show_title).lower()} | SHOT_SCALE = '{scene.get('shot_scale', 'medium')}' | TRANSITION_OUT = '{scene.get('transition_out', 'cut')}'\n"
+                f"LAYOUT RECIPE: {layout_recipes[layout_type]}\n"
+                f"TIMING (seconds): setup 0..{shot_dur*0.22:.2f}, action {shot_dur*0.22:.2f}..{shot_dur*0.72:.2f}, settle {shot_dur*0.72:.2f}..{shot_dur:.2f}\n"
                 f"VISUAL_PROOF: {visual_proof}\n"
                 f"ON_SCREEN_LABELS (draw ONLY these if non-empty; [] means pure visual with ZERO label badges): {json.dumps(on_screen_labels, ensure_ascii=False)}\n"
                 f"TRIGGER_T = {trigger_t:.2f}s (spoken trigger word: '{trigger_word or 'key reveal'}') | IS_PEAK_ACCENT = {str(is_peak).lower()}"
