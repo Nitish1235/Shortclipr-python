@@ -7,6 +7,7 @@
 - Creators start with a topic, question, or story idea.
 - ShortClipr writes the story, animates the scenes, adds voiceover, and syncs the captions.
 - More than 70 visual styles are available, including cartoon, anime, comic, paper cutout, whiteboard, stick figure, and 2.5D.
+- Parallax Studio is a separate studio for 2.5D animation, with layered scenes, camera movement, characters, voiceover, music, sound effects, and captions. It offers Storybook, Bold comic, Flat modern, Paper cut, Noir, and Stickman looks.
 - Videos can be 15, 30, 45, or 60 seconds long, in 9:16, 1:1, or 16:9.
 - Creators download the finished MP4 and publish it themselves. ShortClipr does not post to social platforms.
 - ShortClipr creates original animations. It does not clip podcasts or long videos into shorts.
@@ -29,6 +30,7 @@
 ## Animation makers
 
 - [AI 2D Animation Generator](https://shortclipr.com/ai-2d-animation-generator/): Make 2D cartoons, illustrated stories, and explainers with an AI animator. Get a finished 15 to 60 second video with voiceover and captions.
+- [AI 2.5D Animation Generator](https://shortclipr.com/ai-2-5d-animation-generator/): Create 2.5D animations with layered scenes, moving cameras, characters, voiceover, music, and captions. Turn one idea into a finished short video.
 - [AI Bible Story Video Generator](https://shortclipr.com/ai-bible-story-video-generator/): Turn parables and Bible stories into illustrated animated shorts with warm narration and captions for church media, YouTube Shorts, and Reels.
 - [AI Cartoon Video Maker](https://shortclipr.com/ai-cartoon-video-maker/): Create cartoon shorts with expressive characters, dialogue, and captions. Describe your story and ShortClipr animates a finished cartoon video.
 - [AI Football Tactics Animation Maker](https://shortclipr.com/ai-football-tactics-animation-maker/): Animate football formations, pressing traps, and set pieces with moving players, arrows, narration, and captions for your sports channel.
@@ -113,6 +115,7 @@
 - [6 Types of 2D Animation Styles](https://shortclipr.com/guides/types-of-2d-animation-styles/): Learn six 2D animation styles, including cartoon, comic, paper cutout, and whiteboard, and when to use each.
 - [Video Aspect Ratios: 9:16, 1:1, or 16:9](https://shortclipr.com/guides/video-aspect-ratio-guide/): Learn when to use vertical, square, or widescreen video and how to frame your animation for each aspect ratio.
 - [How to Make a Comparison Video](https://shortclipr.com/guides/visual-comparison-video-guide/): Learn how to make a fair, clear comparison video by putting both sides on the same scale.
+- [What Is 2.5D Animation?](https://shortclipr.com/guides/what-is-2-5d-animation/): Learn what 2.5D animation is, how it differs from 2D and 3D, and how to make a 2.5D animated video with layered scenes and camera movement.
 
 ## Company
 

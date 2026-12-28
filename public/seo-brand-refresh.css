@@ -77,6 +77,15 @@ b {
   color: #60a5fa !important;
 }
 
+.nav nav {
+  gap: 12px;
+}
+
+.nav nav a,
+.nav-cta {
+  white-space: nowrap;
+}
+
 .nav nav a {
   color: rgba(228, 228, 231, 0.80) !important;
   font-size: 14px !important;
@@ -1237,5 +1246,69 @@ body.has-sticky-cta footer {
   th,
   td {
     padding: 10px 12px;
+  }
+}
+
+@media (min-width: 761px) and (max-width: 1240px) {
+  .nav {
+    gap: 16px;
+    padding: 14px 3% !important;
+  }
+  .nav nav {
+    gap: 2px;
+  }
+  .nav nav a {
+    padding: 6px 7px;
+    white-space: nowrap;
+  }
+  .nav-cta {
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 761px) and (max-width: 1000px) {
+  .nav {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .nav nav {
+    order: 3;
+    width: 100%;
+    margin-left: 0;
+    justify-content: center;
+  }
+  .nav-cta {
+    margin-left: auto;
+  }
+}
+
+.article-layout aside span,
+.article-layout aside a {
+  display: block;
+}
+
+.article-layout aside span {
+  margin-bottom: 12px;
+}
+
+.article-layout aside a {
+  margin: 0 0 10px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--sc-muted);
+  text-decoration: none;
+}
+
+.article-layout aside a:hover {
+  color: #ffffff;
+}
+
+.article-copy section[id] {
+  scroll-margin-top: 100px;
+}
+
+@media (min-width: 761px) and (max-width: 1000px) {
+  .article-copy section[id] {
+    scroll-margin-top: 136px;
   }
 }

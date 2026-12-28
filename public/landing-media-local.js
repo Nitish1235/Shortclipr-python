@@ -40,7 +40,7 @@ export async function saveLocalMedia(form) {
   if (!(file instanceof File) || !file.size) throw new Error('Choose an image or video first.');
   if (file.size > 50 * 1024 * 1024) throw new Error('Choose a file smaller than 50 MB.');
   const images = ['image/jpeg','image/png','image/webp'];
-  const imageOnly = slot.startsWith('landing_thumbnail_') || slot.startsWith('collection_') || slot === 'landing_hero_machine';
+  const imageOnly = slot.startsWith('collection_') || slot === 'landing_hero_machine';
   const videoOnly = slot === 'landing_hero_clip';
   const videos = ['video/mp4','video/webm','video/quicktime'];
   const allowed = videoOnly ? videos : imageOnly ? images : [...images,...videos];
