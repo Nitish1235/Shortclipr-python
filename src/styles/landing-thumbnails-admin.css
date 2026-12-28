@@ -9,7 +9,7 @@
 .landing-thumbnails-admin .placement-heading p{font-size:12px;line-height:1.6;min-height:58px}
 .landing-thumbnails-admin .placement-heading small{line-height:1.6}
 .thumbnail-slot-preview{position:relative;aspect-ratio:9/16;width:min(180px,100%);margin:0 auto;background-image:url('/story-machine/assets/editorial-reel.png');background-size:600% 100%;border-radius:8px;overflow:hidden;background-color:#272b23}
-.thumbnail-slot-preview img{width:100%;height:100%;object-fit:cover;display:block}
+.thumbnail-slot-preview img,.thumbnail-slot-preview video{width:100%;height:100%;object-fit:cover;display:block}
 .thumbnail-slot-preview>span{position:absolute;inset:auto 0 0;padding:30px 12px 12px;color:white;background:linear-gradient(transparent,#000b);font:500 11px/1.4 var(--body)}
 .landing-thumbnails-admin .placement-file{background:#e3e5d6;padding:14px 12px}
 .landing-thumbnails-admin .placement-file small{color:#4c5145}
