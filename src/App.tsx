@@ -43,8 +43,9 @@ function LoginPage({onLogin}:{onLogin:(user:User)=>void}){
     const qSrc=params.get('src')?.trim()??''
     if(qSrc)sessionStorage.setItem('shortclipr.seoSource',qSrc)
     const qPrompt=params.get('prompt')?.trim()??''
-    if(qPrompt){sessionStorage.setItem('shortclipr.pendingBrief',qPrompt);return qPrompt}
-    return sessionStorage.getItem('shortclipr.pendingBrief')?.trim()??''
+    const briefKey=normalizeAppPath(location.pathname)===PARALLAX_PATH?'parallax.pendingBrief':'shortclipr.pendingBrief'
+    if(qPrompt){sessionStorage.setItem(briefKey,qPrompt);return qPrompt}
+    return sessionStorage.getItem(briefKey)?.trim()??''
   },[])
   useEffect(()=>{
     const clientId=import.meta.env.VITE_GOOGLE_CLIENT_ID
@@ -56,7 +57,7 @@ function LoginPage({onLogin}:{onLogin:(user:User)=>void}){
     addEventListener('resize',drawButton)
     return()=>{removeEventListener('resize',drawButton);script?.remove()}
   },[onLogin])
-  return <main className="auth-screen"><section className="auth-art"><span>SHORTCLIPR / FASTEST &amp; CHEAPEST 60s AI ANIMATION</span><h1>IDEA IN.<br/>FILM OUT.</h1><b>FULLY READY 60-SECOND ANIMATED VIDEOS, VOICEOVER &amp; CAPTIONS—AT THE LOWEST COST IN THE INDUSTRY.</b></section><section className="auth-card"><img src="/logo.svg?v=20261201" width="42" height="42" alt=""/><h2>{pendingPrompt?<>YOUR BRIEF<br/>IS READY.</>:<>ENTER THE<br/>STUDIO.</>}</h2>{pendingPrompt?<div className="auth-pending-brief"><span>LOADED PROMPT</span><p>“{pendingPrompt.length>180?`${pendingPrompt.slice(0,177)}…`:pendingPrompt}”</p></div>:null}<p>{pendingPrompt?'Sign in with Google (5 seconds) to open the creation desk with your prompt pre-filled and pick your animation style.':'Sign in with Google to turn any prompt into a finished 9:16, 1:1, or 16:9 animated short with studio voiceover and captions.'}</p>{error&&<div className="error-banner">{error}</div>}{!apiConfigured&&!demoMode&&<div className="error-banner">This build is missing its API connection. Set VITE_API_URL before release.</div>}<div className="google-slot" ref={googleSlotRef}>{!import.meta.env.VITE_GOOGLE_CLIENT_ID&&<span>Google login becomes available when VITE_GOOGLE_CLIENT_ID is configured.</span>}</div>{demoMode&&<button className="lime-button demo-enter" onClick={()=>onLogin({id:'demo',email:'studio@shortclipr.com',fullName:'Nitish',plan:'free',isAdmin:false})}>Enter local demo <span>↗</span></button>}</section></main>
+  return <main className="auth-screen"><section className="auth-art"><span>SHORTCLIPR / AI ANIMATOR</span><h1>IDEA IN.<br/>FILM OUT.</h1><b>FINISHED 2D AND 2.5D ANIMATED SHORTS WITH VOICEOVER &amp; CAPTIONS.</b></section><section className="auth-card"><img src="/logo.svg?v=20261201" width="42" height="42" alt=""/><h2>{pendingPrompt?<>YOUR BRIEF<br/>IS READY.</>:<>ENTER THE<br/>STUDIO.</>}</h2>{pendingPrompt?<div className="auth-pending-brief"><span>LOADED PROMPT</span><p>“{pendingPrompt.length>180?`${pendingPrompt.slice(0,177)}…`:pendingPrompt}”</p></div>:null}<p>{pendingPrompt?'Sign in with Google (5 seconds) to open the creation desk with your prompt pre-filled and pick your animation style.':'Sign in with Google to turn any prompt into a finished 9:16, 1:1, or 16:9 animated short with studio voiceover and captions.'}</p>{error&&<div className="error-banner">{error}</div>}{!apiConfigured&&!demoMode&&<div className="error-banner">This build is missing its API connection. Set VITE_API_URL before release.</div>}<div className="google-slot" ref={googleSlotRef}>{!import.meta.env.VITE_GOOGLE_CLIENT_ID&&<span>Google login becomes available when VITE_GOOGLE_CLIENT_ID is configured.</span>}</div>{demoMode&&<button className="lime-button demo-enter" onClick={()=>onLogin({id:'demo',email:'studio@shortclipr.com',fullName:'Nitish',plan:'free',isAdmin:false})}>Enter local demo <span>↗</span></button>}</section></main>
 }
 
 const mobileNavLabels: Record<string, string> = {
@@ -536,7 +537,7 @@ function LandingMediaAdmin({thumbnails=false}:{thumbnails?:boolean}){
         </form></details>
       </article></Fragment>
     })}</div>
-    <p className="landing-media-footnote">{thumbnails?'These six images stay in their own strip. Curated videos appear separately and never replace your uploaded thumbnails.':'The actual finished video reel is managed in the clip library below. Mark a film Landing reel to show it publicly.'}</p>
+    <p className="landing-media-footnote">{thumbnails?'These six cards stay in their own strip on the landing page.':'To feature a finished clip, open Video History and choose a landing section below it.'}</p>
   </section>
 }
 
@@ -617,7 +618,7 @@ const studioSurfaceMap = [
   {href:'#landing-thumbnails',title:'Moving clip strip',detail:'Six individual portrait thumbnails',kind:'Images'},
   {href:'#admin-product-preview',title:'Product preview',detail:'Visual style swatch and finished short',kind:'Image or clip'},
   {href:'#admin-clip-types-learn',title:'Clip types',detail:'Three visuals in each category tab',kind:'Images'},
-  {href:'#admin-clip-library',title:'Real films',detail:'Public reel and Studio screening room',kind:'Finished clips'}
+  {href:'#admin-clip-library',title:'Real films',detail:'Studio screening room',kind:'Finished clips'}
 ]
 
 function StudioPlacementMap(){
@@ -945,7 +946,6 @@ const landingTargetOptions = [
   { value: 'landing_thumbnail_5', label: 'Moving Strip Video 5 · Quizzes (10s Auto-Loop)' },
   { value: 'landing_thumbnail_6', label: 'Moving Strip Video 6 · Maps & Geo (10s Auto-Loop)' },
   { value: 'landing_hero_clip', label: 'Hero Featured 9:16 Card (10s Auto-Loop)' },
-  { value: 'public_reel', label: 'Public 9:16 Showcase Reel (10s Auto-Loop)' },
   { value: 'screening_feature', label: 'Workflow Output 9:16 Preview (10s Auto-Loop)' },
   { value: 'landing_hero_background', label: 'Hero Background Loop (10s Auto-Loop)' },
   { value: 'screening_only', label: 'Studio Screening Room Only' },
@@ -964,7 +964,7 @@ function AdminJobVideoCard({
   busy: boolean
   onPlace: (job: AdminJob, target: string) => Promise<void>
 }) {
-  const [target, setTarget] = useState<string>('public_reel')
+  const [target, setTarget] = useState<string>('')
   const [videoSrc, setVideoSrc] = useState<string>(job.outputUrl || '')
   const [loadingVideo, setLoadingVideo] = useState(false)
   const [placing, setPlacing] = useState(false)
@@ -1006,8 +1006,7 @@ function AdminJobVideoCard({
   }
 
   const badges: string[] = []
-  if (showcaseClip?.landingVisible) badges.push('Public 9:16 Reel')
-  else if (showcaseClip?.published) badges.push('Screening Room')
+  if (showcaseClip?.published) badges.push('Screening Room')
   assignedSlots.forEach(slot => {
     const label = landingTargetOptions.find(opt => opt.value === slot)?.label.split(' (')[0]
     if (label) badges.push(label)
@@ -1042,10 +1041,11 @@ function AdminJobVideoCard({
         <label className="admin-placement-label">
           <span>Add to landing section</span>
           <select value={target} onChange={event => setTarget(event.target.value)} disabled={busy || placing}>
+            <option value="" disabled>Choose a section</option>
             {landingTargetOptions.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
           </select>
         </label>
-        <button type="button" className="admin-place-btn" disabled={busy || placing} onClick={() => void handlePlace()}>
+        <button type="button" className="admin-place-btn" disabled={busy || placing || !target} onClick={() => void handlePlace()}>
           {placing ? 'Placing…' : 'Add to landing ↗'}
         </button>
         {placedNote && <div className="admin-placed-toast" role="status">✓ {placedNote}</div>}
@@ -1094,7 +1094,6 @@ function AdminPage({
       const raw=new FormData(formElement)
       raw.set('published',String(raw.get('published')==='on'))
       raw.set('featured',String(raw.get('featured')==='on'))
-      raw.set('landing_visible',String(raw.get('landing_visible')==='on'))
       await api.uploadShowcase(raw)
       formElement.reset();await onChange();track('AdminShowcaseUpload')
     }catch(reason){setError(reason instanceof Error?reason.message:'Upload failed')}
@@ -1104,10 +1103,7 @@ function AdminPage({
   const placeJob=async(job:AdminJob,target:string)=>{
     setBusy(true);setError('')
     try{
-      if(target==='public_reel'){
-        await api.assignProjectToShowcase(job,{landingVisible:true,published:true})
-        await onChange()
-      }else if(target==='screening_only'){
+      if(target==='screening_only'){
         await api.assignProjectToShowcase(job,{landingVisible:false,published:true})
         await onChange()
       }else{
@@ -1130,11 +1126,11 @@ function AdminPage({
     finally{setBusy(false)}
   }
 
-  const publicClipsCount=clips.filter(clip=>clip.published&&clip.landingVisible).length
+  const publishedClipsCount=clips.filter(clip=>clip.published).length
   const visibleJobs=jobs.filter(job=>{
     const matchesText=`${job.title} ${job.ownerEmail} ${job.ownerName} ${job.clipType}`.toLowerCase().includes(jobFilter.toLowerCase())
     if(!matchesText)return false
-    const isPlaced=Boolean(clips.find(c=>c.sourceProjectId===job.id&&c.landingVisible)||landingAssets.some(a=>a.title.trim()===job.title.slice(0,100).trim()))
+    const isPlaced=landingAssets.some(a=>a.title.trim()===job.title.slice(0,100).trim())
     if(jobScope==='vertical')return job.aspectRatio==='9:16'
     if(jobScope==='placed')return isPlaced
     if(jobScope==='unplaced')return !isPlaced
@@ -1157,9 +1153,9 @@ function AdminPage({
 
           <div className="admin-kpi-grid">
             <article className="admin-kpi-card is-accent">
-              <span>PUBLIC 9:16 REEL</span>
-              <strong>{publicClipsCount}</strong>
-              <p>Clips auto-looping (10s) on the live landing page</p>
+              <span>STUDIO SCREENING ROOM</span>
+              <strong>{publishedClipsCount}</strong>
+              <p>Clips shown in the Studio screening room</p>
             </article>
             <article className="admin-kpi-card">
               <span>GENERATED CLIPS</span>
@@ -1174,7 +1170,7 @@ function AdminPage({
             <article className="admin-kpi-card">
               <span>SHOWCASE LIBRARY</span>
               <strong>{clips.length}</strong>
-              <p>Total curated clips across landing &amp; screening room</p>
+              <p>Total clips in the Video Library</p>
             </article>
           </div>
 
@@ -1188,7 +1184,7 @@ function AdminPage({
             </div>
             <div className="placement-map-grid">
               <button type="button" className="placement-route" onClick={()=>onSelectSection('jobs')}><span>Play &amp; Assign</span><b>Video History</b><p>Watch generated 9:16 clips and place any clip into landing showcase sections.</p><small>Open Video History ↗</small></button>
-              <button type="button" className="placement-route" onClick={()=>onSelectSection('library')}><span>Upload &amp; Curate</span><b>Video Library</b><p>Upload MP4s directly and toggle public gallery or Studio screening visibility.</p><small>Open Video Library ↗</small></button>
+              <button type="button" className="placement-route" onClick={()=>onSelectSection('library')}><span>Upload &amp; Curate</span><b>Video Library</b><p>Upload MP4s directly and toggle Studio screening visibility.</p><small>Open Video Library ↗</small></button>
               <button type="button" className="placement-route" onClick={()=>onSelectSection('sections')}><span>Hero &amp; Workflow</span><b>Landing Sections</b><p>Manage hero side videos, featured clip, background loop, workflow output, and clip-type visuals.</p><small>Open Landing Sections ↗</small></button>
               <button type="button" className="placement-route" onClick={()=>onSelectSection('thumbnails')}><span>6-Card Strip</span><b>Landing Thumbnails</b><p>Customize the 6 moving 9:16 portrait cards in the Action Gallery strip.</p><small>Open Thumbnails ↗</small></button>
               <button type="button" className="placement-route" onClick={()=>onSelectSection('assets')}><span>68 SEO Pages</span><b>Public Page Assets</b><p>Swap shared artwork across all public SEO pages with revision history.</p><small>Open Page Assets ↗</small></button>
@@ -1240,7 +1236,7 @@ function AdminPage({
       {activeSection==='library'&&(
         <div id="admin-clip-library" className="admin-grid">
           <form className="upload-panel" onSubmit={submit}>
-            <div className="panel-label"><span>UPLOAD A VERTICAL SHORT</span><small>9:16 PUBLIC GALLERY</small></div>
+            <div className="panel-label"><span>UPLOAD A VERTICAL SHORT</span><small>STUDIO SCREENING ROOM</small></div>
             <h2>Add a new gallery clip.</h2>
             <label>Film title<input name="title" required maxLength={80} placeholder="The Moon Before Dark"/></label>
             <div className="admin-fields">
@@ -1248,11 +1244,10 @@ function AdminPage({
               <label>Clip format<select name="aspectRatio"><option value="9:16">9:16 · Vertical short</option><option>1:1</option><option>16:9</option></select></label>
             </div>
             <label>Short description<textarea name="description" maxLength={220} placeholder="A one-line note about this film."/></label>
-            <label className="file-drop"><span className="file-icon">▶</span><b>Choose the final video</b><small>MP4 or WebM vertical short. Auto-loops first 10s on landing.</small><input name="video" type="file" accept="video/*" required={!demoMode}/></label>
+            <label className="file-drop"><span className="file-icon">▶</span><b>Choose the final video</b><small>MP4 or WebM vertical short.</small><input name="video" type="file" accept="video/*" required={!demoMode}/></label>
             <label className="file-drop compact-drop"><span className="file-icon">▧</span><b>Optional poster image</b><small>JPG, PNG or WebP.</small><input name="poster" type="file" accept="image/*"/></label>
             <div className="publish-checks">
               <label><input name="published" type="checkbox" defaultChecked/>Show in Studio overview &amp; screening room</label>
-              <label><input name="landing_visible" type="checkbox" defaultChecked/>Add to public landing reel (10s auto-loop)</label>
               <label><input name="featured" type="checkbox"/>Make Studio premiere</label>
             </div>
             <button className="lime-button" disabled={busy}>{busy?'Uploading…':'Upload & place'} <span>↗</span></button>
@@ -1263,9 +1258,8 @@ function AdminPage({
             <div className="admin-media-list">
               {clips.length?clips.map(clip=><article className="admin-media-item" key={clip.id}>
                 <div className="admin-media-thumb">{clip.videoUrl?<video controls playsInline preload="metadata" poster={clip.posterUrl} src={clip.videoUrl} aria-label={`Preview ${clip.title}`}/>:clip.posterUrl?<img src={clip.posterUrl} alt=""/>:'▶'}</div>
-                <div><h3>{clip.title}</h3><p>{departmentName(clip.department)} · {clip.aspectRatio} · {clip.published?'Published':'Draft'}{clip.landingVisible?' · Public gallery':''}{clip.featured?' · Premiere':''}</p></div>
+                <div><h3>{clip.title}</h3><p>{departmentName(clip.department)} · {clip.aspectRatio} · {clip.published?'Published':'Draft'}{clip.featured?' · Premiere':''}</p></div>
                 <div className="admin-media-actions">
-                  <button onClick={async()=>{await api.updateShowcase(clip.id,{landingVisible:!clip.landingVisible,published:clip.landingVisible?clip.published:true});await onChange()}}>{clip.landingVisible?'Remove from landing':'Add to landing'}</button>
                   <button onClick={async()=>{await api.updateShowcase(clip.id,{published:!clip.published});await onChange()}}>{clip.published?'Hide in Studio':'Show in Studio'}</button>
                   <button className="danger" onClick={async()=>{if(confirm(`Delete “${clip.title}”?`)){await api.deleteShowcase(clip.id);await onChange()}}}>Delete</button>
                 </div>

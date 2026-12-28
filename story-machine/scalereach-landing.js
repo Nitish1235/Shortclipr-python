@@ -151,7 +151,7 @@
   // B1: Kinetic Serif Word Roll in Hero H1
   const kineticWord = document.querySelector('#sr-kinetic-word');
   if (kineticWord && !reduceMotion) {
-    const words = ['Animated Shorts', 'Map Stories', 'Visual Quizzes', 'Horror Shorts', 'Crisp Explainers'];
+    const words = ['Animated Shorts', '2.5D Stories', 'Map Stories', 'Visual Quizzes', 'Horror Shorts', 'Crisp Explainers'];
     let wIdx = 0;
     window.setInterval(() => {
       kineticWord.classList.add('is-out');
@@ -177,5 +177,47 @@
         }
       });
     });
+  }
+  // 2.5D showcase: play the clip only while visible and switch between looks and formats
+  const parallax = document.querySelector('#parallax');
+  if (parallax) {
+    const clip = parallax.querySelector('.sr-px-stage video');
+    if (clip) {
+      clip.muted = true;
+      if (reduceMotion) {
+        clip.controls = true;
+        clip.preload = 'metadata';
+      } else if ('IntersectionObserver' in window) {
+        new IntersectionObserver(([entry]) => {
+          if (entry.isIntersecting) clip.play().catch(() => {});
+          else clip.pause();
+        }, { threshold: 0.2 }).observe(clip);
+      } else {
+        clip.play().catch(() => {});
+      }
+    }
+
+    const tabList = parallax.querySelector('.sr-px-tabs');
+    const tabs = [...tabList.querySelectorAll('[role="tab"]')];
+    const select = (tab) => {
+      tabs.forEach((other) => {
+        const active = other === tab;
+        other.setAttribute('aria-selected', String(active));
+        other.tabIndex = active ? 0 : -1;
+        document.getElementById(other.getAttribute('aria-controls')).hidden = !active;
+      });
+    };
+    tabs.forEach((tab, index) => {
+      tab.addEventListener('click', () => select(tab));
+      tab.addEventListener('keydown', (event) => {
+        if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+        event.preventDefault();
+        const next = tabs[(index + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+        select(next);
+        next.focus();
+      });
+    });
+    tabList.hidden = false;
+    select(tabs[0]);
   }
 })();

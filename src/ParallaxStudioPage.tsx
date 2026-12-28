@@ -57,6 +57,21 @@ function OptionPreview({ id, images, mix }: { id: string; images: Record<string,
   )
 }
 
+const PENDING_DIRECTION = 'parallax.pendingDirection'
+
+function initialDirection() {
+  const params = new URLSearchParams(location.search)
+  const fromLink = ['prompt', 'format', 'look'].some(key => params.has(key))
+  const saved = fromLink ? null : sessionStorage.getItem(PENDING_DIRECTION)
+  const [savedFormat, savedLook] = saved?.split('|') ?? []
+  const pick = (options: { id: string }[], value?: string | null) => options.find(o => o.id === value)?.id ?? 'auto'
+  return {
+    brief: (params.get('prompt')?.trim() || sessionStorage.getItem('parallax.pendingBrief') || '').slice(0, 1600),
+    format: pick(formats, params.get('format') ?? savedFormat),
+    look: pick(looks, params.get('look') ?? savedLook),
+  }
+}
+
 type Props = {
   voices: Voice[]
   credits: CreditBalance
@@ -67,9 +82,10 @@ type Props = {
 }
 
 export function ParallaxStudioPage({ voices, credits, user, onCreated, navigate, VoicePicker }: Props) {
-  const [brief, setBrief] = useState(() => sessionStorage.getItem('parallax.pendingBrief') ?? '')
-  const [format, setFormat] = useState('auto')
-  const [look, setLook] = useState('auto')
+  const [initial] = useState(initialDirection)
+  const [brief, setBrief] = useState(initial.brief)
+  const [format, setFormat] = useState(initial.format)
+  const [look, setLook] = useState(initial.look)
   const [captions, setCaptions] = useState(true)
   const [sound, setSound] = useState(true)
   const [language, setLanguage] = useState('English (US)')
@@ -95,6 +111,7 @@ export function ParallaxStudioPage({ voices, credits, user, onCreated, navigate,
 
   function toPlans() {
     sessionStorage.setItem('parallax.pendingBrief', brief)
+    sessionStorage.setItem(PENDING_DIRECTION, `${format}|${look}`)
     navigate('/studio/credits?intent=parallax')
   }
 
@@ -107,6 +124,7 @@ export function ParallaxStudioPage({ voices, credits, user, onCreated, navigate,
       const input: CreateProjectInput = { brief, clipType: PARALLAX_CLIP_TYPE, department, language, voiceId, visualStyle: style, durationSeconds: duration, aspectRatio: aspect }
       const project = await api.createProject(input)
       sessionStorage.removeItem('parallax.pendingBrief')
+      sessionStorage.removeItem(PENDING_DIRECTION)
       track('CreateProject', { clipType: PARALLAX_CLIP_TYPE, duration, aspect })
       onCreated(project)
       navigate(`/studio/projects/${project.id}`)

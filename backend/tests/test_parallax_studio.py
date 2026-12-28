@@ -372,3 +372,19 @@ def test_option_previews_cover_every_format_and_look():
     for film in [*body["formats"].values(), *body["looks"].values()]:
         assert film["shots"][0]["start"] <= body["at"] < film["shots"][-1]["end"]
         assert film["captions"] == [] and all("stick" in c for c in film["cast"])
+
+
+def test_showcase_scenes_build_and_are_published():
+    from pathlib import Path
+    from app.parallax_studio import showcase
+
+    media = Path(__file__).resolve().parents[2] / "public" / "parallax-showcase"
+    for fmt, scene in showcase.FORMATS.items():
+        assert showcase.build(fmt, fmt, scene)["shots"]
+        assert (media / f"format-{fmt}.jpg").is_file()
+    assert set(showcase.LOOK_SCENES) == set(showcase.LOOK_PALETTES)
+    for look, scene in showcase.LOOK_SCENES.items():
+        film = showcase.build(look, "story", {**scene, "look": look, "palette": showcase.LOOK_PALETTES[look]})
+        assert (film["width"], film["height"]) == (960, 540)
+        assert (media / f"look-{look.replace('_', '-')}.jpg").is_file()
+    assert (media / "hero.mp4").is_file() and (media / "hero.jpg").is_file()
