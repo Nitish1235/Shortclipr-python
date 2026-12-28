@@ -15,20 +15,20 @@ from .voices import DEEPGRAM_VOICES, VOICE_BY_ID, normalize_text_for_tts, resolv
 ARCS = {
     "story": ("hook", "want", "obstacle", "escalation", "turn", "payoff", "ending"),
     "human_behavior": ("hook", "situation", "hidden_cause", "inside", "consequence", "payoff", "ending"),
-    "explainer": ("hook", "question", "mechanism", "proof", "turn", "payoff", "ending"),
+    "explainer": ("hook", "question", "escalation", "mechanism", "turn", "payoff", "ending"),
     "history": ("hook", "setting", "rising", "escalation", "turn", "payoff", "ending"),
     "data": ("hook", "context", "mechanism", "proof", "turn", "payoff", "ending"),
     "motivation": ("hook", "struggle", "rising", "escalation", "turn", "payoff", "ending"),
     "promo": ("hook", "problem", "solution", "proof", "payoff", "ending"),
 }
 MODE_GUIDE = {
-    "story": "A character wants something specific, something blocks them, they try and fail, a turn changes things, and the ending shows how they or their world changed.",
-    "human_behavior": "Open inside a moment the viewer has lived, reveal the hidden reason, show what it does to the person, then give one concrete thing to try.",
-    "explainer": "Open on one surprising question or fact, answer it step by step with real cause and effect, and close with the one idea worth remembering.",
-    "history": "Open on the most dramatic true moment, then follow the people and decisions that led there, and close on why it still matters.",
-    "data": "Open on one striking number, explain what drives it with real-world examples, and close on what it means for the viewer.",
+    "story": "A character wants something specific, something blocks them, they try and fail, a turn changes things, and the ending shows how they or their world changed. Characters carry the film.",
+    "human_behavior": "Open inside a moment the viewer has lived, reveal the hidden reason, show what it does to the person, then give one concrete thing to try. Characters carry the film.",
+    "explainer": "Open on one surprising question, answer it step by step with real cause and effect you can picture, and close with the one idea worth remembering. The subject itself is the star; add people only when the topic is about people.",
+    "history": "Open on the most dramatic true moment, then follow the events, places, and decisions that led there, and close on why it still matters. People appear only when they act in the story.",
+    "data": "Open on one striking number, show the real things it measures growing, shrinking, or moving, and close on what it means for the viewer. Numbers become visible objects, not people.",
     "motivation": "Follow one person through a concrete struggle. Use actions over slogans and end on a visible change.",
-    "promo": "Show the problem, then the product solving it, and end with a short call to action. Use only claims from the topic.",
+    "promo": "Show the problem, then the product solving it, and end with a short call to action. Use only claims from the topic. People appear only when the product is used by someone.",
 }
 ENERGIES = ("curious", "punchy", "dramatic", "warm", "tense")
 ROLES = sorted({r for arc in ARCS.values() for r in arc})
@@ -97,10 +97,14 @@ PICK THE MODE that matches what the user asked for:
 {modes}
 
 STORYLINE
-- First sketch three different angles on the topic, then develop the strongest one.
+- First sketch three different angles on the topic, then develop the strongest one. Pick the angle with the most surprising true detail and the most visible change.
 - One clear throughline: a question or a want is opened in the first line and answered by the end.
-- Every beat changes the situation. Link beats with "but" and "so", never "and then".
+- The first line drops the viewer into the most striking moment, image, or claim of the topic. It must make someone want the next line.
+- Raise the stakes as the film goes on: each beat is bigger, closer, or more surprising than the one before, until the turn.
+- Every beat changes the situation. Link beats with "but" and "so", never "and then". A beat that only restates the last one is wasted.
+- Use concrete pictures instead of abstractions: name the real object, place, creature, or action, and give one vivid detail per beat.
 - Plant one concrete detail early and pay it off near the end.
+- CHARACTERS ARE OPTIONAL. Add characters only when the topic is a story or is about people, or a person genuinely makes the idea clearer. Explainers, data, and how-things-work topics usually need no characters at all: follow the subject itself. Never add a generic presenter, host, or mascot. Use `"characters": []` when there are none.
 - Stay faithful to the user's topic. If the user supplied a script or specific events, keep them.
 - For facts, use only well-established information. Never invent statistics, prices or quotes.
 
@@ -108,12 +112,15 @@ SPOKEN SCRIPT
 - Write exactly {n} beats and {lo} to {hi} words in total, in {language}. Each beat is about {round((lo + hi) / 2 / n)} words.
 - The first line starts in the middle of something concrete. No greetings, no "in this video", no "did you know".
 - Write for the ear: short sentences, active verbs, everyday words, contractions where natural.
+- Vary the rhythm. Mix a very short punchy line with a longer one, and end key beats on the word that carries the meaning.
+- Speak to the viewer directly when it helps ("Your phone does this every second"), without filler.
 - Each beat is one or two complete sentences ending with punctuation. Use commas and full stops to shape the rhythm.
 - Spell out symbols, abbreviations and units the way they are spoken.
 - No stage directions, brackets, emoji, speaker names or quotation marks around a line.
 - In `story` and `human_behavior`, let characters say some lines themselves. A character's line is only their own words.
 - The last line lands the payoff and echoes the opening. Never end with "like and subscribe".
 - `trigger_word` is the single most visual word copied exactly from that beat's text.
+- `shows` describes what changes on screen during the line: what the subject does, what transforms, or what is revealed. The picture must move the story forward.
 
 {casting}
 {('HINT: ' + hint) if hint else ''}
@@ -135,7 +142,7 @@ def edit_prompt(brief: str, story: dict, issues: list[str], language: str, lo: i
 
 - Fix every listed problem.
 - Keep each line's meaning, speaker and what it shows, so the visuals still match.
-- Make the opening sharper, the links between lines causal, and the ending land.
+- Make the opening sharper, the links between lines causal, the middle build, and the ending land.
 - Write for the ear in {language}, {lo} to {hi} words in total.
 - Keep lines that are already strong.
 

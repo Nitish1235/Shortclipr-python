@@ -104,3 +104,9 @@ class StorytellingTests(unittest.IsolatedAsyncioTestCase):
         words = json.loads(ts)
         self.assertEqual([w["beat_index"] for w in words[::4]], [0, 1, 2, 3, 4])
         self.assertNotIn("_seg", words[0])
+
+    def test_story_prompt_makes_characters_optional(self):
+        system, _ = st.story_prompt("How Wi-Fi reaches your phone", 30, "en", 7, 64, 72, "ai_auto")
+        self.assertIn("CHARACTERS ARE OPTIONAL", system)
+        self.assertIn("Never add a generic presenter", system)
+        self.assertIn("each beat is bigger, closer, or more surprising", system)
