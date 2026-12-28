@@ -142,7 +142,7 @@ def _content_words(text: str) -> set[str]:
     return out
 
 
-def script_issues(lines: list[str], c: Checker, beats: list[dict] | None = None, motif: str = "") -> None:
+def script_issues(lines: list[str], c: Checker, beats: list[dict] | None = None, motif: str = "", fmt: str = "") -> None:
     if not lines:
         return
     if re.match(r"(?i)(welcome|hello|hey guys|in this video|today we|did you know|once upon|this is the story|there was once)\b", lines[0]):
@@ -167,9 +167,10 @@ def script_issues(lines: list[str], c: Checker, beats: list[dict] | None = None,
             c.issue("narration: the ending does not answer the opening or bring the motif back")
     if beats and len(beats) >= 5:
         roles = {b.get("role") for b in beats}
-        if "turn" not in roles:
+        structure = VOCAB["formats"].get(fmt, {}).get("structure", [])
+        if "turn" in structure and "turn" not in roles:
             c.issue("narration: the story has no turn")
-        if "payoff" not in roles:
+        if "payoff" in structure and "payoff" not in roles:
             c.issue("narration: the story has no payoff")
 
 
@@ -366,14 +367,14 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
     wlo, whi = word_budget(duration, fmt)
     if not wlo * 0.9 <= words <= whi * 1.1:
         c.issue(f"narration: {words} words; the budget is {wlo} to {whi}")
-    motif_hint = _s(_dict(data.get("motif")).get("prop") or data.get("motif"), 40)
-    script_issues([b["narration"] for b in beats], c, beats, motif_hint)
     if beats and beats[0]["role"] != "hook":
         c.issue("beats[0].role: the first beat must be the hook")
         beats[0]["role"] = "hook"
     if len(beats) > 1 and beats[-1]["role"] != "ending":
         c.issue("beats[-1].role: the last beat must be the ending")
         beats[-1]["role"] = "ending"
+    motif_hint = _s(_dict(data.get("motif")).get("prop") or data.get("motif"), 40)
+    script_issues([b["narration"] for b in beats], c, beats, motif_hint, fmt)
 
     motif = _id(_dict(data.get("motif")).get("prop") or data.get("motif"), "")
     if motif not in prop_ids:
@@ -424,7 +425,8 @@ def apply_edit(story: dict, data: Any, duration: int) -> tuple[dict, list[str]]:
     motif = ""
     if isinstance(story.get("motif"), dict):
         motif = str(story["motif"].get("prop") or "")
-    script_issues(new, c, out["beats"], motif)
+    # The editor rewrites lines only, so missing beat roles stay a director check.
+    script_issues(new, c, motif=motif)
     scores = _dict(data.get("scores"))
     out["review"] = {k: _num(v, 0, 10, 0) for k, v in scores.items() if isinstance(k, str)}
     for key in ("hook", "clarity", "pacing", "causality", "specificity", "payoff"):

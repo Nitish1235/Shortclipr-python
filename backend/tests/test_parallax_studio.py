@@ -412,6 +412,27 @@ def test_storytelling_checks():
     assert any("hook is still weak" in i for i in low)
     assert same["beats"][0]["narration"] == story["beats"][0]["narration"]
 
+    only_ending = story_raw()
+    only_ending["beats"][3]["role"] = "rising"
+    only_ending["beats"][-1]["role"] = "turn"
+    stored, ending_issues = validate_story(only_ending, concept, 20)
+    assert stored["beats"][-1]["role"] == "ending"
+    assert any("no turn" in i for i in ending_issues)
+
+    explainer = {**concept, "format": "explainer"}
+    explained = story_raw()
+    explained["beats"][2]["role"] = "mechanism"
+    explained["beats"][3]["role"] = "mechanism"
+    _, explainer_issues = validate_story(explained, explainer, 20)
+    assert not any("no turn" in i for i in explainer_issues)
+    assert not any("no payoff" in i for i in explainer_issues)
+    director, _ = prompts.director_prompt("brief", 30, "9:16", "English", explainer)
+    assert "Keep one payoff." in director and "Keep one turn." not in director
+
+    roleless = {**story, "beats": [{**beat, "role": "rising"} for beat in story["beats"]]}
+    _, edit_issues = apply_edit(roleless, {"narration": [beat["narration"] for beat in roleless["beats"]]}, 20)
+    assert not any("no turn" in i or "no payoff" in i for i in edit_issues)
+
 
 def test_option_previews_cover_every_format_and_look():
     from fastapi import FastAPI

@@ -117,7 +117,7 @@ Write the film bible and the beat-by-beat script for the chosen concept.
 
 FORMAT: {fmt['label']}
 {fmt['guidance']}
-Structure, in order: {" → ".join(fmt['structure'])}. The first beat is "hook" and the last is "ending". Keep one turn and one payoff. Repeat a middle role only when that beat raises the stakes or brings the obstacle closer. A longer film needs more escalation, not more description.
+Structure, in order: {" → ".join(fmt['structure'])}. The first beat is "hook" and the last is "ending". Keep one payoff. {"Keep one turn. " if "turn" in fmt["structure"] else ""}Repeat a middle role only when that beat raises the stakes or brings the obstacle closer. A longer film needs more escalation, not more description.
 
 SCRIPT RULES
 - Write {blo} to {bhi} beats and {wlo} to {whi} spoken words in total, in {language}.
