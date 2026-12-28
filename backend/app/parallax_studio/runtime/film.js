@@ -25,9 +25,20 @@
     const ox = W / 2 - (cam.x / z) * k + (cam.shakeX || 0);
     const lift = z < 1 ? (cam.y * 0.25) * base : 0;
     const oy = horizonY - HORIZON * k + lift + (cam.shakeY || 0);
-    return { k, ox, oy };
+    return { k, ox, oy, roll: cam.roll || 0, cx: W / 2, cy: film.height / 2, over: cam.over || 1 };
   }
-  const apply = (g, T) => g.setTransform(T.k, 0, 0, T.k, T.ox, T.oy);
+  function apply(g, T) {
+    if (!T.roll) { g.setTransform(T.k, 0, 0, T.k, T.ox, T.oy); return; }
+    const c = Math.cos(T.roll) * T.over, s = Math.sin(T.roll) * T.over;
+    const dx = T.ox - T.cx, dy = T.oy - T.cy;
+    g.setTransform(c * T.k, s * T.k, -s * T.k, c * T.k, T.cx + c * dx - s * dy, T.cy + s * dx + c * dy);
+  }
+  function toScreen(T, x, y) {
+    const px = T.ox + x * T.k, py = T.oy + y * T.k;
+    if (!T.roll) return [px, py];
+    const c = Math.cos(T.roll) * T.over, s = Math.sin(T.roll) * T.over, dx = px - T.cx, dy = py - T.cy;
+    return [T.cx + c * dx - s * dy, T.cy + s * dx + c * dy];
+  }
 
   function cacheLayer(film, layer) {
     const { width: W, height: H, world } = film;
@@ -107,6 +118,12 @@
     const action = poseName === 'pick_up' || poseName === 'put_down' || poseName === 'jump' || poseName === 'throw';
     st.poseMix = poseFrom ? smooth(seg(dt, 0, action ? 0.15 : 0.35)) : 1;
     if (poseName === 'look_around' || poseName === 'shake_head') st.look = P.rig.poseFrame(poseName, t, dt, poseDur).lookX;
+    else if (!st.walk) {
+      // Eyes dart to a new spot every second or so.
+      const gt = (t + spec.phase) / 1.3, gi = Math.floor(gt);
+      const at = (i) => 0.35 + (P.hash(i * 7.1 + spec.phase) - 0.5) * 0.7;
+      st.look = lerp(at(gi - 1), at(gi), out(seg(gt - gi, 0, 0.08)));
+    }
     st.emoName = emoName; st.emoFrom = emoFrom; st.emoMix = smooth(seg(t, emoT, emoT + 0.3));
     st.emo = P.blendEmotion(P.emotion(emoFrom || emoName), P.emotion(emoName), st.emoMix);
     if (poseName === 'cheer') st.air = Math.abs(Math.sin(t * 6)) * 8;
@@ -115,8 +132,6 @@
     if (poseName === 'surprised' && dt < 0.3) st.air = Math.sin((dt / 0.3) * Math.PI) * 18;
     if (poseName === 'talk') st.headTilt = Math.sin(t * 2.4) * 0.03;
     if (poseName === 'shake_head') st.headShift = Math.sin(dt * 13) * 8 * (1 - seg(dt, 0.8, 1.3));
-    if (poseName === 'nod') st.headTilt = Math.sin(dt * 11) * 0.1 * (1 - seg(dt, 0.8, 1.3));
-    if (spec.kind === 'human') st.headTilt = poseName === 'talk' ? st.headTilt : 0;
     const bt = (t + spec.phase * 1.7) % 3.6;
     st.blink = bt < 0.14 ? Math.sin((bt / 0.14) * Math.PI) : 0;
     st.talk = 0;
@@ -174,15 +189,35 @@
     return null;
   }
 
+  // Low angles drop the horizon so the subject looms; high angles raise it.
+  const ANGLES = { eye: { y: 0, roll: 0 }, low: { y: -60, roll: 0 }, high: { y: 50, roll: 0 }, dutch: { y: 0, roll: -0.09 } };
+
   function cameraAt(film, shot, t) {
     const c = shot.camera;
     const u = seg(t, shot.start, shot.end);
     let q = c.ease === 'snap' ? out(seg(t, shot.start, shot.start + 0.35)) : c.ease === 'linear' ? u : smooth(u);
     const cam = { x: lerp(c.from.x, c.to.x, q), y: lerp(c.from.y, c.to.y, q), zoom: lerp(c.from.zoom, c.to.zoom, q) };
+    if (c.ease === 'snap') cam.zoom *= 1 + 0.02 * u;
     if (c.follow) {
       const isActor = !!film.actors[c.follow];
       const s = isActor ? evalActor(film, c.follow, t) : evalProp(film, c.follow, t);
       cam.x = clamp(s.x + (c.followOffset || 0), -film.world.panRange, film.world.panRange);
+    }
+    const A = ANGLES[c.angle] || ANGLES.eye;
+    const tr = film.world.tiltRange;
+    cam.y = clamp(cam.y + A.y, -tr, tr * 0.5); cam.roll = A.roll;
+    if (shot.transition === 'glide') {
+      const gd = Math.min(0.6, (shot.end - shot.start) * 0.4);
+      const prev = film.shots[film.shots.indexOf(shot) - 1];
+      if (prev && t < shot.start + gd) {
+        const p = cameraAt(film, prev, prev.end);
+        const k = inOut(seg(t, shot.start, shot.start + gd));
+        for (const key of ['x', 'y', 'zoom', 'roll']) cam[key] = lerp(p[key], cam[key], k);
+      }
+    }
+    if (cam.roll) {
+      const r = Math.abs(cam.roll), W = film.width, H = film.height;
+      cam.over = Math.cos(r) + Math.sin(r) * Math.max(W / H, H / W);
     }
     // A touch of handheld life keeps held frames from freezing.
     cam.x += Math.sin(t * 0.7) * 3;
@@ -232,7 +267,7 @@
       if (fx.kind === 'spotlight' && t >= fx.t && t < fx.t + fx.d && fx.set === shot.set) {
         const a = anchors[fx.target];
         if (!a) continue;
-        const sx = T.ox + a.c[0] * T.k, sy = T.oy + a.c[1] * T.k;
+        const [sx, sy] = toScreen(T, a.c[0], a.c[1]);
         const r = Math.max(160, a.h * T.k * 0.8);
         const k = Math.min(seg(t, fx.t, fx.t + 0.3), 1 - seg(t, fx.t + fx.d - 0.3, fx.t + fx.d));
         const gr = g.createRadialGradient(sx, sy, r * 0.6, sx, sy, r * 1.4);
@@ -240,16 +275,19 @@
         g.fillStyle = gr; g.fillRect(0, 0, W, H);
       }
     }
-    if (built.pal.night && !built.pal.indoor) { g.fillStyle = 'rgba(20,30,80,0.12)'; g.fillRect(0, 0, W, H); }
+    if (built.pal.night && !built.pal.indoor && film.look !== 'stickman') { g.fillStyle = 'rgba(20,30,80,0.12)'; g.fillRect(0, 0, W, H); }
     drawLabels(film, g, shot, t, anchors, T);
   }
 
   function drawStage(film, g, shot, t, anchors) {
     const items = [];
     const word = wordAt(film, t);
+    const pal = film.setsById[shot.set].built.pal;
+    const dark = P.luma(pal.indoor ? pal.wall : pal.ground) < 0.35 || (pal.night && !pal.indoor);
     for (const id of shot.cast) {
       const st = evalActor(film, id, t);
       if (st.vis <= 0.01) continue;
+      st.dark = dark;
       if (shot.speaker === id) {
         st.lips = word ? P.lips(word, t) : { open: 0, width: 1 };
         st.talk = st.lips.open;
@@ -402,7 +440,7 @@
       if (tw > W * 0.8) { g.font = P.font(52 * unit * (W * 0.8) / tw, 800); tw = g.measureText(lb.text).width; }
       const bw = tw + 56 * unit, bh = 82 * unit;
       let x = W / 2, y = H * 0.16;
-      if (a) { x = T.ox + a.top[0] * T.k; y = T.oy + a.top[1] * T.k - 50 * unit; }
+      if (a) { [x, y] = toScreen(T, a.top[0], a.top[1]); y -= 50 * unit; }
       x = clamp(x, bw / 2 + 24 * unit, W - bw / 2 - 24 * unit);
       y = clamp(y, H * 0.1, H * 0.62);
       g.save(); g.translate(x, y); g.scale(k, k);
@@ -421,7 +459,7 @@
     if (!cap) return;
     const W = film.width, H = film.height;
     const unit = Math.min(W, H) / 1080;
-    const size = (H > W ? 62 : 52) * unit;
+    const size = (H > W ? 62 : 52) * unit * (film.look === 'stickman' ? 1.2 : 1);
     g.save();
     g.font = P.font(size, 900);
     g.textBaseline = 'middle';
@@ -496,7 +534,7 @@
     drawShot(film, g, shot, t);
     const tr = shot.transition;
     const td = tr === 'flash' ? 0.25 : 0.4;
-    if (i > 0 && tr && tr !== 'cut' && t < shot.start + td) {
+    if (i > 0 && tr && tr !== 'cut' && tr !== 'glide' && t < shot.start + td) {
       const u = seg(t, shot.start, shot.start + td);
       const prev = film.shots[i - 1];
       const b = film.buf.getContext('2d');

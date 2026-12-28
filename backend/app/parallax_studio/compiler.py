@@ -12,6 +12,7 @@ import re
 from typing import Any
 
 from . import ENGINE, VOCAB
+from .rules import RuleBook, reaction_to, separate_colors, stagger
 from .schema import norm_word, tokenize
 
 SIZES = {"9:16": (1080, 1920), "1:1": (1080, 1080), "16:9": (1920, 1080)}
@@ -157,11 +158,10 @@ def build_face(m: dict, rng: random.Random, used: set) -> dict:
     child = m["age"] == "child"
     elder = m["age"] == "elder"
     eyes = EYE_SHAPES.get(m["eyes"], ["round"])
-    pool = [(e, n) for e in eyes for n in NOSES if (e, n) not in used] or [(e, n) for e in eyes for n in NOSES]
-    eye, nose = rng.choice(pool)
+    noses = ["button", "wide_round", "minimal_shadow"] if child else NOSES
+    pairs = [(e, n) for e in eyes for n in noses]
+    eye, nose = rng.choice([p for p in pairs if p not in used] or pairs)
     used.add((eye, nose))
-    if child and nose in ("hooked", "straight_bridge"):
-        nose = rng.choice(["button", "wide_round", "minimal_shadow"])
     u = lambda lo, hi: round(rng.uniform(lo, hi), 3)
     dna = {
         "headWidth": round(hw * rng.uniform(0.9, 1.1), 3),
@@ -254,6 +254,8 @@ class Compiler:
         self.W, self.H = SIZES[aspect]
         self.world = world_for(aspect)
         self.cast = build_cast(story, self.rng)
+        separate_colors(self.cast)
+        self.rules = RuleBook()
         self.props = build_props(story)
         self.C = {c["id"]: c for c in self.cast}
         self.P = {p["id"]: p for p in self.props}
@@ -517,7 +519,8 @@ class Compiler:
         if do == "label":
             if any(l["t"] <= t < l["t"] + l["d"] for l in self.labels):
                 return
-            self.labels.append({"t": round(t, 3), "d": round(max(1.0, min(2.2, end - t)), 3), "text": e["value"], "target": tg, "set": set_id})
+            read = 0.6 + 0.35 * len(e["value"].split())
+            self.labels.append({"t": round(t, 3), "d": round(max(read, 1.1, min(2.4, end - t)), 3), "text": e["value"], "target": tg, "set": set_id})
             self.cue(t, "blip", 0.4)
             return
         st = self.state[a]
@@ -782,7 +785,7 @@ class Compiler:
         else:
             d = 1 if self.rng.random() > 0.5 else -1
             a["x"] -= d * pan * 0.35; b["x"] += d * pan * 0.35; b["zoom"] *= 1.04
-        cam = {"from": self.clamp_cam(a), "to": self.clamp_cam(b), "ease": ease, "move": mv}
+        cam = {"from": self.clamp_cam(a), "to": self.clamp_cam(b), "ease": ease, "move": mv, "angle": shot.get("angle") or "eye"}
         if follow:
             cam["follow"] = follow
         return cam
@@ -836,6 +839,8 @@ class Compiler:
                 et = words[min(e["at"], len(words) - 1)]["s"]
                 et = max(t0, min(et - 0.08, t1 - 0.4))
                 pending.append((et, e))
+            pending = stagger(pending, t1)
+            reacted = {e["actor"] for e in events if e["actor"] in self.C and e["do"] not in ("effect", "label")} | {e["target"] for e in events if e["do"] == "give"}
 
             for si, (cs, s) in enumerate(cuts):
                 ce = cuts[si + 1][0] if si + 1 < len(cuts) else t1
@@ -846,20 +851,28 @@ class Compiler:
                 if not self.shots and s["move"] == "hold":
                     s["move"] = "push_in"
                 tr = s["transition"]
-                if si > 0 or (prev_set == set_id and tr not in ("flash", "zoom")):
-                    tr = "cut"
-                if prev_set is not None and prev_set != set_id and tr == "cut" and si == 0:
+                if prev_set == set_id and (si > 0 or tr not in ("flash", "zoom")):
+                    glide = tr == "glide" or (self.story["look"] == "stickman" and tr == "cut")
+                    tr = "glide" if glide and s["move"] != "snap_zoom" else "cut"
+                if prev_set is not None and prev_set != set_id and tr in ("cut", "glide") and si == 0:
                     tr = "whip" if self.story["format"] in ("promo", "explainer") else "fade"
                 if not self.shots:
                     tr = "cut"
                 # Apply this shot's events before framing, so the camera sees where things end up.
-                for et, e in [p for p in pending if cs <= p[0] < ce or (si == 0 and p[0] < cs)]:
+                now = [p for p in pending if cs <= p[0] < ce or (si == 0 and p[0] < cs)]
+                for et, e in now:
                     self.act(e, et, t1, set_id, bi)
+                    self.react(e, et, t1, beat["cast"], reacted)
                 pending = [p for p in pending if p[0] >= ce]
                 self.separate(beat["cast"], cs, ce)
                 if s["focus"] != "all" and not self.state[s["focus"]]["visible"] and not self.state[s["focus"]].get("holder"):
                     alt = [i for i in ids if self.state[i]["visible"]]
                     s["focus"] = alt[0] if alt else "all"
+                focus = s["focus"]
+                moving = focus in self.C and any(e["actor"] == focus and e["do"] in ("move", "run") for _, e in now)
+                emotion = self.state[focus]["emotion"] if focus in self.C else None
+                labelled = any(e["do"] == "label" for _, e in now)
+                self.fixes += [f"beat {bi}: {n}" for n in self.rules.camera(s, beat["role"], moving, emotion, labelled)]
                 cam = self.camera(s, ids)
                 if tr in ("whip", "slide", "zoom"):
                     self.cue(cs, "whoosh", 0.8)
@@ -908,6 +921,24 @@ class Compiler:
         film["checks"] = check_film(film, self.problems, self.fixes)
         return film
 
+    def react(self, e: dict, t: float, end: float, cast: list[str], reacted: set) -> None:
+        """Bystanders respond to a big moment a beat after it lands."""
+        feeling = reaction_to(e)
+        if not feeling:
+            return
+        source = e.get("target") if e["do"] == "effect" else e["actor"]
+        delay = 0.2
+        for c in cast:
+            st = self.state[c]
+            if c in reacted or c in (e["actor"], e.get("target")) or not st["visible"] or t + delay > end - 0.2:
+                continue
+            reacted.add(c)
+            if st["pose"] not in SEATED and source in self.state:
+                self.face(c, t + delay, source)
+            st["emotion"] = feeling
+            self.ev(c, t + delay, "emotion", emotion=feeling)
+            delay += 0.1
+
     def fallback_events(self, beat: dict) -> list[dict]:
         if beat["cast"]:
             c = beat.get("speaker") or beat["cast"][0]
@@ -918,6 +949,8 @@ class Compiler:
     def captions(self) -> list[dict]:
         out = []
         max_words = 4 if self.aspect == "9:16" else 6
+        if self.story["look"] == "stickman":
+            max_words = 2 if self.aspect == "9:16" else 3
         for sh in self.shots:
             ws = [w for w in self.words[sh["beat"]] if sh["start"] - 0.01 <= w["s"] < sh["end"]]
             group: list[dict] = []

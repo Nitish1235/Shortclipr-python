@@ -187,13 +187,24 @@
     return [hx, hy];
   }
 
+  // A plain stool under a seated character when the scene has no seat.
+  function stool(g, h, w, half) {
+    if (w < 0.5) return;
+    g.save(); g.globalAlpha *= clamp((w - 0.5) * 2);
+    for (const sd of [-1, 1]) rect(g, sd * (half - 14) - 7, -h + 10, 14, h - 10, 4, '#6e4630');
+    rect(g, -half, -h, half * 2, 18, 6, '#8b5a3c');
+    g.restore();
+  }
+
   function robot(g, spec, st) {
     const j = st.j, t = st.t;
     const body = spec.shirt, metal = spec.metal || '#c8d0dc', dark = P.shade(metal, -0.4);
     const v = spec.variant || 0;
     const drop = Math.min(70, j.drop * 0.8);
-    const sitW = st.seat ? j.seatW : 0;
-    const hipY = lerp(-130 + drop, -(st.seat || 0) - 6, sitW);
+    const sitW = j.seatW;
+    const seat = st.seat || 70;
+    if (!st.seat) stool(g, seat, sitW, 70);
+    const hipY = lerp(-130 + drop, -seat - 6, sitW);
     for (const sd of [-1, 1]) {
       const ph = st.walkPhase + (sd > 0 ? Math.PI : 0);
       let fx = sd * 28 + (st.walk ? Math.sin(ph) * 12 : 0) + drop * 0.5;
@@ -245,8 +256,10 @@
   function creature(g, spec, st) {
     const t = st.t, j = st.j;
     const c = spec.shirt;
-    const sitW = st.seat ? j.seatW : 0;
-    const lift = (st.seat || 0) * sitW;
+    const sitW = j.seatW;
+    const seat = st.seat || 60;
+    if (!st.seat) stool(g, seat, sitW, 90);
+    const lift = seat * sitW;
     const sq = 1 + Math.sin(t * 3 + spec.phase) * 0.025 - (j.drop / 150) * 0.3 * (1 - sitW);
     const animal = spec.kind === 'animal';
     const sp = spec.species;
@@ -283,7 +296,9 @@
     ell(g, 0, by + 45, R * 0.6, R * 0.5, belly, { ink: 0, paper: false });
     const arm = (sd) => jointArm(g, sd, sd * R * 0.86, by + 24, 34, 30, st.j, P.shade(fur, -0.08), P.shade(fur, -0.12), 24, st, true);
     const fspec = Object.assign({}, spec, { skin: fur, hair: P.shade(fur, -0.4) });
+    g.save(); g.translate(0, by); g.rotate(j.tilt + st.headTilt); g.translate(0, -by);
     face(g, fspec, st.headShift, by - 30, 78, st, st.turn + (j.turn || 0));
+    g.restore();
     if (animal && sp === 'bird') poly(g, [-14, by - 18, 14, by - 18, 0, by + 4], '#f6a945');
     if (animal && sp !== 'bird') { rect(g, -60, by + 40, 120, 14, 7, spec.accent); circ(g, 0, by + 58, 9, '#f2c14e'); }
     if (animal && (sp === 'cat' || sp === 'mouse' || sp === 'rabbit')) for (const sd of [-1, 1]) for (const k of [-1, 1]) line(g, [sd * 30, by - 10 + k * 4, sd * 70, by - 12 + k * 10], P.shade(fur, -0.5), 2.5);
@@ -294,12 +309,132 @@
     return { hand: [hand[0] / Math.sqrt(sq), hand[1] * sq - lift], head: [0, (by - 30) * sq - lift], top: (by - R) * sq - lift };
   }
 
+  // Stick figure: big white head, single-stroke limbs and one identity colour.
+  function stickman(g, spec, st) {
+    const j = st.j, t = st.t, ink = P.look.inkColor;
+    const W = 13;
+    const stroke = (pts) => {
+      if (st.dark) line(g, pts, 'rgba(255,248,230,0.75)', W + 8);
+      line(g, pts, ink, W);
+    };
+    const seatLift = st.seat ? clamp(st.seat - 72, -30, 110) * j.seatW : 0;
+    const bob = st.walk ? Math.abs(Math.sin(st.walkPhase)) * 6 * st.walkMix : 0;
+    const hipY = -150 + j.drop - seatLift - bob;
+    const hipX = -30 * j.seatW;
+    if (!st.seat) stool(g, 72, j.seatW, 50);
+    for (const sd of [-1, 1]) {
+      let [kx, ky, fx, fy] = sd < 0 ? j.legL : j.legR;
+      ky -= seatLift; fy -= Math.max(0, seatLift) * 0.85;
+      if (st.walk) {
+        const ph = st.walkPhase + (sd > 0 ? Math.PI : 0), amp = (st.run ? 34 : 22) * st.walkMix;
+        fx += Math.sin(ph) * amp; fy -= Math.max(0, Math.cos(ph)) * amp * 0.7;
+        kx = (hipX + fx) / 2 + 14 * st.walkMix; ky = (hipY + fy) / 2;
+      }
+      stroke([hipX + sd * 6, hipY, kx, ky, fx, fy - 6, fx + 16, fy - 6]);
+    }
+    const lean = j.lean + (st.run ? 0.12 : st.walk ? 0.04 : 0);
+    g.save(); g.translate(hipX, hipY); g.rotate(lean);
+    const breathe = Math.sin(t * 2.2 + spec.phase) * 1.5;
+    const top = -120 + breathe;
+    const bw = { slim: 20, average: 26, broad: 34, round: 36 }[spec.build] || 26;
+    const arm = (sd) => {
+      let a = sd > 0 ? j.aR : j.aL, e = sd > 0 ? j.eR : j.eL;
+      if (st.walk) a += Math.sin(st.walkPhase) * 0.25 * (sd > 0 ? -1 : 1);
+      if (sd > 0 && st.held && (st.walk || ['idle', 'nod', 'shake_head', 'sad', 'talk', 'present'].includes(st.poseName))) { a = 0.92; e = -0.72; }
+      a = clamp(a, -0.08, 3.0);
+      const sx = sd * (bw - 4), sy = top + 22;
+      let ua = -sd * a, fa = ua + e;
+      // Keep raised arms clear of the big head.
+      if (a > 1.7) {
+        const k = clamp((a - 1.7) / 0.6);
+        ua = lerp(ua, -sd * Math.min(a, 2.15), k);
+        fa = lerp(fa, -sd * 2.75, k);
+      }
+      const ex = sx - Math.sin(ua) * 56, ey = sy + Math.cos(ua) * 56;
+      const hx = ex - Math.sin(fa) * 54, hy = ey + Math.cos(fa) * 54;
+      stroke([sx, sy, ex, ey, hx, hy]);
+      if (sd > 0 && st.held) drawHeld(g, st, [hx, hy]);
+      else if (sd > 0 && st.poseName === 'phone' && !st.walk) P.props.draw(g, { kind: 'phone', color: '#333333', accent: '#7fc4e8' }, hx, hy + 14, 52, { t, on: 1 });
+      circ(g, hx, hy, 11, '#ffffff', { ink: 4.5 });
+      return [hx, hy];
+    };
+    if (spec.accessory === 'backpack') rect(g, -bw - 22, top + 14, 30, 70, 10, spec.accent, { ink: 4.5 });
+    arm(-1);
+    stroke([0, 0, 0, top - 20]);
+    if (spec.outfit === 'dress' || spec.outfit === 'robe') poly(g, [-bw * 0.7, top + 6, bw * 0.7, top + 6, bw * 1.6, 8, -bw * 1.6, 8], spec.shirt, { ink: 4.5 });
+    else rect(g, -bw, top + 4, bw * 2, -top - 6, bw * 0.8, spec.shirt, { ink: 4.5 });
+    if (spec.accessory === 'scarf') { rect(g, -bw - 4, top, bw * 2 + 8, 16, 8, spec.accent, { ink: 4 }); rect(g, 6, top + 10, 14, 36, 6, spec.accent, { ink: 4 }); }
+    if (spec.accessory === 'bowtie') poly(g, [-16, top + 14, 0, top + 22, 16, top + 14, 16, top + 30, 0, top + 22, -16, top + 30], spec.accent, { ink: 3.5 });
+
+    const R = 70 * ({ child: 1.15, teen: 1.05 }[spec.age] || 1);
+    const hy = top - R + 6;
+    g.save(); g.translate(st.headShift, top); g.rotate(j.tilt + st.headTilt); g.translate(0, -top);
+    const rx = R * ({ square: 1.06, heart: 1.04, oval: 0.94, long: 0.9 }[spec.faceShape] || 1);
+    const ry = R * (spec.faceShape === 'long' ? 1.08 : 1);
+    const hs = ({ long_straight: 'long', long_wavy: 'wavy', bun_bangs: 'bun' })[spec.hairStyle] || spec.hairStyle, hc = spec.hair, o = { ink: 4.5 };
+    if (hs === 'long' || hs === 'wavy' || hs === 'bob') rect(g, -rx - 6, hy - ry * 0.5, rx * 2 + 12, ry * (hs === 'bob' ? 1.3 : 1.9), 30, hc, o);
+    if (hs === 'bun') circ(g, -rx * 0.2, hy - ry - 12, 26, hc, o);
+    if (hs === 'ponytail') ell(g, -rx - 14, hy - 6, 20, 46, hc, { ink: 4.5, rot: 0.4 });
+    if (hs === 'afro') circ(g, 0, hy - 16, R * 1.22, hc, o);
+    if (hs === 'braids') for (const sd of [-1, 1]) rect(g, sd * rx - 10, hy, 20, ry * 1.3, 10, hc, o);
+    if (st.dark) ell(g, 0, hy, rx + 6, ry + 6, 'rgba(255,248,230,0.75)', { ink: 0 });
+    ell(g, 0, hy, rx, ry, '#fffdf8', { ink: 5.5 });
+    const hat = ['cap', 'hat', 'crown', 'helmet'].includes(spec.accessory);
+    if (hs !== 'bald' && !hat) {
+      g.save(); g.beginPath(); g.ellipse(0, hy, rx, ry, 0, 0, Math.PI * 2); g.clip();
+      g.fillStyle = hc; g.beginPath(); g.moveTo(-rx - 4, hy - ry * 0.2);
+      g.quadraticCurveTo(0, hy - ry * 0.95, rx + 4, hy - ry * 0.2);
+      g.lineTo(rx + 4, hy - ry - 10); g.lineTo(-rx - 4, hy - ry - 10); g.fill(); g.restore();
+      ell(g, 0, hy, rx, ry, 'rgba(0,0,0,0)', { ink: 5.5 });
+      if (hs === 'curly' || hs === 'afro') for (let i = -2; i <= 2; i++) circ(g, i * rx * 0.36, hy - ry * 0.92 + Math.abs(i) * 8, 18, hc, o);
+      if (hs === 'spiky') for (let i = -1; i <= 1; i++) poly(g, [i * 26 - 14, hy - ry + 12, i * 26 + 6, hy - ry - 22, i * 26 + 14, hy - ry + 12], hc, o);
+    }
+    // Face
+    const e = st.emo, turn = st.turn + (j.turn || 0);
+    const fx = turn * R * 0.2, sp = R * (0.26 + spec.face.eyeGap * 0.3), ey = hy + 4;
+    const er = R * (0.07 + spec.face.eyeSize * 0.3);
+    const open = clamp(e[2], 0.3, 1.35) * (1 - st.blink);
+    for (const sd of [-1, 1]) {
+      const ex = fx + sd * sp + st.look * 3;
+      if (open < 0.15) line(g, [ex - er, ey, ex + er, ey], ink, 4);
+      else if (spec.eyes === 'wide' || e[2] > 1.2) { ell(g, ex, ey, er * 1.5, er * 1.7 * open, '#ffffff', { ink: 3.5 }); circ(g, ex + st.look * 3, ey, er * 0.6, ink, { ink: 0 }); }
+      else ell(g, ex, ey, er * 0.8, er * 1.15 * open, ink, { ink: 0 });
+      const by = ey - er * 2.1 - e[0] * 5, tl = e[1] * 7;
+      line(g, [ex - sd * 10, by + tl, ex + sd * 11, by - tl * 0.4], ink, 4.5);
+      if (spec.accessory === 'glasses') { g.strokeStyle = ink; g.lineWidth = 3.5; g.beginPath(); g.arc(ex, ey, er * 2.1, 0, Math.PI * 2); g.stroke(); }
+    }
+    if (spec.accessory === 'beard') P.shape(g, (k) => { k.moveTo(-rx * 0.8, hy + ry * 0.35); k.quadraticCurveTo(0, hy + ry * 1.7, rx * 0.8, hy + ry * 0.35); k.quadraticCurveTo(0, hy + ry * 0.6, -rx * 0.8, hy + ry * 0.35); }, hc, o);
+    const my = hy + R * 0.52, mw = R * (0.12 + spec.face.mouth * 0.6), mo = Math.max(e[4] * 0.6, st.talk);
+    if (mo > 0.08) ell(g, fx, my, mw * 0.8 * (st.lips ? st.lips.width || 1 : 1), 3 + mo * 13, '#4a1a24', { ink: 3.5 });
+    else { g.beginPath(); g.moveTo(fx - mw, my); g.quadraticCurveTo(fx, my + e[3] * 16, fx + mw, my); g.strokeStyle = ink; g.lineWidth = 4.5; g.lineCap = 'round'; g.stroke(); }
+    if (e[3] > 0.5) for (const sd of [-1, 1]) ell(g, fx + sd * sp * 1.35, hy + R * 0.3, 9, 5, 'rgba(255,110,110,0.35)', { ink: 0 });
+    const acc = spec.accessory;
+    if (acc === 'cap' || acc === 'helmet') {
+      P.shape(g, (k) => { k.ellipse(0, hy - ry * 0.35, rx + 3, ry * 0.75, 0, Math.PI, 0); k.closePath(); }, spec.accent, o);
+      if (acc === 'cap') rect(g, 0, hy - ry * 0.4, rx + 30, 12, 6, P.shade(spec.accent, -0.15), o);
+    }
+    if (acc === 'hat') { rect(g, -rx * 0.65, hy - ry - 40, rx * 1.3, 56, 10, spec.accent, o); rect(g, -rx - 18, hy - ry * 0.72, rx * 2 + 36, 12, 6, P.shade(spec.accent, -0.15), o); }
+    if (acc === 'crown') poly(g, [-40, hy - ry + 14, -46, hy - ry - 34, -20, hy - ry - 10, 0, hy - ry - 42, 20, hy - ry - 10, 46, hy - ry - 34, 40, hy - ry + 14], '#f2c14e', o);
+    if (acc === 'headband') rect(g, -rx + 4, hy - ry * 0.62, rx * 2 - 8, 13, 6, spec.accent, { ink: 3.5 });
+    if (acc === 'headphones') {
+      g.strokeStyle = ink; g.lineWidth = 7; g.beginPath(); g.ellipse(0, hy, rx + 6, ry + 6, 0, Math.PI, 0); g.stroke();
+      for (const sd of [-1, 1]) rect(g, sd * (rx + 4) - 9, hy - 16, 18, 32, 8, spec.accent, { ink: 3.5 });
+    }
+    g.restore();
+    const hand = arm(1);
+    g.restore();
+    const c = Math.cos(lean), s = Math.sin(lean);
+    const w = (p) => [hipX + p[0] * c - p[1] * s, hipY + p[0] * s + p[1] * c];
+    return { hand: w(hand), head: w([0, hy]), top: hipY + hy - ry - 10 };
+  }
+
   const HUMAN_K = 0.92;
 
   // Draw a character with feet at (x, y). Returns anchor points in world space.
   function draw(g, spec, x, y, scale, st) {
     st.j = joints(st);
-    const isHuman = spec.kind === 'human';
+    const stick = spec.kind === 'human' && P.look.name === 'stickman';
+    const isHuman = spec.kind === 'human' && !stick;
     const k = isHuman ? HUMAN_K : 1;
     const lift = isHuman ? st.air : st.air + st.j.lift;
     g.save();
@@ -310,7 +445,7 @@
     if (!isHuman) g.translate(0, -lift * scale);
     g.scale(scale * k * st.facing * (1 + sq), scale * k * (1 - sq));
     st.rigK = k;
-    const fn = spec.kind === 'robot' ? robot : isHuman ? human : creature;
+    const fn = stick ? stickman : spec.kind === 'robot' ? robot : isHuman ? human : creature;
     const a = fn(g, spec, st);
     g.restore();
     const off = isHuman ? 0 : lift;

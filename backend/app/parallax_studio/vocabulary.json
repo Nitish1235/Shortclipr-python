@@ -87,7 +87,8 @@
       "grain": 0.03,
       "vignette": 0.16,
       "bounce": 0.5,
-      "haze": 0.4
+      "haze": 0.4,
+      "setInk": 1.8
     },
     "flat_modern": {
       "label": "Flat modern",
@@ -116,6 +117,16 @@
       "vignette": 0.42,
       "bounce": 0.9,
       "haze": 0.6
+    },
+    "stickman": {
+      "label": "Stickman",
+      "ink": 3.6,
+      "shade": 0.12,
+      "grain": 0.03,
+      "vignette": 0.14,
+      "bounce": 0.6,
+      "haze": 0.45,
+      "setInk": 2.4
     }
   },
   "sets": {
@@ -482,20 +493,21 @@
     "insert": 2.4
   },
   "camera_moves": {
-    "drift": "slow gentle drift",
-    "push_in": "moves closer to the subject",
-    "pull_out": "moves back to reveal the scene",
-    "pan_left": "slides left across the scene",
-    "pan_right": "slides right across the scene",
-    "rise": "rises upward",
-    "descend": "moves downward",
-    "orbit": "swings around the subject with strong parallax",
+    "drift": "slow gentle drift; calm setup and explanation",
+    "push_in": "moves closer; rising tension, focus, a realization",
+    "pull_out": "moves back; reveals context, isolation, endings",
+    "pan_left": "slides left; going back, setbacks, something on the left",
+    "pan_right": "slides right; progress, travel, something on the right",
+    "rise": "rises upward; triumph, scale, something tall",
+    "descend": "moves downward; a fall, defeat, arriving somewhere",
+    "orbit": "swings around the subject with strong parallax; a showcase or payoff",
     "follow": "tracks the subject as it moves",
-    "snap_zoom": "quick zoom onto the subject",
-    "hold": "nearly still"
+    "snap_zoom": "quick zoom; shock or a twist, at most twice per film",
+    "hold": "nearly still; reading a label or a calm explanation"
   },
   "transitions": [
     "cut",
+    "glide",
     "whip",
     "fade",
     "iris",
@@ -584,6 +596,124 @@
     "finale": [
       "close",
       "wide"
+    ]
+  },
+  "camera_angles": {
+    "eye": "level with the subject; the default",
+    "low": "looking up; power, confidence, a threat",
+    "high": "looking down; weakness, smallness, an overview",
+    "dutch": "tilted frame; unease or chaos, rarely"
+  },
+  "rules": {
+    "roles": {
+      "hook": {
+        "size": "medium",
+        "moves": [
+          "push_in",
+          "snap_zoom"
+        ],
+        "angle": "eye",
+        "why": "grab attention at once"
+      },
+      "setup": {
+        "size": "wide",
+        "moves": [
+          "drift",
+          "pan_right"
+        ],
+        "angle": "eye",
+        "why": "show where we are"
+      },
+      "rising": {
+        "size": "full",
+        "moves": [
+          "push_in",
+          "follow",
+          "pan_right"
+        ],
+        "angle": "eye",
+        "why": "build momentum"
+      },
+      "mechanism": {
+        "size": "medium",
+        "moves": [
+          "hold",
+          "drift"
+        ],
+        "angle": "eye",
+        "why": "keep the idea readable"
+      },
+      "turn": {
+        "size": "close",
+        "moves": [
+          "snap_zoom",
+          "push_in"
+        ],
+        "angle": "dutch",
+        "why": "mark the twist"
+      },
+      "payoff": {
+        "size": "full",
+        "moves": [
+          "orbit",
+          "rise",
+          "pull_out"
+        ],
+        "angle": "low",
+        "why": "celebrate the result"
+      },
+      "ending": {
+        "size": "wide",
+        "moves": [
+          "pull_out",
+          "drift"
+        ],
+        "angle": "eye",
+        "why": "release and close"
+      }
+    },
+    "angles_by_emotion": {
+      "proud": "low",
+      "determined": "low",
+      "angry": "low",
+      "sad": "high",
+      "scared": "high",
+      "worried": "high"
+    },
+    "reactions": {
+      "appear": "surprised",
+      "break": "surprised",
+      "grow": "surprised",
+      "fall": "surprised",
+      "burst": "surprised",
+      "impact": "scared",
+      "confetti": "happy",
+      "cheer": "happy"
+    },
+    "motion": [
+      "One main action at a time; others react a moment later.",
+      "Something changes every 2 to 3 seconds.",
+      "Spread actions across the whole beat instead of stacking them at the start.",
+      "Let a big moment settle for half a second before the next one.",
+      "Use at most one effect per beat, and save impact and confetti for the turn and payoff."
+    ],
+    "camera": [
+      "Every camera move has a reason tied to the beat.",
+      "Do not repeat the same move on consecutive shots.",
+      "Follow a character who walks or runs across the frame.",
+      "Use glide inside a set for a smooth continuous feel; use cut for a sudden change.",
+      "Keep dutch angles and snap zooms rare."
+    ],
+    "look": [
+      "Backgrounds stay muted; characters and the key prop carry the strongest colour.",
+      "Give each character one clear identity colour that differs from the sets.",
+      "Use the accent colour only on what matters most.",
+      "Pick a set with room for the action and a fitting time of day for the mood."
+    ],
+    "graphics": [
+      "Labels are one to three words and stay on screen long enough to read.",
+      "Use highlight, connect or flow to explain; use sparkle or burst to celebrate.",
+      "Keep text away from faces."
     ]
   }
 }

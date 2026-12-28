@@ -20,6 +20,7 @@ Each model stage is validated. Problems are sent back once for repair, and the r
 - `prompts.py`: the prompt stages.
 - `schema.py`: validation and normalization.
 - `compiler.py`: the film compiler and rule checks.
+- `rules.py`: the visual rule book. `vocabulary.json` holds `rules`: a camera choice for each beat role plus short camera, motion, colour and graphics rules. The prompts show them, and the compiler enforces the cheap ones (no repeated moves, rare snap zooms and dutch angles, following moving subjects, staggered actions, bystander reactions, distinct character colours).
 - `voices.py`: voice casting and the narration request.
 - `pipeline.py`, `jobs.py`: orchestration and the job pipeline adapter.
 - `renderer.py`, `audio.py`, `runtime/`: rendering and sound.
@@ -29,6 +30,8 @@ Each model stage is validated. Problems are sent back once for repair, and the r
 
 The frontend stores options in `visual_style`:
 `Parallax Studio|format:story|look:storybook|captions:on|sound:on`.
+
+The `stickman` look draws stick figures in outlined sets, glides the camera between shots in the same set and uses shorter, larger captions.
 
 ## Rendering a film locally
 

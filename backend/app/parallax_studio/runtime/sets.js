@@ -32,6 +32,9 @@
     const dusk = time === 'sunset' || time === 'dawn';
     const light = (c) => {
       let v = P.mix(c, tint, 0.12);
+      // Backgrounds stay a little muted so characters and props stand out.
+      const [r, gg, b] = P.rgb(v), grey = (r + gg + b) / 3;
+      v = P.mix(v, P.hex(grey, grey, grey), film.look === 'stickman' ? 0.08 : 0.14);
       if (night) v = P.mix(v, '#1a2140', P.vocab.sets[set.kind] === 'indoor' ? 0.3 : 0.5);
       else if (dusk) v = P.mix(v, sky[1], 0.18);
       if (film.look === 'noir') v = P.mix(v, '#20222e', 0.45);
@@ -51,6 +54,18 @@
     };
   }
 
+  // Set outlines are thinner and softer than character outlines.
+  let setInk = 0;
+  function inkPath(g, color) {
+    if (!setInk) return;
+    g.lineJoin = 'round'; g.lineCap = 'round'; g.lineWidth = setInk;
+    g.strokeStyle = P.mix(color, P.look.inkColor, 0.7); g.stroke();
+  }
+  function inkRect(g, x, y, w, h, color) {
+    if (!setInk) return;
+    g.beginPath(); g.rect(x, y, w, h); inkPath(g, color);
+  }
+
   const far = (c, pal, k) => P.mix(c, pal.haze, P.clamp(k * (P.look.haze || 0.5) * 1.6));
 
   function ridge(g, base, amp, color, seed, freq = 260, sharp = false) {
@@ -65,6 +80,7 @@
     g.lineTo(SPAN, 1400);
     g.closePath();
     g.fill();
+    inkPath(g, color);
   }
 
   function cloud(g, x, y, s, color) {
@@ -80,11 +96,12 @@
   function tree(g, x, y, s, leaf, trunk, kind = 'round') {
     g.fillStyle = trunk;
     g.fillRect(x - 12 * s, y - 150 * s, 24 * s, 150 * s);
+    inkRect(g, x - 12 * s, y - 150 * s, 24 * s, 150 * s, trunk);
     g.fillStyle = leaf;
     if (kind === 'pine') {
       for (let i = 0; i < 3; i++) {
         const w = (95 - i * 22) * s, by = y - (70 + i * 70) * s;
-        g.beginPath(); g.moveTo(x - w, by); g.lineTo(x, by - 130 * s); g.lineTo(x + w, by); g.closePath(); g.fill();
+        g.beginPath(); g.moveTo(x - w, by); g.lineTo(x, by - 130 * s); g.lineTo(x + w, by); g.closePath(); g.fill(); inkPath(g, leaf);
       }
       return;
     }
@@ -94,12 +111,18 @@
         const a = -Math.PI + (i / 5) * Math.PI;
         g.beginPath();
         g.ellipse(x + Math.cos(a) * 60 * s, y - 160 * s + Math.sin(a) * 30 * s + 20 * s, 70 * s, 16 * s, a + 0.3, 0, Math.PI * 2);
-        g.fill();
+        g.fill(); inkPath(g, leaf);
       }
       return;
     }
+    const lobes = [[0, -220, 85], [-60, -175, 62], [60, -175, 62], [0, -160, 70]];
+    if (setInk) {
+      g.fillStyle = P.mix(leaf, P.look.inkColor, 0.7);
+      for (const [dx, dy, r] of lobes) { g.beginPath(); g.arc(x + dx * s, y + dy * s, r * s + setInk / 2, 0, Math.PI * 2); g.fill(); }
+      g.fillStyle = leaf;
+    }
     g.beginPath();
-    for (const [dx, dy, r] of [[0, -220, 85], [-60, -175, 62], [60, -175, 62], [0, -160, 70]]) {
+    for (const [dx, dy, r] of lobes) {
       g.moveTo(x + (dx + r) * s, y + dy * s);
       g.arc(x + dx * s, y + dy * s, r * s, 0, Math.PI * 2);
     }
@@ -120,11 +143,12 @@
       g.fillStyle = on ? win : P.shade(color, -0.2);
       g.fillRect(x + 14 + c * ((w - 28) / cols), y - h + 20 + r * 60, (w - 28) / cols - 14, 32);
     }
+    inkRect(g, x, y - h, w, h + 20, color);
   }
 
   function house(g, x, y, s, wall, roof, win) {
-    g.fillStyle = wall; g.fillRect(x - 90 * s, y - 140 * s, 180 * s, 140 * s);
-    g.fillStyle = roof; g.beginPath(); g.moveTo(x - 115 * s, y - 135 * s); g.lineTo(x, y - 240 * s); g.lineTo(x + 115 * s, y - 135 * s); g.closePath(); g.fill();
+    g.fillStyle = wall; g.fillRect(x - 90 * s, y - 140 * s, 180 * s, 140 * s); inkRect(g, x - 90 * s, y - 140 * s, 180 * s, 140 * s, wall);
+    g.fillStyle = roof; g.beginPath(); g.moveTo(x - 115 * s, y - 135 * s); g.lineTo(x, y - 240 * s); g.lineTo(x + 115 * s, y - 135 * s); g.closePath(); g.fill(); inkPath(g, roof);
     g.fillStyle = P.shade(wall, -0.35); g.fillRect(x - 18 * s, y - 80 * s, 36 * s, 80 * s);
     g.fillStyle = win; g.fillRect(x - 70 * s, y - 110 * s, 34 * s, 34 * s); g.fillRect(x + 36 * s, y - 110 * s, 34 * s, 34 * s);
   }
@@ -137,7 +161,7 @@
 
   function column(g, x, y, h, c, broken) {
     g.fillStyle = c;
-    g.fillRect(x - 30, y - h, 60, h);
+    g.fillRect(x - 30, y - h, 60, h); inkRect(g, x - 30, y - h, 60, h, c);
     g.fillStyle = P.shade(c, -0.12);
     for (let i = -18; i <= 18; i += 12) g.fillRect(x + i, y - h, 4, h);
     g.fillStyle = P.shade(c, 0.1);
@@ -146,7 +170,7 @@
   }
 
   function windowPane(g, x, y, w, h, pal, frame) {
-    g.fillStyle = frame; g.fillRect(x - 12, y - 12, w + 24, h + 24);
+    g.fillStyle = frame; g.fillRect(x - 12, y - 12, w + 24, h + 24); inkRect(g, x - 12, y - 12, w + 24, h + 24, frame);
     const gr = g.createLinearGradient(0, y, 0, y + h);
     gr.addColorStop(0, pal.top); gr.addColorStop(1, pal.low);
     g.fillStyle = gr; g.fillRect(x, y, w, h);
@@ -159,7 +183,7 @@
   }
 
   function shelfUnit(g, x, y, w, h, wood, seed, items) {
-    g.fillStyle = wood; g.fillRect(x, y - h, w, h);
+    g.fillStyle = wood; g.fillRect(x, y - h, w, h); inkRect(g, x, y - h, w, h, wood);
     const rows = 4;
     for (let r = 0; r < rows; r++) {
       const ry = y - h + 12 + r * (h / rows);
@@ -176,7 +200,7 @@
   }
 
   function picture(g, x, y, w, h, frame, a, b) {
-    g.fillStyle = frame; g.fillRect(x - 8, y - 8, w + 16, h + 16);
+    g.fillStyle = frame; g.fillRect(x - 8, y - 8, w + 16, h + 16); inkRect(g, x - 8, y - 8, w + 16, h + 16, frame);
     g.fillStyle = a; g.fillRect(x, y, w, h);
     g.fillStyle = b; g.beginPath(); g.moveTo(x, y + h); g.lineTo(x + w * 0.4, y + h * 0.4); g.lineTo(x + w * 0.7, y + h * 0.75); g.lineTo(x + w, y + h * 0.5); g.lineTo(x + w, y + h); g.fill();
   }
@@ -189,7 +213,12 @@
     const L = pal.light;
     const kind = set.kind;
     const layers = [];
-    const add = (z, draw, live) => layers.push({ z, draw, live });
+    // Outlines thin out with distance.
+    const base = P.look.setInk || 0;
+    const add = (z, draw, live) => layers.push({ z, live, draw: draw && ((g) => {
+      setInk = z > 3 ? base * 0.6 : z > 1.8 ? base : base * 1.2;
+      draw(g); setInk = 0;
+    }) });
     const horizon = -150;
     const items = [film.palette.primary, film.palette.accent, film.palette.secondary, '#e9c46a', '#8ab17d'].map(L);
     const win = pal.night ? '#ffd27a' : L('#cfe6f5');
@@ -371,12 +400,16 @@
       });
     }
 
+    // A little ambient life keeps every set from feeling frozen.
+    add(1.3, null, ambient(kind, pal, seed, horizon, film.world.halfWidth));
+
     // Stage floor: the same plane the characters stand on.
     add(1.0, (g) => {
       const gr = g.createLinearGradient(0, horizon, 0, 900);
       gr.addColorStop(0, P.shade(pal.ground, -0.08)); gr.addColorStop(0.3, pal.ground); gr.addColorStop(1, P.shade(pal.ground, -0.18));
       g.fillStyle = gr; g.fillRect(-SPAN, horizon, SPAN * 2, 1600);
       g.fillStyle = P.alpha('#000000', 0.08); g.fillRect(-SPAN, horizon, SPAN * 2, 18);
+      if (setInk) P.line(g, [-SPAN, horizon + 1, SPAN, horizon + 1], P.mix(pal.ground, P.look.inkColor, 0.6), setInk);
       if (pal.indoor) {
         g.strokeStyle = P.alpha(P.shade(pal.ground, -0.3), 0.35); g.lineWidth = 3;
         for (let i = -20; i <= 20; i++) { g.beginPath(); g.moveTo(i * 110, horizon); g.lineTo(i * 260, 1400); g.stroke(); }
@@ -418,6 +451,56 @@
       }
     });
     return { pal, layers, horizon };
+  }
+
+  function ambient(kind, pal, seed, horizon, half) {
+    const span = half * 2 + 600;
+    const wrap = (v) => ((((v % span) + span) % span) - span / 2);
+    if (!pal.indoor) {
+      if (kind === 'space') return (g, t) => { for (let i = 0; i < 14; i++) P.disc(g, (P.hash(seed + i) - 0.5) * span, -400 - P.hash(i * 3) * 900, 2 + 2 * Math.abs(Math.sin(t * 2 + i)), 'rgba(255,255,255,0.7)'); };
+      if (kind === 'underwater') return (g, t) => {
+        for (let i = 0; i < 5; i++) {
+          const x = wrap(i * 400 + t * (30 + i * 6)), y = -380 - P.hash(seed + i) * 500 + Math.sin(t + i) * 12;
+          g.fillStyle = 'rgba(20,70,110,0.45)';
+          g.beginPath(); g.ellipse(x, y, 22, 10, 0, 0, Math.PI * 2); g.fill();
+          g.beginPath(); g.moveTo(x - 18, y); g.lineTo(x - 34, y - 10); g.lineTo(x - 34, y + 10); g.fill();
+        }
+      };
+      if (pal.night) return (g, t) => { for (let i = 0; i < 8; i++) { const a = 0.3 + 0.5 * Math.abs(Math.sin(t * 1.5 + i * 2)); P.glow(g, (P.hash(seed + i) - 0.5) * span + Math.sin(t * 0.5 + i) * 30, horizon - 80 - P.hash(i * 5) * 300, 14, '#f4ffb0', a); } };
+      const bird = P.mix(pal.mid, '#1e2433', 0.6);
+      return (g, t) => {
+        for (let i = 0; i < 3; i++) {
+          const x = wrap(i * 160 + t * 40 + seed), y = -620 - i * 50 + Math.sin(t * 0.8 + i) * 14;
+          const f = Math.sin(t * 7 + i * 1.3) * 10;
+          g.strokeStyle = bird; g.lineWidth = 3.5; g.lineCap = 'round';
+          g.beginPath(); g.moveTo(x - 18, y - f); g.quadraticCurveTo(x - 8, y - 8, x, y); g.quadraticCurveTo(x + 8, y - 8, x + 18, y - f); g.stroke();
+        }
+      };
+    }
+    if (kind === 'factory' || kind === 'lab') return (g, t) => {
+      for (const sd of [-1, 1]) for (let i = 0; i < 4; i++) {
+        const q = (t * 0.25 + i / 4 + (sd > 0 ? 0.5 : 0)) % 1;
+        P.disc(g, sd * half * 0.8 + Math.sin(q * 5 + i) * 20, -560 - q * 320, 18 + q * 40, `rgba(255,255,255,${0.22 * (1 - q)})`);
+      }
+    };
+    if (kind === 'castle' || kind === 'cave' || kind === 'stage') return (g, t) => {
+      for (const sd of [-1, 1]) P.glow(g, sd * half * 0.75, -520, 150 + Math.sin(t * 9 + sd) * 10, kind === 'cave' ? '#6ad0ff' : '#ffb85a', 0.22 + 0.06 * Math.sin(t * 13 + sd));
+    };
+    if (kind === 'studio') return (g, t) => { P.glow(g, Math.sin(t * 0.3) * half * 0.5, -650, 380, pal.accent, 0.1); };
+    // A slow wall clock and a swaying lamp.
+    const cx = half * 0.62, cy = -980;
+    return (g, t) => {
+      P.circ(g, cx, cy, 34, '#fbf7ef', { ink: 3, inkColor: P.shade(pal.wall, -0.5) });
+      const a = t * 0.6;
+      P.line(g, [cx, cy, cx + Math.cos(a) * 24, cy + Math.sin(a) * 24], '#3a3040', 3);
+      P.line(g, [cx, cy, cx - 14, cy - 8], '#3a3040', 4);
+      const lx = -half * 0.62, sw = Math.sin(t * 0.9) * 0.03;
+      g.save(); g.translate(lx, -1500); g.rotate(sw);
+      P.line(g, [0, 0, 0, 420], P.shade(pal.wall, -0.5), 3);
+      P.poly(g, [-20, 410, 20, 410, 44, 450, -44, 450], P.mix(pal.accent, pal.wall, 0.4), { ink: 2.5 });
+      if (pal.night) P.glow(g, 0, 470, 160, '#ffd98a', 0.3);
+      g.restore();
+    };
   }
 
   function weather(g, set, t, W, H, pal) {

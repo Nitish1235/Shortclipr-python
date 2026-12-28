@@ -287,3 +287,31 @@ def test_mp3_join_without_ffmpeg(tmp_path):
     joined, starts = join_mp3([(data, 140), (data, 0)])
     assert starts[0] == 0 and abs(starts[1] - (one + 0.14)) < 0.03
     assert abs(sum(d for _, d in mp3_frames(joined)) - (starts[1] + one)) < 1e-6
+
+
+def test_visual_rules():
+    from app.parallax_studio.rules import RuleBook, separate_colors, stagger
+    book = RuleBook()
+    a = {"move": "snap_zoom", "size": "close", "angle": "dutch"}
+    book.camera(a, "turn", False, None, False)
+    b = {"move": "snap_zoom", "size": "close", "angle": "dutch"}
+    book.camera(b, "turn", False, None, False)
+    assert a["move"] == "snap_zoom" and a["angle"] == "dutch"
+    assert b["move"] != "snap_zoom" and b["angle"] == "eye"
+    c = {"move": "drift", "size": "full", "angle": None}
+    book.camera(c, "rising", True, "sad", False)
+    assert c["move"] == "follow" and c["angle"] == "high"
+    evs = stagger([(1.0, {"actor": "a", "do": "pose"}), (1.0, {"actor": "b", "do": "pose"})], 4.0)
+    assert evs[1][0] > evs[0][0]
+    cast = [{"shirt": "#e05a4a"}, {"shirt": "#e05a4a"}]
+    separate_colors(cast)
+    assert cast[0]["shirt"] != cast[1]["shirt"]
+
+    story, film = built()
+    assert any(e["k"] == "emotion" and e["emotion"] == "surprised" for e in film["actors"]["bolt"]["events"])
+    story["look"] = "stickman"
+    choreo, _ = validate_choreography(choreo_raw(), story)
+    stick = compile_film(story, choreo, timestamps(story), 20, "9:16", 42, OPTS)
+    assert stick["shots"][1]["transition"] == "glide"
+    assert all(len(c["words"]) <= 2 for c in stick["captions"])
+    assert "WHEN TO USE WHAT" in prompts.choreographer_prompt(story, "9:16", [3.0] * 6)[0]

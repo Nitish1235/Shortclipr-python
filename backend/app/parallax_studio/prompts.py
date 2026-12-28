@@ -15,9 +15,10 @@ from __future__ import annotations
 import json
 
 from . import VOCAB
+from .rules import RULES, prompt_text
 from .schema import beat_budget, word_budget
 
-PROMPT_VERSION = "parallax-2"
+PROMPT_VERSION = "parallax-3"
 
 
 def _opts(key: str) -> str:
@@ -53,6 +54,7 @@ Propose three clearly different concepts for a short animated film, then choose 
 Formats:
 {fmt_text}
 Looks: {", ".join(looks)}
+Choose "stickman" only when the brief asks for stick figures or a simple comic style.
 
 A strong concept:
 - can be told in {duration} seconds with one idea;
@@ -93,6 +95,9 @@ Let characters speak some lines themselves when dialogue suits the film; in a st
     else:
         voice_text, voice_field, narrator_field = "", "", ""
     variety_text = f"\n- Fresh casting for this film: unless the brief says otherwise, lean toward {variety}." if variety else ""
+    look_rules = "\n".join(f"- {r}" for r in RULES["look"])
+    if concept.get("look") == "stickman":
+        look_rules += "\n- Stickman look: give each character a different accessory and a bold shirt colour; use big, physical actions."
     system = f"""{BASE}
 
 STAGE 2 — DIRECTOR
@@ -120,6 +125,7 @@ WORLD RULES
 - The motif prop appears in at least two beats, ideally near the start and the end.
 - A prop that stays in a place keeps being listed in the following beats set there.
 - Palette: three harmonious #rrggbb colours. Characters should contrast with their sets.
+{look_rules}
 {voice_text}
 ALLOWED VALUES
 cast.kind: {_opts('cast_kinds')}
@@ -227,12 +233,16 @@ Plan coverage for each run of beats in the same set as one sequence. Use these p
 - Do not repeat the same size and focus on consecutive shots.
 - Open a new set on wide or full. Use close for emotion and insert for a prop detail.
 - The first shot of the film must move.
-- Use "cut" inside a set. Use another transition only when changing sets or time.
+- Use "cut" or "glide" inside a set. Use another transition only when changing sets or time.
 size: {_opts('shot_sizes')}
 focus: a character id, a prop id, or "all"
 transition: {_opts('transitions')}
 move:
 {_table('camera_moves')}
+angle:
+{_table('camera_angles')}
+
+{prompt_text()}
 
 EVENTS
 - "at" is a word copied exactly from that beat's narration. The action lands on that word.
@@ -260,11 +270,12 @@ Optionally state what must be true at the end of the beat: {{"id":"flask","state
 
 Return:
 {{"beats":[{{"blocking":[{{"id":"maya","mark":"left","depth":"middle","on":null,"hidden":false}}],
-"shots":[{{"at":"first word","size":"wide","focus":"maya","move":"push_in","transition":"cut"}}],
+"shots":[{{"at":"first word","size":"wide","focus":"maya","move":"push_in","angle":"eye","transition":"cut"}}],
 "events":[{{"at":"grabbed","actor":"maya","do":"pick_up","target":"flask","to":null,"value":null}}],
 "expect":[{{"id":"flask","state":"held_by:maya"}}]}}]}}"""
     bible = {
         "format": story["format"],
+        "look": story["look"],
         "motif": story["motif"],
         "cast": [{"id": m["id"], "kind": m["kind"], "personality": m["personality"]} for m in story["cast"]],
         "sets": [{"id": s["id"], "kind": s["kind"], "time": s["time"]} for s in story["sets"]],

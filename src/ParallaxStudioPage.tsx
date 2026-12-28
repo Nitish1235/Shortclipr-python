@@ -25,6 +25,7 @@ const looks = [
   { id: 'flat_modern', name: 'Flat modern', swatch: ['#dfe7fd', '#4361ee', '#4cc9f0'] },
   { id: 'paper_cut', name: 'Paper cut', swatch: ['#efe6d8', '#c97b63', '#7a9e7e'] },
   { id: 'noir', name: 'Noir', swatch: ['#14151c', '#3a3d4d', '#c9a227'] },
+  { id: 'stickman', name: 'Stickman', swatch: ['#fffdf8', '#2a1f2d', '#e85d4a'] },
 ]
 
 const stages = [

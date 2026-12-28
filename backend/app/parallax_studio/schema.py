@@ -440,6 +440,7 @@ def validate_choreography(data: Any, story: dict) -> tuple[list[dict], list[str]
             }
 
         shots = []
+        rule = VOCAB["rules"]["roles"].get(beat["role"]) or VOCAB["rules"]["roles"]["rising"]
         for j, s in enumerate(_list(raw.get("shots"))[:3]):
             s = _dict(s)
             focus = _id(s.get("focus"), "")
@@ -452,16 +453,16 @@ def validate_choreography(data: Any, story: dict) -> tuple[list[dict], list[str]
                 continue
             shots.append({
                 "at": at,
-                "size": c.enum(s.get("size"), VOCAB["shot_sizes"], "medium", f"{w}.shots[{j}].size"),
+                "size": c.enum(s.get("size"), VOCAB["shot_sizes"], rule["size"], f"{w}.shots[{j}].size"),
                 "focus": focus,
-                "move": c.enum(s.get("move"), VOCAB["camera_moves"], "drift", f"{w}.shots[{j}].move"),
+                "move": c.enum(s.get("move"), VOCAB["camera_moves"], rule["moves"][0], f"{w}.shots[{j}].move"),
+                "angle": c.enum(s.get("angle"), VOCAB["camera_angles"], "", f"{w}.shots[{j}].angle", required=False) or None,
                 "transition": c.enum(s.get("transition") or "cut", VOCAB["transitions"], "cut", f"{w}.shots[{j}].transition"),
             })
         if not shots:
             c.issue(f"{w}.shots: at least one shot is required")
-            pattern = VOCAB["coverage"]["establish" if i == 0 else "dialogue"]
-            shots.append({"at": 0, "size": pattern[i % len(pattern)], "focus": beat["speaker"] or (beat["cast"] or beat["props"])[0],
-                          "move": "push_in" if i % 2 == 0 else "drift", "transition": "cut"})
+            shots.append({"at": 0, "size": rule["size"], "focus": beat["speaker"] or (beat["cast"] or beat["props"])[0],
+                          "move": rule["moves"][i % len(rule["moves"])], "angle": rule["angle"], "transition": "cut"})
 
         events, cursor = [], 0
         for j, e in enumerate(_list(raw.get("events"))[:10]):
