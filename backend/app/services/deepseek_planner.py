@@ -376,6 +376,9 @@ class DeepSeekStoryPlanner:
             "   - `promo`: products, brands, announcements. Show the product in use and its benefit.\n"
             "   Stay faithful to the topic. Do not add unrelated side-stories or obscure metaphors.\n"
             "   Stage the place the story names. A stormy sea is water, waves, and rain, not a dry street. The subjects the narration names must be visible and drawn at a believable size beside any character.\n"
+            "   STAGE A FULL FRAME: Every beat is a place with a far plane, a midground, and a near edge. Name the ground or horizon, one landmark that belongs to this topic, and one supporting object the line needs. "
+            "The hero stays the focus and large. A lone subject on a blank color field looks empty. Wide shots show the place. Close shots fill the frame with the subject. "
+            "Do not decorate with icons, cards, or symbols the story does not need.\n"
             "2. ARC THAT FITS THE MODE: For `story`, use setup, inciting event, rising trouble, turning point, resolution. "
             "For `human_behavior`, use a relatable situation, the hidden cause, what happens inside the person, the consequence, and what to do. "
             "For `explainer` and `data`, use a surprising hook, the mechanism, the hidden proof, a contrast, and a takeaway. "
@@ -646,7 +649,8 @@ class DeepSeekStoryPlanner:
             "1. WORLD, CAST, AND PER-SHOT SUBJECTS:\n"
             "   - Design **1-3 `environments`** that are real places from this topic (a bedroom, a forest path, a lab, deep space). "
             "Stay in one place for consecutive shots unless the story moves somewhere else. "
-            "Keep them slightly receded so foreground subjects read clearly, and give character scenes a visible floor or ground.\n"
+            "Keep them slightly receded so foreground subjects read clearly, and give character scenes a visible floor or ground. "
+            "Each environment must describe a real far plane, a midground landmark, and a near framing edge from this topic. A gradient with no shapes is not a place.\n"
             "   - Design **0-3 `characters`** only when the film needs people or creatures. `story` and `human_behavior` films normally need at least one. "
             "Science, technology, space, nature, maps, and data films usually need none: use `\"characters\": []` and let the subjects and props carry every shot. "
             "Never invent a presenter, host, or mascot. If a beat lists no character, that shot has no character. Reuse any character speaker id from the spoken beats as that character's `id`.\n"
@@ -659,6 +663,10 @@ class DeepSeekStoryPlanner:
             "2. MUTE-TEST VISUAL PROOF PER SHOT:\n"
             "   - Keep each beat's `layout_type` unless a better fit is obvious. `visual_proof` and `visual_description` must name the specific "
             "subjects, their physical appearance, where they are, and what they do.\n"
+            "   - FULL FRAME: `visual_description` must say what occupies the far plane, what sits behind or beside the hero, and what frames the near edge. "
+            "Keep `start_state` to who is where and the condition of each object on the first frame. "
+            "The hero is large and highest in contrast. Detail lives at the edges. The center stays readable. Do not stage one small object in the middle of an empty field. "
+            "A `close_up`, `extreme_closeup`, or `macro` fills the frame with the subject; do not pull back to show the whole place.\n"
             "   - ENGAGEMENT: The opening shot starts mid-action on the most striking image. Every shot contains one clearly visible change that a muted viewer would notice. "
             "Vary `shot_scale` so the film does not sit at one distance, and make the payoff shot the largest, closest, or most dramatic moment.\n"
             "   - Describe real objects with their authentic silhouette, proportions, materials, and moving parts. "
@@ -690,7 +698,7 @@ class DeepSeekStoryPlanner:
             "{\n"
             '  "visual_bible": {\n'
             '    "environments": [\n'
-            '      {"id": "snake_id", "name": "...", "design": "specific place from this topic", "background": "far plane", "midground": "landmarks and depth elements", "foreground": "minimal framing", "atmosphere": "light and mood", "spatial_layout": "where the ground is and where subjects stand"}\n'
+            '      {"id": "snake_id", "name": "...", "design": "specific place from this topic", "background": "far plane with a real shape, sky, wall, or horizon", "midground": "landmarks the subject stands among", "foreground": "near edge that frames the shot without covering the subject", "atmosphere": "light and mood", "spatial_layout": "where the ground is and where subjects stand"}\n'
             "    ],\n"
             '    "props": [\n'
             '      {"id": "snake_id", "name": "...", "design": "exact shape, colors, and parts", "material": "...", "size": "handheld|small|medium|large", "moving_parts": ["lid"], "state_start": "appearance at progress 0", "state_end": "appearance at progress 1"}\n'
