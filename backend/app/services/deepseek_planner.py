@@ -21,6 +21,7 @@ from .style_registry import apply_visual_direction, extract_caption_style, resol
 from .video_formats import apply_format_prompt_override, resolve_video_format
 from .sequence_continuity import link_scene_sequence
 from .character_rig import character_kind, normalize_acting, planner_rig_guide
+from .film_sound import normalize_mood, normalize_shift
 from .visual_languages import (
     CONTENT_MODES,
     LAYOUT_MENU,
@@ -410,11 +411,15 @@ class DeepSeekStoryPlanner:
             "5. SPOKEN TTS PURITY: Write natural, energetic, conversational spoken lines (no stage directions, no bracket tags, no emojis). "
             f"Keep total spoken word count strictly between {min_words} and {max_words} words for a {duration}s film, "
             f"split into exactly {target_shots} tightly paced beats with exact verbatim `trigger_word` per beat.\n"
-            "6. TOPIC-NATIVE COLOR & CONTRAST: Derive every palette color purely from the topic's natural world and mood, keeping clean 60-30-10 balance and strong foreground-background readability.\n\n"
+            "6. TOPIC-NATIVE COLOR & CONTRAST: Derive every palette color purely from the topic's natural world and mood, keeping clean 60-30-10 balance and strong foreground-background readability.\n"
+            "7. MUSIC: Choose `music` for this topic from bright, calm, tense, playful, epic, mysterious, warm, sad, uplifting, lofi, retro, funky, cinematic, corporate, whimsical, or none. "
+            "Set `music_shift` to a second mood only when the feeling clearly changes at the turn or payoff; otherwise null.\n\n"
             f"{voice_rule}\n{style_rule}{hint_block}\n"
             "Return STRICT JSON only with this exact schema:\n"
             "{\n"
             '  "title": "Short punchy title (<=65 chars)",\n'
+            '  "music": "bright|calm|tense|playful|epic|mysterious|warm|sad|uplifting|lofi|retro|funky|cinematic|corporate|whimsical|none",\n'
+            '  "music_shift": null,\n'
             '  "content_mode": "' + "|".join(CONTENT_MODES) + '",\n'
             '  "core_premise": "1-sentence summary of what this film shows",\n'
             '  "visual_metaphor": "The concrete visual progression of subjects and places from start to end",\n'
@@ -595,6 +600,8 @@ class DeepSeekStoryPlanner:
             "title": str(data.get("title") or brief[:65]).strip()[:76],
             "core_premise": str(data.get("core_premise") or brief[:220]).strip(),
             "content_mode": content_mode,
+            "music": normalize_mood(data.get("music"), content_mode),
+            "music_shift": normalize_shift(data.get("music_shift"), normalize_mood(data.get("music"), content_mode)),
             "visual_metaphor": str(data.get("visual_metaphor") or "").strip(),
             "recurring_subjects": [
                 str(x).strip()[:120] for x in data.get("recurring_subjects")[:4] if isinstance(x, str) and x.strip()
@@ -828,6 +835,7 @@ class DeepSeekStoryPlanner:
                 scene["motion_fx"] = []
             scene["motion_fx"] = [str(fx).strip()[:40] for fx in scene["motion_fx"][:6] if str(fx).strip()]
             scene["is_peak_accent"] = _as_bool(scene.get("is_peak_accent", False))
+            scene["story_role"] = str(beat.get("story_role") or scene.get("story_role") or "")
             scenes.append(scene)
 
         # Enforce Accent Budget: at most 2 peak high-impact accents in the whole film
@@ -1022,6 +1030,8 @@ class DeepSeekStoryPlanner:
             "title": creative["title"],
             "core_premise": creative["core_premise"],
             "content_mode": creative.get("content_mode", "explainer"),
+            "music": creative.get("music"),
+            "music_shift": creative.get("music_shift"),
             "visual_metaphor": creative["visual_metaphor"],
             "visual_language": creative["visual_language"],
             "secondary_visual_language": creative.get("secondary_visual_language"),
