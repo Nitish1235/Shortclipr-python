@@ -13,7 +13,7 @@
 
   const GROUND = {
     meadow: '#7fbf5a', forest: '#5f9a4f', city: '#8d8f9c', village: '#a8c46a', desert: '#e2b878',
-    beach: '#f0d9a0', mountains: '#8aa37a', snow: '#eef4fa', space: '#5b5878', underwater: '#d8c48e',
+    beach: '#f0d9a0', sea: '#1d6f96', mountains: '#8aa37a', snow: '#eef4fa', space: '#5b5878', underwater: '#d8c48e',
     jungle: '#4f8a45', ruins: '#b9a47e', home: '#c49a6c', kitchen: '#d9d2c4', bedroom: '#b98f6a',
     office: '#9aa3b2', classroom: '#c8a77e', lab: '#c9d6dc', shop: '#c7b299', cafe: '#a87b56',
     castle: '#8f8a86', factory: '#7d838c', hospital: '#d6e4e6', stage: '#7a4a32', studio: '#c9c3d6', cave: '#5d5560',
@@ -271,6 +271,7 @@
           case 'mountains': case 'snow': ridge(g, horizon, 900, F(kind === 'snow' ? '#b8c8de' : '#7f8fb0'), seed, 420, true); ridge(g, horizon, 500, F('#9aa8c4'), seed + 2, 300, true); break;
           case 'desert': ridge(g, horizon, 260, F('#d9a066'), seed, 500); break;
           case 'beach': g.fillStyle = F('#3d9cc9'); g.fillRect(-SPAN, horizon - 220, SPAN * 2, 600); ridge(g, horizon - 220, 80, F('#7aa58a'), seed, 600); break;
+          case 'sea': g.fillStyle = F('#1a628c'); g.fillRect(-SPAN, horizon - 280, SPAN * 2, 700); ridge(g, horizon - 280, 70, F('#24556e'), seed, 520); break;
           case 'space': ridge(g, horizon, 300, '#3a3560', seed, 400, true); break;
           case 'underwater': ridge(g, horizon, 500, '#1a6a94', seed, 300, true); break;
           case 'ruins': ridge(g, horizon, 300, F('#b8a07a'), seed, 400); for (const s of midSpots) column(g, s.x, horizon, 200 + s.r * 300, F('#d8c8a8'), s.r > 0.5); break;
@@ -284,6 +285,7 @@
           case 'village': ridge(g, horizon + 20, 120, M('#8fbf6a'), seed + 4, 300); for (const s of midSpots) house(g, s.x, horizon + 20, s.s * 1.2, M('#f1e2c8'), M(items[Math.floor(s.r * 3)]), win); break;
           case 'desert': ridge(g, horizon + 20, 140, M('#d8a060'), seed + 5, 380); for (const s of nearSpots) cactus(g, s.x, horizon + 20, s.s, M('#5f9a5a')); break;
           case 'beach': for (const s of nearSpots) tree(g, s.x, horizon + 20, s.s * 1.8, M('#4f9a5a'), M('#8a6a4a'), 'palm'); break;
+          case 'sea': for (let i = -8; i <= 8; i++) { g.strokeStyle = M('#d7f3ff'); g.lineWidth = 8; g.beginPath(); g.moveTo(i * 280, horizon - 40); g.quadraticCurveTo(i * 280 + 70, horizon - 78, i * 280 + 140, horizon - 40); g.stroke(); } break;
           case 'snow': ridge(g, horizon + 20, 160, M('#dfe8f4'), seed + 3, 300); for (const s of midSpots) tree(g, s.x, horizon + 20, s.s * 1.3, M('#4f7a70'), trunk, 'pine'); break;
           case 'space': ridge(g, horizon + 20, 120, '#4a4670', seed + 6, 260); break;
           case 'underwater': ridge(g, horizon + 20, 160, '#2a7a9a', seed + 6, 260); for (const s of midSpots) P.line(g, [s.x, horizon + 20, s.x + 20, horizon - 200 * s.s, s.x - 10, horizon - 320 * s.s], '#3f9a7a', 18); break;
@@ -300,6 +302,7 @@
           else if (kind === 'space' || kind === 'ruins') P.blob(g, [s.x - 80, horizon + 40, s.x - 50, horizon - 60, s.x + 40, horizon - 80, s.x + 90, horizon + 40], N(kind === 'space' ? '#6a6688' : '#a89878'), { ink: 0 });
           else if (kind === 'underwater') P.blob(g, [s.x - 60, horizon + 40, s.x - 30, horizon - 120, s.x + 30, horizon - 100, s.x + 70, horizon + 40], '#e07a8a', { ink: 0 });
           else if (kind === 'beach') tree(g, s.x, horizon + 40, 2.2, N('#3f8a4a'), trunk, 'palm');
+          else if (kind === 'sea') { g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 6; g.beginPath(); g.moveTo(s.x, horizon + 30); g.quadraticCurveTo(s.x + 40, horizon, s.x + 90, horizon + 30); g.stroke(); }
           else tree(g, s.x, horizon + 40, 1.5 + s.r * 0.6, N(kind === 'snow' ? '#3f6a60' : '#3f8a50'), trunk, kind === 'forest' || kind === 'snow' || kind === 'mountains' ? 'pine' : 'round');
         }
       });
@@ -420,6 +423,15 @@
       } else if (kind === 'beach') {
         g.fillStyle = L('#4fb0d8'); g.fillRect(-SPAN, horizon, SPAN * 2, 50);
         g.fillStyle = 'rgba(255,255,255,0.7)'; g.fillRect(-SPAN, horizon + 46, SPAN * 2, 8);
+      } else if (kind === 'sea') {
+        g.fillStyle = L('#1f7eaa'); g.fillRect(-SPAN, horizon, SPAN * 2, 900);
+        for (let i = 0; i < 18; i++) {
+          const y = horizon + 30 + i * 36;
+          g.strokeStyle = i % 2 ? 'rgba(255,255,255,0.35)' : 'rgba(8,40,70,0.28)';
+          g.lineWidth = 7; g.beginPath(); g.moveTo(-SPAN, y);
+          for (let x = -SPAN; x <= SPAN; x += 80) g.quadraticCurveTo(x + 20, y - 14, x + 40, y);
+          g.stroke();
+        }
       } else {
         if (kind === 'meadow' || kind === 'village' || kind === 'forest') {
           g.fillStyle = L('#e6d2a4'); g.beginPath(); g.moveTo(-60, horizon); g.lineTo(60, horizon); g.lineTo(700, 1400); g.lineTo(-700, 1400); g.fill();
