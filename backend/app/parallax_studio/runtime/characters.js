@@ -192,12 +192,17 @@
     const body = spec.shirt, metal = spec.metal || '#c8d0dc', dark = P.shade(metal, -0.4);
     const v = spec.variant || 0;
     const drop = Math.min(70, j.drop * 0.8);
-    const hipY = -130 + drop;
+    const sitW = st.seat ? j.seatW : 0;
+    const hipY = lerp(-130 + drop, -(st.seat || 0) - 6, sitW);
     for (const sd of [-1, 1]) {
       const ph = st.walkPhase + (sd > 0 ? Math.PI : 0);
-      const fx = sd * 28 + (st.walk ? Math.sin(ph) * 12 : 0) + drop * 0.5;
-      const fy = st.walk ? -Math.max(0, Math.cos(ph)) * 16 : 0;
-      const kx = (sd * 28 + fx) / 2 + drop * 0.8, ky = (hipY + fy) / 2;
+      let fx = sd * 28 + (st.walk ? Math.sin(ph) * 12 : 0) + drop * 0.5;
+      let fy = st.walk ? -Math.max(0, Math.cos(ph)) * 16 : 0;
+      let kx = (sd * 28 + fx) / 2 + drop * 0.8, ky = (hipY + fy) / 2;
+      if (sitW > 0) {
+        kx = lerp(kx, sd * 18 + 62, sitW); ky = lerp(ky, hipY + 4, sitW);
+        fx = lerp(fx, sd * 18 + 66, sitW); fy = lerp(fy, Math.min(0, hipY + 70), sitW);
+      }
       limb(g, [sd * 28, hipY, kx, ky, fx, fy - 12], dark, 20);
       circ(g, kx, ky, 11, metal);
       rect(g, fx - 20, fy - 18, 48, 18, 6, '#4a5260');
@@ -240,12 +245,15 @@
   function creature(g, spec, st) {
     const t = st.t, j = st.j;
     const c = spec.shirt;
-    const sq = 1 + Math.sin(t * 3 + spec.phase) * 0.025 - (j.drop / 150) * 0.3;
+    const sitW = st.seat ? j.seatW : 0;
+    const lift = (st.seat || 0) * sitW;
+    const sq = 1 + Math.sin(t * 3 + spec.phase) * 0.025 - (j.drop / 150) * 0.3 * (1 - sitW);
     const animal = spec.kind === 'animal';
     const sp = spec.species;
     const fur = animal ? spec.skin : c;
     const belly = P.shade(fur, 0.45);
     g.save();
+    g.translate(0, -lift);
     g.scale(1 / Math.sqrt(sq), sq);
     g.rotate(j.lean * 0.6);
     const R = 110;
@@ -283,7 +291,7 @@
     arm(-1);
     const hand = arm(1);
     g.restore();
-    return { hand: [hand[0] / Math.sqrt(sq), hand[1] * sq], head: [0, (by - 30) * sq], top: (by - R) * sq };
+    return { hand: [hand[0] / Math.sqrt(sq), hand[1] * sq - lift], head: [0, (by - 30) * sq - lift], top: (by - R) * sq - lift };
   }
 
   const HUMAN_K = 0.92;

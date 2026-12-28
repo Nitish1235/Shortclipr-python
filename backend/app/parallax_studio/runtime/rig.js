@@ -1701,7 +1701,7 @@
             drop: st.drop, legL: st.L.slice(), legR: st.R.slice(), seatW: P.stance === 'sit' ? 1 : 0,
             handL: P.handL, handR: P.handR, ground: false, released: false,
         };
-        const D = clamp(dur, 0.8, 1.8);
+        const D = clamp(dur, 0.1, 1.8);
         const u = clamp(pt / D, 0, 1);
         if (name === 'pick_up' || name === 'put_down') {
             // Bend to the ground, make contact halfway, then stand back up.
@@ -1740,7 +1740,7 @@
             f.lean = d * 0.08; f.lift = Math.abs(d) * 10; f.tilt = -d * 0.1;
         } else if (name === 'look_around') {
             const l = Math.sin(t * 2.2);
-            f.lookX = l; f.tilt = l * 0.08;
+            f.lookX = l; f.tilt = l * 0.08; f.turn = l * 0.8;
         } else if (name === 'work') {
             const w = Math.sin(t * 10);
             f.eL = P.eL + w * 0.12; f.eR = P.eR + w * 0.12;
@@ -1793,7 +1793,8 @@
         const squashAmt = clamp((Number(acting.squash) || 0) + breathe * 0.012, -0.35, 0.35);
         const headTilt = clamp(angle(acting.headTilt, 0.3) + pj('tilt'), -0.35, 0.35) + speakNod + breathe * 0.018;
         const headActing = Object.assign({}, acting, { expr: exprKey, _seed: ((Number(x) || 0) * 0.017) % 3.1, turn: (Number(acting.turn) || 0) + pj('turn') });
-        if (!acting.lookX) headActing.lookX = pj('lookX');
+        const gaze = poseKey === 'look_around' || poseKey === 'shake_head';
+        headActing.lookX = gaze ? lerp(Number(acting.lookX) || 0, cur.lookX, mixP) : (acting.lookX || pj('lookX'));
         if (!acting.lookY) headActing.lookY = pj('lookY');
 
         const skin = spec.skin || '#f4c29f';

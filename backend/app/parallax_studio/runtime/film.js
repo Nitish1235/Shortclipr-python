@@ -106,6 +106,7 @@
     st.poseName = poseName; st.poseFrom = poseFrom; st.poseT = dt; st.poseDur = poseDur;
     const action = poseName === 'pick_up' || poseName === 'put_down' || poseName === 'jump' || poseName === 'throw';
     st.poseMix = poseFrom ? smooth(seg(dt, 0, action ? 0.15 : 0.35)) : 1;
+    if (poseName === 'look_around' || poseName === 'shake_head') st.look = P.rig.poseFrame(poseName, t, dt, poseDur).lookX;
     st.emoName = emoName; st.emoFrom = emoFrom; st.emoMix = smooth(seg(t, emoT, emoT + 0.3));
     st.emo = P.blendEmotion(P.emotion(emoFrom || emoName), P.emotion(emoName), st.emoMix);
     if (poseName === 'cheer') st.air = Math.abs(Math.sin(t * 6)) * 8;

@@ -487,7 +487,7 @@ class Compiler:
         tx = o["x"] + side * off
         ty = o["y"] + 2
         # Leave time for the interaction that follows the approach.
-        t = self.walk(cid, t, tx, ty, o["s"], run=run or abs(tx - st["x"]) > 420, end=max(t + 0.5, end - 0.8))
+        t = self.walk(cid, t, tx, ty, o["s"], run=run or abs(tx - st["x"]) > 420, end=min(end, max(t + 0.5, end - 0.8)))
         self.face(cid, t, target)
         return t
 
@@ -580,7 +580,7 @@ class Compiler:
                 o["visible"] = True
             t = self.approach(a, tg, t, end, gap=70)
             if o["lift"] < 40:
-                d = max(0.8, min(1.0, end - t))
+                d = max(0.1, min(1.0, end - t - 0.05))
                 self.pose(a, t, "pick_up", dur=d)
                 t2 = t + d / 2
                 self.grab(a, tg, t2)
@@ -599,11 +599,11 @@ class Compiler:
                 t = self.approach(a, tg, t, end, gap=40)
                 o = self.state[tg]
                 self.pose(a, t, "give")
-                t += 0.25
+                t = min(end - 0.05, t + 0.25)
                 self.drop(a, t, o["x"], o["y"] + 0.5, o["s"], self.P[tg]["size"] * VOCAB["surfaces"][self.P[tg]["kind"]])
-                self.pose(a, t + 0.2, "idle")
+                self.pose(a, min(end - 0.02, t + 0.2), "idle")
             else:
-                d = max(0.8, min(1.0, end - t))
+                d = max(0.1, min(1.0, end - t - 0.05))
                 self.pose(a, t, "put_down", dur=d)
                 t += d / 2
                 self.drop(a, t, st["x"] + st["facing"] * 90 * st["s"] * self.C[a]["scale"], st["y"] + 1, st["s"])
@@ -631,7 +631,7 @@ class Compiler:
                 st["facing"] = 1 if tx > st["x"] else -1
                 self.ev(a, t, "face", facing=st["facing"])
             self.pose(a, t, "throw")
-            t2 = t + 0.45
+            t2 = min(end - 0.05, t + 0.45)
             k = self.C[a]["scale"]
             pid = self.drop(a, t2, st["x"] + st["facing"] * 120 * st["s"] * k, st["y"] + 1, st["s"], 300 * k)
             self.ev(pid, t2, "move", x=tx, y=ty, s=ts_, d=0.6, arc=120, lift=0)
@@ -659,8 +659,8 @@ class Compiler:
             if st["pose"] == "reach":
                 st["pose"] = "hold" if st.get("held") else "idle"
             elif st["pose"] == "crouch":
-                self.pose(a, t + 0.8, "hold" if st.get("held") else "idle")
-            self.ev(tg, t + 0.2, "activate", d=0.4)
+                self.pose(a, min(end - 0.02, t + 0.8), "hold" if st.get("held") else "idle")
+            self.ev(tg, min(end - 0.05, t + 0.2), "activate", d=0.4)
             o["on"] = 1
             self.cue(t + 0.2, "click")
 
@@ -678,7 +678,7 @@ class Compiler:
         self.ev(a, t2, "release")
         self.grab(b, pid, t2)
         self.pose(b, t2, "hold")
-        self.pose(a, t2 + 0.2, "idle")
+        self.pose(a, min(end - 0.02, t2 + 0.2), "idle")
         self.cue(t2, "pop")
 
     def prop_act(self, pid: str, e: dict, t: float, end: float) -> None:
