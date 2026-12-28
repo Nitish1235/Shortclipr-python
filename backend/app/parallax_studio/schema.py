@@ -133,6 +133,9 @@ def validate_concept(data: Any, options: dict) -> tuple[dict, list[str]]:
     return out, c.issues
 
 
+MUSIC_FOR = {"story": "warm", "explainer": "bright", "history": "cinematic", "motivation": "uplifting", "promo": "corporate"}
+
+
 def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[str]]:
     c = Checker()
     data = _dict(data)
@@ -297,7 +300,9 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
         "look": concept["look"],
         "logline": concept["logline"],
         "palette": palette,
-        "music": c.enum(data.get("music"), VOCAB["music_moods"], "bright", "music"),
+        "music": c.enum(data.get("music"), VOCAB["music_moods"], MUSIC_FOR.get(fmt, "bright"), "music"),
+        "music_shift": c.enum(data.get("music_shift"), VOCAB["music_moods"], "", "music_shift", required=False) or None,
+        "stick_style": c.enum(data.get("stick_style"), VOCAB["stick_styles"], "", "stick_style", required=False) or None,
         "motif": {"prop": motif, "meaning": _s(_dict(data.get("motif")).get("meaning"), 160, concept["motif"])},
         "narrator_voice": _s(data.get("narrator_voice"), 60),
         "cast": cast,

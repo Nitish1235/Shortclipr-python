@@ -527,16 +527,24 @@
     "middle": 0.5,
     "front": 0.0
   },
-  "music_moods": [
-    "bright",
-    "calm",
-    "tense",
-    "playful",
-    "epic",
-    "mysterious",
-    "warm",
-    "none"
-  ],
+  "music_moods": {
+    "bright": "upbeat and optimistic",
+    "calm": "slow and gentle",
+    "tense": "suspense and danger",
+    "playful": "bouncy and comedic",
+    "epic": "grand and heroic",
+    "mysterious": "curious and strange",
+    "warm": "heartfelt and cosy",
+    "sad": "melancholy",
+    "uplifting": "inspiring and hopeful",
+    "lofi": "relaxed and modern",
+    "retro": "chiptune, games and nostalgia",
+    "funky": "groovy and confident",
+    "cinematic": "dramatic history and big reveals",
+    "corporate": "clean and polished for promos",
+    "whimsical": "fairy-tale and magical",
+    "none": "no music"
+  },
   "actions": {
     "move": "walk to the mark in `to`",
     "run": "run to the mark in `to`",
@@ -715,5 +723,13 @@
       "Use highlight, connect or flow to explain; use sparkle or burst to celebrate.",
       "Keep text away from faces."
     ]
+  },
+  "stick_styles": {
+    "classic": "pure line body with a round head; minimal and funny",
+    "bean": "round white head and a soft bean-shaped body; story shorts",
+    "blocky": "squared head and a boxy body; games and tech",
+    "doodle": "wobbly hand-drawn lines; sketchy and playful",
+    "chunky": "thick limbs and a sturdy body; bold and energetic",
+    "noodle": "tall, bendy limbs and a narrow body; quirky"
   }
 }

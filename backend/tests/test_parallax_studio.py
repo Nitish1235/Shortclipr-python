@@ -315,3 +315,22 @@ def test_visual_rules():
     assert stick["shots"][1]["transition"] == "glide"
     assert all(len(c["words"]) <= 2 for c in stick["captions"])
     assert "WHEN TO USE WHAT" in prompts.choreographer_prompt(story, "9:16", [3.0] * 6)[0]
+
+
+def test_stickman_and_music_vary_per_film(tmp_path):
+    import random
+    from app.parallax_studio import audio
+    from app.parallax_studio.compiler import SFX, build_cast, build_sticks
+    story, film = built()
+    a, b = build_cast(story, random.Random(1)), build_cast(story, random.Random(2))
+    build_sticks(story, a, random.Random(1))
+    build_sticks(story, b, random.Random(2))
+    assert a[0]["stick"] != b[0]["stick"]
+    assert a[0]["stick"]["style"] == a[1]["stick"]["style"]
+    assert set(audio.MOODS) == set(VOCAB["music_moods"]) - {"none"}
+    bank = audio.sfx_bank(1)
+    assert set(SFX.values()) | set(audio.MATERIAL.values()) <= set(bank)
+    short = {**film, "duration": 3.0, "shots": [{**film["shots"][0], "end": 3.0}]}
+    one = audio.render_soundtrack(short, tmp_path / "a.wav").read_bytes()
+    two = audio.render_soundtrack({**short, "seed": 99}, tmp_path / "b.wav").read_bytes()
+    assert one != two

@@ -18,7 +18,7 @@ from . import VOCAB
 from .rules import RULES, prompt_text
 from .schema import beat_budget, word_budget
 
-PROMPT_VERSION = "parallax-3"
+PROMPT_VERSION = "parallax-4"
 
 
 def _opts(key: str) -> str:
@@ -98,6 +98,10 @@ Let characters speak some lines themselves when dialogue suits the film; in a st
     look_rules = "\n".join(f"- {r}" for r in RULES["look"])
     if concept.get("look") == "stickman":
         look_rules += "\n- Stickman look: give each character a different accessory and a bold shirt colour; use big, physical actions."
+    stick_opts, stick_field = "", ""
+    if concept.get("look") == "stickman":
+        stick_opts = f"\nstick_style (the kind of stick figure for this film):\n{_table('stick_styles')}"
+        stick_field = '"stick_style":"...",'
     system = f"""{BASE}
 
 STAGE 2 — DIRECTOR
@@ -126,6 +130,7 @@ WORLD RULES
 - A prop that stays in a place keeps being listed in the following beats set there.
 - Palette: three harmonious #rrggbb colours. Characters should contrast with their sets.
 {look_rules}
+- Music: choose the mood that fits the topic and tone. Set "music_shift" to a second mood only when the story clearly changes feeling at the turn or payoff; otherwise null.
 {voice_text}
 ALLOWED VALUES
 cast.kind: {_opts('cast_kinds')}
@@ -141,13 +146,14 @@ sets.kind outdoor: {outdoor}
 sets.kind indoor: {indoor}
 sets.time: {_opts('times')}
 sets.weather: {_opts('weather')}
-music: {_opts('music_moods')}
+music:
+{_table('music_moods')}{stick_opts}
 props.kind by size:
 {prop_text}
 - custom: any object; set size to one of {_opts('prop_sizes')}
 
 Return:
-{{"title":"...","palette":{{"primary":"#rrggbb","accent":"#rrggbb","secondary":"#rrggbb"}},"music":"...",{narrator_field}
+{{"title":"...","palette":{{"primary":"#rrggbb","accent":"#rrggbb","secondary":"#rrggbb"}},"music":"...","music_shift":null,{stick_field}{narrator_field}
 "motif":{{"prop":"prop_id","meaning":"..."}},
 "cast":[{{"id":"maya","name":"Maya","kind":"human","species":null,"age":"adult","build":"average","skin":"#rrggbb","hair":"#rrggbb","hair_style":"bob","outfit":"jacket","shirt":"#rrggbb","pants":"#rrggbb","accent":"#rrggbb","accessory":"none","face_shape":"oval","eyes":"round",{voice_field}"personality":"..."}}],
 "sets":[{{"id":"lab","kind":"lab","time":"day","weather":"clear","tint":"#rrggbb","description":"..."}}],

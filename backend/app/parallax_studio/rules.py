@@ -49,13 +49,13 @@ class RuleBook:
             move = "follow"
         elif labelled and move in ("snap_zoom", "orbit", "pan_left", "pan_right"):
             move = "hold"
-        if move == "snap_zoom" and not self._allow("snap_zoom"):
+        if move == "snap_zoom" and self.used.get(move, 0) >= RARE[move]:
             move = "push_in"
         if move == self.last_move and move not in ("follow", "hold"):
             options = [m for m in rule["moves"] if m != move and m != "follow" and (m not in RARE or self.used.get(m, 0) < RARE[m])]
             move = options[0] if options else ("drift" if move != "drift" else "push_in")
-            if move in RARE:
-                self._allow(move)
+        if move in RARE:
+            self._allow(move)
         if move != shot["move"]:
             notes.append(f"camera {shot['move']} -> {move}")
             shot["move"] = move
@@ -66,9 +66,9 @@ class RuleBook:
             angle = RULES["angles_by_emotion"].get(emotion or "", "eye")
             if angle == "eye" and shot["size"] in ("wide", "full", "medium") and role == "payoff":
                 angle = rule["angle"]
-        if angle == "dutch" and not self._allow("dutch"):
-            angle = "eye"
         if shot["size"] == "insert":
+            angle = "eye"
+        if angle == "dutch" and not self._allow("dutch"):
             angle = "eye"
         shot["angle"] = angle
         return notes
@@ -95,10 +95,17 @@ def _hex(r: float, g: float, b: float) -> str:
 def separate_colors(cast: list[dict]) -> None:
     """Give characters that share a main colour their own hue."""
     taken: list[float] = []
+    greys: list[float] = []
     for c in cast:
         h, s, v = colorsys.rgb_to_hsv(*_rgb(c["shirt"]))
         if s < 0.2:
-            continue
+            if any(abs(v - o) < 0.15 for o in greys):
+                ah, as_, av = colorsys.rgb_to_hsv(*_rgb(c.get("accent") or "#3d6fd8"))
+                h, s, v = ah, max(as_, 0.5), max(av, 0.55)
+                c["shirt"] = _hex(*colorsys.hsv_to_rgb(h, s, v))
+            else:
+                greys.append(v)
+                continue
         if any(min(abs(h - o), 1 - abs(h - o)) < 0.06 for o in taken):
             for k in range(1, 8):
                 cand = (h + 0.21 * k) % 1

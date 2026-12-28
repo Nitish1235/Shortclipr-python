@@ -31,7 +31,11 @@ Each model stage is validated. Problems are sent back once for repair, and the r
 The frontend stores options in `visual_style`:
 `Parallax Studio|format:story|look:storybook|captions:on|sound:on`.
 
-The `stickman` look draws stick figures in outlined sets, glides the camera between shots in the same set and uses shorter, larger captions.
+The `stickman` look draws stick figures in outlined sets, glides the camera between shots in the same set and uses shorter, larger captions. Each film picks one of six stick figure styles (`stick_styles`), and every figure gets its own proportions, face, hair and clothing details.
+
+## Sound
+
+`audio.py` has 15 music moods, each with its own instruments, rhythm and harmony. The film seed varies key, tempo, chords and melody, and `music_shift` changes mood at the turn or payoff. Sound effects follow the prop's material and the action, footsteps follow the set, and each set has a quiet ambience.
 
 ## Rendering a film locally
 

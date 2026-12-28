@@ -192,7 +192,7 @@
   // Low angles drop the horizon so the subject looms; high angles raise it.
   const ANGLES = { eye: { y: 0, roll: 0 }, low: { y: -60, roll: 0 }, high: { y: 50, roll: 0 }, dutch: { y: 0, roll: -0.09 } };
 
-  function cameraAt(film, shot, t) {
+  function cameraAt(film, shot, t, still) {
     const c = shot.camera;
     const u = seg(t, shot.start, shot.end);
     let q = c.ease === 'snap' ? out(seg(t, shot.start, shot.start + 0.35)) : c.ease === 'linear' ? u : smooth(u);
@@ -210,7 +210,7 @@
       const gd = Math.min(0.6, (shot.end - shot.start) * 0.4);
       const prev = film.shots[film.shots.indexOf(shot) - 1];
       if (prev && t < shot.start + gd) {
-        const p = cameraAt(film, prev, prev.end);
+        const p = cameraAt(film, prev, prev.end, true);
         const k = inOut(seg(t, shot.start, shot.start + gd));
         for (const key of ['x', 'y', 'zoom', 'roll']) cam[key] = lerp(p[key], cam[key], k);
       }
@@ -219,6 +219,7 @@
       const r = Math.abs(cam.roll), W = film.width, H = film.height;
       cam.over = Math.cos(r) + Math.sin(r) * Math.max(W / H, H / W);
     }
+    if (still) return cam;
     // A touch of handheld life keeps held frames from freezing.
     cam.x += Math.sin(t * 0.7) * 3;
     cam.y += Math.sin(t * 0.9 + 1) * 2;

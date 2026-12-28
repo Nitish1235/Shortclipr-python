@@ -12,6 +12,7 @@ import re
 from typing import Any
 
 from . import ENGINE, VOCAB
+from .audio import material_sound
 from .rules import RuleBook, reaction_to, separate_colors, stagger
 from .schema import norm_word, tokenize
 
@@ -27,10 +28,11 @@ SFX = {
     "bounce": "boing", "float": "rise", "fall": "thud", "glow": "chime", "activate": "click", "deactivate": "click",
     "break": "crash", "fill": "rise", "pulse": "blip", "wobble": "boing", "move": "whoosh",
     "pick_up": "pop", "put_down": "thud", "give": "pop", "throw": "whoosh", "use": "click", "sit_on": "thud",
-    "jump": "boing", "clap": "clap", "cheer": "chime",
+    "jump": "boing", "clap": "clap", "cheer": "party", "surprised": "alert", "scared": "gulp", "think": "question",
+    "facepalm": "tap", "phone": "beep", "work": "tap", "push": "thud", "pull": "rise", "dance": "strum", "hands_up": "slide_up",
     "sparkle": "chime", "burst": "pop", "smoke": "puff", "rings": "blip", "flow": "rise", "connect": "blip",
-    "highlight": "blip", "confetti": "chime", "question": "blip", "exclaim": "blip", "hearts": "chime",
-    "idea": "chime", "impact": "crash", "speed": "whoosh", "spotlight": "click", "sweat": "blip", "zzz": "blip",
+    "highlight": "blip", "confetti": "party", "question": "question", "exclaim": "alert", "hearts": "heart",
+    "idea": "idea", "impact": "crash", "speed": "whoosh", "spotlight": "click", "sweat": "drip", "zzz": "puff",
 }
 
 
@@ -232,6 +234,39 @@ def build_cast(story: dict, rng: random.Random) -> list[dict]:
     return out
 
 
+def build_sticks(story: dict, cast: list[dict], rng: random.Random) -> None:
+    """Give each stick figure its own proportions and details for this film."""
+    style = story.get("stick_style") or rng.choice(list(VOCAB["stick_styles"]))
+    used_eyes: list[str] = []
+    for c in cast:
+        u = lambda lo, hi: round(rng.uniform(lo, hi), 3)
+        eyes = [e for e in ("dot", "oval", "white", "sleepy", "lash", "big") if e not in used_eyes] or ["dot"]
+        eye = {"dot": "dot", "wide": "big", "almond": rng.choice(["sleepy", "lash"])}.get(c["eyes"]) or rng.choice(eyes)
+        if eye in used_eyes:
+            eye = rng.choice(eyes)
+        used_eyes.append(eye)
+        c["stick"] = {
+            "style": style,
+            "head": u(0.88, 1.14),
+            "torso": u(0.88, 1.12),
+            "width": u(0.85, 1.2),
+            "limb": u(0.85, 1.2),
+            "arm": u(0.92, 1.1),
+            "eye": eye,
+            "eyeY": u(-4, 8),
+            "brow": rng.choice(["line", "arch", "thick", "none"]),
+            "nose": rng.choice(["none", "none", "dot", "line", "round"]),
+            "pattern": rng.choice(["plain", "stripe", "buttons", "tie", "collar", "pocket", "badge", "belt", "dots"]),
+            "fringe": rng.randrange(4),
+            "volume": u(0.8, 1.25),
+            "hands": rng.choice(["mitt", "mitt", "dot"]),
+            "feet": rng.choice(["line", "shoe"]),
+            "tint": rng.choice(["#fffdf8", "#fffdf8", "#fff8ee", "#fbfbff"]),
+            "blush": rng.random() < 0.3,
+            "wobble": u(0, 6.28),
+        }
+
+
 def build_props(story: dict) -> list[dict]:
     out = []
     for p in story["props"]:
@@ -255,6 +290,8 @@ class Compiler:
         self.world = world_for(aspect)
         self.cast = build_cast(story, self.rng)
         separate_colors(self.cast)
+        if story["look"] == "stickman":
+            build_sticks(story, self.cast, random.Random(seed ^ 0x5EED))
         self.rules = RuleBook()
         self.props = build_props(story)
         self.C = {c["id"]: c for c in self.cast}
@@ -457,8 +494,12 @@ class Compiler:
             self.pose(cid, t, "idle")
         self.ev(cid, t, "move", x=x, y=y, s=s, d=d, run=run)
         stride = 0.2 if run else 0.3
+        kind = next((x["kind"] for x in self.story["sets"] if x["id"] == st["set"]), "")
+        step = "step_hard" if VOCAB["sets"].get(kind) == "indoor" or kind == "city" else "step_soft" if kind in ("snow", "desert", "beach", "meadow", "forest", "jungle") else "step"
+        if self.C[cid]["kind"] == "robot":
+            step = "tap"
         for k in range(int(d / stride)):
-            self.cue(t + k * stride, "step", 0.5)
+            self.cue(t + k * stride, step, 0.5)
         if dist >= 8:
             st["facing"] = 1 if x > st["x"] else -1
         st.update(x=x, y=y, s=s)
@@ -521,7 +562,7 @@ class Compiler:
                 return
             read = 0.6 + 0.35 * len(e["value"].split())
             self.labels.append({"t": round(t, 3), "d": round(max(read, 1.1, min(2.4, end - t)), 3), "text": e["value"], "target": tg, "set": set_id})
-            self.cue(t, "blip", 0.4)
+            self.cue(t, "tap", 0.4)
             return
         st = self.state[a]
         if a in self.P:
@@ -593,11 +634,12 @@ class Compiler:
                 t2 = min(end - 0.05, t + 0.3)
                 self.grab(a, tg, t2)
                 self.pose(a, t2, "hold")
-            self.cue(t2, "pop")
+            self.cue(t2, material_sound(self.P[tg]["kind"], "pop"))
         elif do == "put_down":
             if not st.get("held"):
                 self.problems.append(f"beat {bi}: {a} has nothing to put down")
                 return
+            land = material_sound(self.P[st["held"]]["kind"], "thud")
             if tg in self.P and self.P[tg]["kind"] in VOCAB["surfaces"]:
                 t = self.approach(a, tg, t, end, gap=40)
                 o = self.state[tg]
@@ -611,7 +653,7 @@ class Compiler:
                 t += d / 2
                 self.drop(a, t, st["x"] + st["facing"] * 90 * st["s"] * self.C[a]["scale"], st["y"] + 1, st["s"])
                 st["pose"] = "idle"
-            self.cue(t, "thud", 0.6)
+            self.cue(t, land, 0.6)
         elif do == "give":
             if not st.get("held"):
                 self.problems.append(f"beat {bi}: {a} has nothing to give")
@@ -641,7 +683,7 @@ class Compiler:
             self.state[pid]["lift"] = 0
             self.state[pid].update(x=tx, y=ty, s=ts_)
             self.cue(t2, "whoosh")
-            self.cue(t2 + 0.6, "thud", 0.7)
+            self.cue(t2 + 0.6, material_sound(self.P[pid]["kind"], "thud"), 0.7)
         elif do == "sit_on":
             o = self.state[tg]
             t = self.walk(a, t, o["x"], o["y"] + 2, o["s"], end=end)
@@ -650,7 +692,7 @@ class Compiler:
                 self.ev(tg, t, "flip", flip=st["facing"])
             seat = self.P[tg]["size"] * VOCAB["seats"].get(kind, 0.45) * o.get("scale", 1) / self.C[a]["scale"]
             self.pose(a, t, "sit", seat=round(seat, 1))
-            self.cue(t, "thud", 0.4)
+            self.cue(t, material_sound(kind, "thud"), 0.4)
         elif do == "use":
             o = self.state[tg]
             if o.get("holder") != a:
@@ -665,7 +707,7 @@ class Compiler:
                 self.pose(a, min(end - 0.02, t + 0.8), "hold" if st.get("held") else "idle")
             self.ev(tg, min(end - 0.05, t + 0.2), "activate", d=0.4)
             o["on"] = 1
-            self.cue(t + 0.2, "click")
+            self.cue(t + 0.2, material_sound(self.P[tg]["kind"], "click"))
 
     def give(self, a: str, b: str, t: float, end: float) -> None:
         pid = self.state[a]["held"]
@@ -682,7 +724,7 @@ class Compiler:
         self.grab(b, pid, t2)
         self.pose(b, t2, "hold")
         self.pose(a, min(end - 0.02, t2 + 0.2), "idle")
-        self.cue(t2, "pop")
+        self.cue(t2, material_sound(self.P[pid]["kind"], "pop"))
 
     def prop_act(self, pid: str, e: dict, t: float, end: float) -> None:
         st, do = self.state[pid], e["do"]
@@ -723,7 +765,13 @@ class Compiler:
             if do == "deactivate": st["on"] = 0
             if do == "grow": st["scale"] *= 1.45
             if do == "shrink": st["scale"] *= 0.65
-        self.cue(t, SFX.get(do), 0.8)
+        kind = self.P[pid]["kind"]
+        snd = SFX.get(do)
+        if do in ("appear", "activate", "move", "fall", "pulse", "glow"):
+            snd = material_sound(kind, snd)
+        elif do == "break" and material_sound(kind, "") in ("glass", "wood", "metal"):
+            snd = material_sound(kind, snd)
+        self.cue(t, snd, 0.8)
 
     # ---- camera ----
     def frame(self, focus: str, size: str, ids: list[str]) -> dict:
@@ -853,7 +901,7 @@ class Compiler:
                 tr = s["transition"]
                 if prev_set == set_id and (si > 0 or tr not in ("flash", "zoom")):
                     glide = tr == "glide" or (self.story["look"] == "stickman" and tr == "cut")
-                    tr = "glide" if glide and s["move"] != "snap_zoom" else "cut"
+                    tr = "glide" if glide else "cut"
                 if prev_set is not None and prev_set != set_id and tr in ("cut", "glide") and si == 0:
                     tr = "whip" if self.story["format"] in ("promo", "explainer") else "fade"
                 if not self.shots:
@@ -874,6 +922,8 @@ class Compiler:
                 labelled = any(e["do"] == "label" for _, e in now)
                 self.fixes += [f"beat {bi}: {n}" for n in self.rules.camera(s, beat["role"], moving, emotion, labelled)]
                 cam = self.camera(s, ids)
+                if tr == "glide" and s["move"] == "snap_zoom":
+                    tr = "cut"
                 if tr in ("whip", "slide", "zoom"):
                     self.cue(cs, "whoosh", 0.8)
                 self.shots.append({"start": round(cs, 3), "end": round(ce, 3), "set": set_id, "beat": bi, "role": beat["role"],
@@ -915,7 +965,7 @@ class Compiler:
             "shots": self.shots, "effects": self.effects, "labels": self.labels,
             "words": all_words, "captions": captions,
             "captionY": 0.82 if self.aspect == "9:16" else 0.9,
-            "sound": {"enabled": self.options.get("sound", True), "music": self.story["music"], "cues": sorted(self.cues, key=lambda c: c["t"]),
+            "sound": {"enabled": self.options.get("sound", True), "music": self.story["music"], "shift": self.story.get("music_shift"), "cues": sorted(self.cues, key=lambda c: c["t"]),
                       "sections": [{"t": sh["start"], "role": sh["role"]} for i, sh in enumerate(self.shots) if i == 0 or sh["beat"] != self.shots[i - 1]["beat"]]},
         }
         film["checks"] = check_film(film, self.problems, self.fixes)
