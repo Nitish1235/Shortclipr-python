@@ -228,11 +228,66 @@
     if (caption) caption.textContent = replacements ? (replacements === 6 ? 'Live auto-looping 9:16 videos' : 'Live 9:16 videos & visual concepts') : 'Illustrative story concepts';
   }
 
+  const heroCards = [...document.querySelectorAll('[data-hero-card-slot]')].map(card => ({
+    card,
+    media: card.querySelector('.sr-hero-card-media'),
+    title: card.querySelector('.sr-hero-card-caption strong'),
+    caption: card.querySelector('.sr-hero-card-caption small'),
+  })).filter(item => item.media && item.title && item.caption).map(item => ({
+    ...item,
+    fallback: item.media.innerHTML,
+    defaultTitle: item.title.textContent,
+    defaultCaption: item.caption.textContent,
+    defaultLabel: item.card.getAttribute('aria-label'),
+    url: '',
+  }));
+
+  function renderHeroCards(media) {
+    heroCards.forEach(item => {
+      const asset = media.find(entry => entry.slot === item.card.dataset.heroCardSlot && entry.mediaUrl);
+      const url = asset ? asset.mediaUrl : '';
+      // Never show an internal placement name on the public card.
+      const title = /^hero (left|right) video \d$/i.test(asset?.title || '') ? '' : asset?.title;
+      item.title.textContent = title || item.defaultTitle;
+      item.caption.textContent = asset?.caption || item.defaultCaption;
+      item.card.setAttribute('aria-label', title || item.defaultLabel);
+      // Keep a playing video running when the same media is reloaded on focus.
+      if (url === item.url) return;
+      item.url = url;
+      const previous = item.media.querySelector('video');
+      if (previous && videoObserver) videoObserver.unobserve(previous);
+      item.card.classList.remove('is-auto-looping');
+      if (!asset) {
+        item.media.innerHTML = item.fallback;
+        return;
+      }
+      const restore = () => {
+        if (item.url !== url) return;
+        item.card.classList.remove('is-auto-looping');
+        item.media.innerHTML = item.fallback;
+      };
+      let element;
+      if (asset.mediaKind === 'video') {
+        element = document.createElement('video');
+        element.src = url;
+        element.setAttribute('aria-hidden', 'true');
+        attachTenSecondAutoLoop(element, item.card);
+      } else {
+        element = document.createElement('img');
+        element.src = url;
+        element.alt = '';
+      }
+      element.addEventListener('error', restore, {once: true});
+      item.media.replaceChildren(element);
+    });
+  }
+
   function applyLandingMedia(media) {
     if (!Array.isArray(media)) return;
     landingMedia = media;
     render(document.querySelector('[data-category][aria-pressed=true]')?.dataset.category || 'learn');
     renderThumbnails(media);
+    renderHeroCards(media);
     landingSlots.forEach(element => {
       element.innerHTML = originalLandingSlots.get(element.dataset.landingSlot);
       element.classList.remove('has-admin-media', 'is-auto-looping');

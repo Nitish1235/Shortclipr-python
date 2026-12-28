@@ -65,6 +65,27 @@ async def lifespan(app: FastAPI):
                 )
             except Exception:
                 logger.warning("startup.drop_landing_thumbnail_image_only_skipped", exc_info=True)
+            try:
+                # Older databases only allow a fixed list of slots; accept any named slot the API validates.
+                await app.state.db.execute(
+                    """
+                    DO $$
+                    BEGIN
+                      IF EXISTS (
+                        SELECT 1 FROM pg_constraint
+                        WHERE conname = 'landing_media_slots_slot_check'
+                          AND conrelid = 'landing_media_slots'::regclass
+                          AND pg_get_constraintdef(oid) NOT LIKE '%~%'
+                      ) THEN
+                        ALTER TABLE landing_media_slots DROP CONSTRAINT landing_media_slots_slot_check;
+                        ALTER TABLE landing_media_slots ADD CONSTRAINT landing_media_slots_slot_check
+                          CHECK (slot ~ '^[a-z][a-z0-9_-]{1,95}$');
+                      END IF;
+                    END $$;
+                    """
+                )
+            except Exception:
+                logger.warning("startup.relax_landing_media_slot_check_skipped", exc_info=True)
     elif settings.SERVICE_ROLE == "api-worker":
         app.state.planner=DeepSeekStoryPlanner(settings)
         app.state.scene_compiler=DeepSeekAnimationCompiler(settings)

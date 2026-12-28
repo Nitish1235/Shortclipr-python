@@ -131,7 +131,7 @@ class ApiClient {
     if(demoMode){
       const form=new FormData()
       form.set('slot',slot)
-      form.set('title',project.title.slice(0,100))
+      form.set('title',project.title.slice(0,100).trim())
       form.set('caption',project.clipType.slice(0,40))
       const mediaUrl=project.outputUrl||project.posterUrl||'/clip-types/animated-explainer.jpg'
       const response=await fetch(mediaUrl)

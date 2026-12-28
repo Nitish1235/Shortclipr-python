@@ -5,6 +5,7 @@ The public page is `/story-machine/`. Its media controls are available only to t
 | Page area | Admin placement | Slot | Recommended media |
 | --- | --- | --- | --- |
 | Hero atmosphere | Hero atmosphere | `landing_hero_background` | Wide image or quiet loop; keep headline legible |
+| Hero side video cards | Hero side videos, or Video history → Add to landing section | `landing_hero_left_1`, `landing_hero_left_2`, `landing_hero_right_1`, `landing_hero_right_2` | 9:16 video (10s auto-loop) or image |
 | Hero featured clip | Featured vertical video | `landing_hero_clip` | Real 9:16 video; MP4, MOV or WebM only |
 | Moving thumbnail strip | Thumbnail 1 through 6 | `landing_thumbnail_1` through `landing_thumbnail_6` | Six portrait images, 9:16 |
 | Product workspace, visual direction | Visual direction swatch | `screening_side` | Square image or quiet loop |
