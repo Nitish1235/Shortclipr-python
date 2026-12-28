@@ -162,6 +162,14 @@ class StorytellingTests(unittest.IsolatedAsyncioTestCase):
         blueprint = planner._json_completion.await_args.kwargs.get("system_prompt", "")
         self.assertIn("FULL FRAME", blueprint)
         self.assertIn("A gradient with no shapes is not a place", blueprint)
+        self.assertIn("Keep `start_state` to who is where", blueprint)
+        self.assertIn("fills the frame with the subject", blueprint)
+
+    def test_shot_rules_keep_diagrams_and_closeups_clear(self):
+        from app.services.deepseek_animation import DeepSeekAnimationCompiler
+        source = __import__("inspect").getsource(DeepSeekAnimationCompiler._compile_two_stage)
+        self.assertIn("On diagram layouts, keep labels, chart edges, and panel borders fully clear", source)
+        self.assertIn("A close-up or extreme close-up fills the frame with the subject", source)
 
     def test_2d_craft_keeps_the_hero_in_a_place(self):
         from app.services.deepseek_animation import _CRAFT_REFERENCE_SNIPPET

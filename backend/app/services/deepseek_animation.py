@@ -135,7 +135,7 @@ _CRAFT_REFERENCE_SNIPPET = """
 STUDIO 2D ANIMATION CRAFT (BOLD, LUMINOUS, LIVING CINEMA — NEVER TINY DOTS IN AN EMPTY VOID!):
 1. BOLD HERO PRESENCE & LUMINOUS FIGURE-GROUND CONTRAST:
    - Hero subjects MUST command the mobile frame (340-480px wide/tall at scale 1.0 — immediately readable at phone size!). NEVER draw timid 80px objects lost in 85% empty dark fog!
-   - A full frame is a place: far plane, midground landmark, and a near edge. The hero is not alone on a gradient. Keep the highest contrast on the hero. Put texture and smaller shapes at the frame edges. Leave a quiet pool around the subject so the action reads.
+   - A full frame is a place: far plane, midground landmark, and a near edge. The hero is not alone on a gradient. Keep the highest contrast on the hero. Put texture and smaller shapes at the frame edges. Leave a quiet pool around the subject so the action reads. A close-up fills the frame with the subject.
    - Paint rich high-contrast hero forms: vivid saturated base fills, bright luminous rim highlights (`#fff7d6` / `#ffffff` at 0.65-0.90 alpha), strong specular glow (`ShortcliprStyles.glow`), deep shadow planes, and clear silhouette separation from the atmospheric backdrop.
 2. CONTRAST & RESTRAINT IN MOTION:
    - Keep 75% of motion smooth, weighted, and deliberate (`MotionFX.glide`, `MotionFX.popIn`, `MotionFX.breathe`, `MotionFX.focusDim`, `MotionFX.staggerProgress`, gentle `cameraRig` drift).
@@ -1493,7 +1493,8 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             "1. DRAW WHAT THE LINE IS ABOUT: Start with `drawEnv_<id>`, then draw the specific subjects and physical objects from `VISUAL_PROOF`. "
             "Follow ONLY the `LAYOUT RECIPE` given for this shot. Do not add diagram widgets, lenses, cards, arrows, or icons that the recipe does not ask for.\n"
             "   - FULL FRAME: After the backdrop, the place must still be readable. Draw the listed scene objects and supporting props so the hero is not alone. "
-            "Let a near edge overlap the frame corners. Keep faces and the hero unobstructed. Do not fill the quiet center with decoration.\n"
+            "On scene layouts, a near edge may overlap the frame corners. On diagram layouts, keep labels, chart edges, and panel borders fully clear. "
+            "A close-up or extreme close-up fills the frame with the subject. Keep faces and the hero unobstructed. Do not fill the quiet center with decoration.\n"
             "   - Represent ideas with recognizable things: people, places, bodies, tools, nature, machines. "
             "NEVER use generic symbols (check marks, crosses, equals signs, question marks, floating arrows, empty circles or rings) as the main visual or as decoration.\n"
             "2. FRAMING:\n"
