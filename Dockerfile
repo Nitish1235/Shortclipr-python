@@ -31,6 +31,7 @@ COPY public/ public/
 COPY scripts/ scripts/
 COPY src/ src/
 COPY story-machine/studio-app.css story-machine/studio-app.css
+COPY backend/app/parallax_studio/runtime/*.js backend/app/parallax_studio/runtime/
 RUN npm run build
 
 FROM nginx:1.27-alpine

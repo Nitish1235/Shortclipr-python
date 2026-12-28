@@ -354,3 +354,21 @@ def test_storytelling_checks():
     assert any("generic introduction" in i for i in issues)
     _, user = prompts.editor_prompt("brief", 20, "English", story)
     assert "the valley" in user and "brave" in user
+
+
+def test_option_previews_cover_every_format_and_look():
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.routers import catalog
+
+    app = FastAPI()
+    app.include_router(catalog.router)
+    body = TestClient(app).get("/v1/catalog/parallax-previews").json()
+    assert list(body["formats"]) == list(VOCAB["formats"])
+    assert list(body["looks"]) == list(VOCAB["looks"])
+    assert len({f["sets"][0]["kind"] for f in body["formats"].values()}) == len(VOCAB["formats"])
+    for look, film in body["looks"].items():
+        assert film["look"] == look
+    for film in [*body["formats"].values(), *body["looks"].values()]:
+        assert film["shots"][0]["start"] <= body["at"] < film["shots"][-1]["end"]
+        assert film["captions"] == [] and all("stick" in c for c in film["cast"])
