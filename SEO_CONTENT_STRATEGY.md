@@ -41,3 +41,11 @@ The objective is not to publish the most pages. It is to make every indexed URL 
 
 Track by URL and intent: indexed/canonical coverage, impressions, clicks, CTR, conversions to the creation desk, assisted conversions from guides, AI citations/grounding queries where available, and pages with impressions but weak CTR. Refresh when the query intent, product capability, factual claim, or platform guidance changes—not merely to change the date.
 
+
+## Positioning and maintenance
+
+- Present ShortClipr as an AI animator. Describe what the creator gets and leave out how the animation is built internally.
+- Use the current plans in `src/data/plans.ts` for every price. A free account only lets people explore the studio.
+- Keep titles within 60 characters and meta descriptions between 70 and 160 characters. The JSON-LD page name and description must match them.
+- Edit the HTML in `public/` directly. When you add a page, add it to `public/sitemap.xml` and `public/llms.txt` and link to it from its hub. When you merge a page, add a 301 in `nginx.conf`.
+- Run `npm run check:seo` before publishing.

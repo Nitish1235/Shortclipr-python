@@ -16,9 +16,12 @@ check(legacyLanding.status === 301 && legacyLanding.headers.get('location') === 
 const landing = await request('/animation-maker/');
 const landingHtml = await landing.text();
 check(landing.status === 200, `/animation-maker/: expected 200, received ${landing.status}`);
-check(landingHtml.includes('AI Animated Video Maker – Create Shorts From Text | ShortClipr'), '/animation-maker/: current animated-video title is not deployed');
-check(landingHtml.includes('Turn Your Ideas Into Animated Shorts'), '/animation-maker/: current hero message is not deployed');
+check(landingHtml.includes('<title>ShortClipr: AI Animator for Animated Short Videos</title>'), '/animation-maker/: current AI animator title is not deployed');
+check(landingHtml.includes('AI Animator for'), '/animation-maker/: current hero message is not deployed');
 check(landingHtml.includes('https://shortclipr.com/animation-maker/'), '/animation-maker/: canonical URL is missing');
+
+const merged = await request('/prompt-to-video/');
+check(merged.status === 301 && merged.headers.get('location') === '/text-to-animation/', `/prompt-to-video/: expected redirect to /text-to-animation/, received ${merged.status} ${merged.headers.get('location')}`);
 
 const legacy = await request('/youtube-shorts/');
 check(legacy.status === 410, `/youtube-shorts/: expected 410, received ${legacy.status}`);

@@ -1,73 +1,124 @@
 # ShortClipr
 
-> ShortClipr is the fastest and cheapest AI animated video generator in the industry. Our ultra-fast animation and video models turn any written prompt or brief into a fully ready 15- to 60-second animated video—complete with script, crisp visuals, readable text, maps, diagrams, studio voiceover, and synced captions.
+> ShortClipr is an AI animator that turns an idea into a finished 15 to 60 second animated video with characters, voiceover, and synced captions.
 
-## Current product facts
+## Product facts
 
-- Industry's cheapest AI animation & video models: Free ($0/mo for 1 × 15s short), Starter ($15/mo for 600s = $0.75/30s or $1.50/60s), Creator ($39/mo for 1,800s = $0.65/30s or $1.30/60s), Studio ($89/mo for 4,200s = $0.64/30s or $1.27/60s).
-- Fastest 60-second video & animation generation model: generates a full, publish-ready 60-second animated clip faster than traditional AI video tools—no stitching short 5-second clips together.
-- A creator starts with a topic, question, story, map, quiz, or creative brief.
-- ShortClipr generates the script, multi-character or narrator voiceover, visual direction, captions, and final MP4 assembly automatically.
-- Creators choose voice, visual genre & style, duration (15s, 30s, 45s, 60s), and aspect ratio (9:16, 1:1, 16:9).
-- Creators review and download the finished MP4 directly; ShortClipr does not automatically publish to third-party social platforms.
-- ShortClipr is an AI animation & explainer video generator—it is NOT a YouTube clipping, podcast repurposing, or long-video-to-shorts chopping tool.
+- Creators start with a topic, question, or story idea.
+- ShortClipr writes the story, animates the scenes, adds voiceover, and syncs the captions.
+- More than 70 visual styles are available, including cartoon, anime, comic, paper cutout, whiteboard, stick figure, and 2.5D.
+- Videos can be 15, 30, 45, or 60 seconds long, in 9:16, 1:1, or 16:9.
+- Creators download the finished MP4 and publish it themselves. ShortClipr does not post to social platforms.
+- ShortClipr creates original animations. It does not clip podcasts or long videos into shorts.
 
-## Primary product pages
+## Pricing
 
-- [AI animated video maker & text to animated video](https://shortclipr.com/animation-maker/): the main product, live showcase, and pricing.
-- [AI 2D animation generator](https://shortclipr.com/ai-2d-animation-generator/): create 2D cartoon, illustrated, comic, paper-cutout, and flat-vector animations in 15s–60s.
-- [AI stick figure animation generator](https://shortclipr.com/ai-stick-figure-animation-generator/): faceless stickman shorts for psychology, finance, and comedy.
-- [AI history shorts generator](https://shortclipr.com/ai-history-shorts-generator/): narrated historical documentaries, timelines, and map shorts.
-- [AI horror story video generator](https://shortclipr.com/ai-horror-story-video-generator/): atmospheric scary stories and suspense animated shorts.
-- [AI kids story video generator](https://shortclipr.com/ai-kids-story-video-generator/): watercolor fables, bedtime stories, and kids learning shorts.
-- [AI bible story video generator](https://shortclipr.com/ai-bible-story-video-generator/): illustrated parables, scripture reflections, and devotional shorts.
-- [AI football tactics animation maker](https://shortclipr.com/ai-football-tactics-animation-maker/): narrated tactical pitch breakdowns, formations, and pressing traps.
-- [Cheapest AI video generators for Shorts](https://shortclipr.com/guides/cheapest-ai-video-generators-for-shorts/): transparent cost-per-30s and cost-per-60s video breakdown.
-- [Animation showcase & prompt examples](https://shortclipr.com/examples/): browse 2D animation examples (science explainers, cartoons, maps, horror, quizzes, fables) with exact prompts.
-- [Prompt to video](https://shortclipr.com/prompt-to-video/): turn structured text prompts into multi-scene animated videos.
-- [Text to animation](https://shortclipr.com/text-to-animation/): turn a written prompt into an animated video.
-- [AI short video generator](https://shortclipr.com/ai-short-video-generator/): original 15s–60s animated shorts for Shorts, TikTok, and Reels.
-- [AI cartoon generator](https://shortclipr.com/ai-cartoon-video-maker/): stylized cartoon shorts and character fables from text.
-- [Animated map video maker](https://shortclipr.com/animated-map-video-maker/): historical trade routes, geography, and journey animations.
-- [Faceless AI video generator](https://shortclipr.com/faceless-video-maker/): create animated videos without appearing on camera.
-- [AI YouTube Shorts generator](https://shortclipr.com/animated-youtube-shorts-maker/): 9:16 animated Shorts built for retention.
-- [Faceless AI shorts generator](https://shortclipr.com/faceless-ai-shorts-generator/): prompt-led faceless shorts with human review.
-- [Animated explainer video maker](https://shortclipr.com/animated-explainer-video-maker/): explain a complex topic visually with readable diagrams.
-- [Educational animated video maker](https://shortclipr.com/educational-video-maker/): teach a focused concept.
-- [AI quiz video maker](https://shortclipr.com/video-quiz-maker/): create question, pause, reveal, and explanation videos.
-- [Animated story video maker](https://shortclipr.com/animated-story-video-maker/): create a compact animated narrative.
+- A free account lets you explore the studio and preview voices.
+- Starter: $15 per month for 10 minutes of animation.
+- Creator: $39 per month for 30 minutes of animation.
+- Studio: $89 per month for 70 minutes of animation.
 
-## Comparisons & category guides
+## Main pages
 
-- [Tool comparisons hub](https://shortclipr.com/compare/): side-by-side workflow comparisons of ShortClipr vs Runway, Kling AI, Pika, Traditional 2D Software, InVideo AI, Revid, CapCut AI, Faceless.so, AutoShorts.ai, Canva, and StoryShort AI.
-- [ShortClipr vs Runway](https://shortclipr.com/compare/runway-alternative/): full 60-second narrated 2D animations vs 5–10s cinematic B-roll clips.
-- [ShortClipr vs Kling AI](https://shortclipr.com/compare/kling-ai-alternative/): end-to-end 60-second animated shorts vs short clip generation.
-- [ShortClipr vs Pika](https://shortclipr.com/compare/pika-alternative/): complete 60-second animated stories & explainers vs short effects.
-- [ShortClipr vs Traditional 2D Animation Software](https://shortclipr.com/compare/traditional-2d-animation-software/): minutes-to-MP4 AI animation vs After Effects, Animate, and Toon Boom.
-- [ShortClipr vs CapCut AI](https://shortclipr.com/compare/capcut-alternative/): fastest 60s AI animation studio vs template & timeline editing.
-- [ShortClipr vs InVideo AI](https://shortclipr.com/compare/invideo-alternative/): ultra-affordable 60s animated video generation vs stock-footage assembly.
-- [ShortClipr vs Canva](https://shortclipr.com/compare/canva-alternative/): prompt-to-animation MP4s vs manual slide-and-template editing.
-- [ShortClipr vs Faceless.so](https://shortclipr.com/compare/faceless-so-alternative/): custom visual storytelling vs automated series pipelines.
-- [ShortClipr vs StoryShort AI](https://shortclipr.com/compare/storyshort-alternative/): multi-format explainers, maps, quizzes & stories vs single-lane story reels.
-- [ShortClipr vs AutoShorts.ai](https://shortclipr.com/compare/autoshorts-alternative/): director-led animated shorts vs automated posting queues.
-- [ShortClipr vs Revid](https://shortclipr.com/compare/revid-alternative/): cheapest & fastest 60s animated video studio vs general short-form editor.
-- [Best AI 2D animation generators (2027 guide)](https://shortclipr.com/guides/best-ai-2d-animation-generators/): honest category breakdown across 2D animation studios, short-clip models, and editors.
-- [Types of 2D animation styles](https://shortclipr.com/guides/types-of-2d-animation-styles/): flat vector, rubber-hose cartoon, comic panels, paper-cutout, isometric, and whiteboard explained.
-- [Best AI animated video generators](https://shortclipr.com/guides/best-ai-animated-video-generators/): honest workflow comparison across four AI animation categories.
-- [Best faceless video generators](https://shortclipr.com/guides/best-faceless-video-generators/): comparing automated series pipelines, stock editors, and custom animated shorts.
-- [How to monetize faceless YouTube Shorts](https://shortclipr.com/guides/how-to-monetize-faceless-youtube-shorts/): policy, originality, and disclosure guide.
-- [AI animated video generators for teachers](https://shortclipr.com/guides/ai-video-generators-for-teachers-and-educators/): classroom formats and accuracy guide.
-- [Video ideas & 1-click prompt templates](https://shortclipr.com/video-ideas/): 16 animated formats with direct studio launch links.
-- [Creator guides](https://shortclipr.com/guides/): focused playbooks for animated explainers, maps, quizzes, stories, and faceless channels.
+- [ShortClipr: AI Animator for Animated Short Videos](https://shortclipr.com/animation-maker/): ShortClipr is an AI animator that turns your idea into a finished animated short with characters, voiceover, and captions for YouTube, TikTok, and Reels.
+- [AI Animation Examples and Ideas](https://shortclipr.com/examples/): Browse animated short examples for science, comedy, history, horror, quizzes, and fables, each with an idea and a scene breakdown.
+- [Animated Video Ideas and Formats](https://shortclipr.com/video-ideas/): Explore 16 animated video formats, from explainers and quizzes to stories and maps, and pick one for your next short.
+- [Animated Video Guides for Creators](https://shortclipr.com/guides/): Practical guides for making animated videos, from writing scripts and hooks to growing a faceless channel.
+- [ShortClipr vs Other AI Video Tools](https://shortclipr.com/compare/): Compare ShortClipr with InVideo, CapCut, Canva, Runway, Kling, and other AI video tools to find the right fit for animated shorts.
 
-## Trust and contact
+## Animation makers
 
-- [About ShortClipr](https://shortclipr.com/about/)
-- [Editorial policy](https://shortclipr.com/editorial-policy/)
-- [Contact](https://shortclipr.com/contact/)
-- [Privacy policy](https://shortclipr.com/privacy/)
-- [Terms of service](https://shortclipr.com/terms/)
+- [AI 2D Animation Generator](https://shortclipr.com/ai-2d-animation-generator/): Make 2D cartoons, illustrated stories, and explainers with an AI animator. Get a finished 15 to 60 second video with voiceover and captions.
+- [AI Bible Story Video Generator](https://shortclipr.com/ai-bible-story-video-generator/): Turn parables and Bible stories into illustrated animated shorts with warm narration and captions for church media, YouTube Shorts, and Reels.
+- [AI Cartoon Video Maker](https://shortclipr.com/ai-cartoon-video-maker/): Create cartoon shorts with expressive characters, dialogue, and captions. Describe your story and ShortClipr animates a finished cartoon video.
+- [AI Football Tactics Animation Maker](https://shortclipr.com/ai-football-tactics-animation-maker/): Animate football formations, pressing traps, and set pieces with moving players, arrows, narration, and captions for your sports channel.
+- [AI History Shorts Generator](https://shortclipr.com/ai-history-shorts-generator/): Turn a historical event or biography into a narrated animated short with maps, timelines, and captions for YouTube Shorts, TikTok, and Reels.
+- [AI Horror Story Video Generator](https://shortclipr.com/ai-horror-story-video-generator/): Turn a scary story idea into an animated horror short with moody scenes, suspenseful narration, and captions for YouTube Shorts and TikTok.
+- [AI Kids Story Video Generator](https://shortclipr.com/ai-kids-story-video-generator/): Create colorful animated stories for kids with friendly characters, warm narration, and captions. Ideal for fables, bedtime stories, and lessons.
+- [AI Short Video Generator for Animated Shorts](https://shortclipr.com/ai-short-video-generator/): Create original 15 to 60 second animated shorts for YouTube Shorts, TikTok, and Reels, with a story, voiceover, and captions included.
+- [AI Stick Figure Animation Generator](https://shortclipr.com/ai-stick-figure-animation-generator/): Make stick figure animations with voiceover and captions for explainers, comedy, and faceless channels. No drawing or editing skills needed.
+- [Animated Explainer Video Maker](https://shortclipr.com/animated-explainer-video-maker/): Turn any topic into an animated explainer video with clear diagrams, narration, and captions. Create a finished short without an editing timeline.
+- [Animated Map Video Maker](https://shortclipr.com/animated-map-video-maker/): Create animated map videos that show routes, borders, and journeys with clear labels, narration, and captions for history and geography content.
+- [Animated Instagram Reels Maker](https://shortclipr.com/animated-reels-maker/): Make animated Instagram Reels in vertical 9:16 with characters, voiceover, and captions. Share an idea and get a finished Reel ready to post.
+- [Animated Story Video Maker](https://shortclipr.com/animated-story-video-maker/): Turn a story idea into an animated short with characters, narration, and captions. Create fables, comedies, and mini stories without drawing.
+- [Animated TikTok Video Maker](https://shortclipr.com/animated-tiktok-video-maker/): Create animated TikTok videos from a question, story, or reveal. Get a vertical video with characters, voiceover, and captions ready to post.
+- [Animated YouTube Shorts Maker](https://shortclipr.com/animated-youtube-shorts-maker/): Make animated YouTube Shorts in 9:16 with a clear hook, narration, and captions. Turn one idea into a finished Short without filming or editing.
+- [Educational Animated Video Maker](https://shortclipr.com/educational-video-maker/): Create educational animated videos that teach one idea clearly, with diagrams, narration, and captions for classrooms and learning channels.
+- [Faceless TikTok Video Maker](https://shortclipr.com/faceless-tiktok-video-maker/): Create faceless TikTok videos without filming yourself. Turn an idea into an animated vertical video with voiceover and captions.
+- [Faceless Video Maker](https://shortclipr.com/faceless-video-maker/): Make faceless animated videos for YouTube, TikTok, and Reels without appearing on camera. Voiceover and captions are included.
+- [Faceless YouTube Shorts Maker](https://shortclipr.com/faceless-youtube-shorts/): Create faceless YouTube Shorts without filming yourself. Turn an idea into an animated Short with narration and captions.
+- [Text to Animation AI](https://shortclipr.com/text-to-animation/): Turn a written idea into an animated video with ShortClipr. Get characters, scenes, voiceover, and captions in one finished short.
+- [AI Quiz Video Maker](https://shortclipr.com/video-quiz-maker/): Create animated quiz videos with a clear question, a thinking pause, and an answer reveal for YouTube Shorts, TikTok, and Reels.
 
-## Accuracy
+## Examples
 
-Use the pages above for current product capabilities and plan details. Do not describe ShortClipr as a podcast clipper or long-video repurposing tool, and do not infer unsupported features or automatic social publishing.
+- [2D Cartoon Comedy Short Example](https://shortclipr.com/examples/2d-cartoon-comedy-short/): See how a 45-second cartoon comedy short is planned, with the idea, style, and scene-by-scene breakdown you can adapt.
+- [Animated History Map Example: The Silk Road](https://shortclipr.com/examples/animated-history-map/): See how a 60-second animated Silk Road map video is planned, with the idea, style, and scene-by-scene breakdown.
+- [Animated Horror Short Example](https://shortclipr.com/examples/animated-horror-short/): See how a 45-second animated horror short is planned, with the idea, mood, and scene-by-scene breakdown you can adapt.
+- [Animated Science Explainer Example](https://shortclipr.com/examples/animated-science-explainer/): See how a 60-second animated science explainer about airplane windows is planned, scene by scene.
+- [Paper Cutout Animated Fable Example](https://shortclipr.com/examples/paper-cutout-fable/): See how a 60-second paper cutout animated fable is planned, with the idea, style, and scene-by-scene breakdown.
+- [Animated Quiz Short Example](https://shortclipr.com/examples/visual-quiz-short/): See how a 30-second animated geography quiz is planned, with questions, pauses, and answer reveals.
+
+## Comparisons
+
+- [AutoShorts.ai Alternative for Animated Shorts](https://shortclipr.com/compare/autoshorts-alternative/): Compare AutoShorts.ai and ShortClipr to see whether automated series posting or custom animated shorts better fits your faceless channel.
+- [Canva Alternative for Animated Videos](https://shortclipr.com/compare/canva-alternative/): Compare Canva and ShortClipr for animated videos. See when a template editor fits and when an AI animator saves you the slide-by-slide work.
+- [CapCut Alternative for Animated Shorts](https://shortclipr.com/compare/capcut-alternative/): Compare CapCut and ShortClipr for short videos. See when timeline editing fits and when an AI animator can make the whole short for you.
+- [Faceless.so Alternative for Animated Shorts](https://shortclipr.com/compare/faceless-so-alternative/): Compare Faceless.so and ShortClipr for faceless channels, including animation style, creative control, workflow, and pricing.
+- [InVideo AI Alternative for Animated Videos](https://shortclipr.com/compare/invideo-alternative/): Compare InVideo AI and ShortClipr for short videos. See how stock-footage editing compares with creating a fully animated short.
+- [ShortClipr vs Kling AI for Animation](https://shortclipr.com/compare/kling-ai-alternative/): Compare ShortClipr and Kling AI for animated shorts: video length, storytelling, voiceover, captions, and when each tool is the better choice.
+- [ShortClipr vs Pika for AI Animation](https://shortclipr.com/compare/pika-alternative/): Compare ShortClipr and Pika for AI animation: complete narrated shorts versus short generative clips and effects.
+- [Revid Alternative for Animated Shorts](https://shortclipr.com/compare/revid-alternative/): Compare Revid and ShortClipr for short-form video, including animation, workflow, creative control, and pricing.
+- [ShortClipr vs Runway for Animated Videos](https://shortclipr.com/compare/runway-alternative/): Compare ShortClipr and Runway: complete narrated animated shorts versus cinematic AI clips, and when to choose each.
+- [StoryShort AI Alternative for Animated Stories](https://shortclipr.com/compare/storyshort-alternative/): Compare StoryShort AI and ShortClipr for faceless story videos, including animation styles, formats, workflow, and pricing.
+- [AI Animation vs 2D Animation Software](https://shortclipr.com/compare/traditional-2d-animation-software/): Compare ShortClipr with After Effects, Adobe Animate, and Toon Boom on speed, control, cost, and the kind of animation each is best for.
+
+## Guides
+
+- [30 Animated Video Ideas](https://shortclipr.com/guides/30-animated-video-ideas/): Browse 30 animated video ideas for explainers, stories, quizzes, and faceless channels, with tips on choosing one to make.
+- [50 AI Animation Prompts](https://shortclipr.com/guides/50-ai-animation-prompts/): Use 50 AI animation prompts for stories, explainers, maps, and quizzes, and learn how to adapt each one to your own idea.
+- [50 Faceless YouTube Channel Ideas](https://shortclipr.com/guides/50-faceless-youtube-channel-ideas/): Explore 50 faceless YouTube channel ideas and learn how to pick a niche you can keep making videos for.
+- [AI Animation vs Traditional Animation](https://shortclipr.com/guides/ai-animation-vs-traditional-animation/): Compare AI animation and traditional animation on speed, cost, and control, and learn when to use each.
+- [AI Video Generators for Teachers](https://shortclipr.com/guides/ai-video-generators-for-teachers-and-educators/): A classroom guide to AI animated video generators for teachers, with lesson formats and tips for keeping content accurate.
+- [How to Make an Animated Mystery Short](https://shortclipr.com/guides/animated-mystery-story-ideas/): Learn how to make an animated mystery short with one clue, one question, and a fair reveal, plus mystery story ideas to try.
+- [Best AI Animation Generators in 2026](https://shortclipr.com/guides/best-ai-animated-video-generators/): Compare the main types of AI animation generators and learn which kind fits animated shorts, explainers, and stories.
+- [Best Faceless Video Generators in 2026](https://shortclipr.com/guides/best-faceless-video-generators/): Compare faceless video generators, from automated series tools to custom AI animation, and choose the right one for your channel.
+- [How to Build a Faceless Video Series](https://shortclipr.com/guides/build-repeatable-faceless-video-series/): Plan a repeatable faceless video series with a consistent format, fresh topics, and a workflow you can sustain.
+- [Cheapest AI Video Generators for Shorts](https://shortclipr.com/guides/cheapest-ai-video-generators-for-shorts/): Learn how to compare the real cost per finished AI short video, including voiceover, captions, and retries.
+- [Faceless Video Script Template](https://shortclipr.com/guides/faceless-video-script-template/): Use a simple faceless video script template with a hook, body, and ending, plus examples for animated shorts.
+- [How Long Should a Video Be?](https://shortclipr.com/guides/how-long-should-a-video-be-for-each-platform/): Find a good video length for YouTube Shorts, TikTok, and Instagram Reels based on your idea and audience.
+- [How to Add Captions to Videos](https://shortclipr.com/guides/how-to-add-captions-to-videos/): Learn how to add accurate, readable captions to videos, with tips on style, placement, and accessibility.
+- [How to Choose a Voiceover for Your Video](https://shortclipr.com/guides/how-to-choose-a-voiceover-for-your-video/): Choose the right voiceover for your video by matching tone, pace, and pronunciation to your audience and topic.
+- [How to Create Animated Stories With AI](https://shortclipr.com/guides/how-to-create-animated-stories-with-ai/): Learn how to create an animated story with AI, from the character and goal to the scene plan and ending.
+- [How to Make a 60-Second Animated Story](https://shortclipr.com/guides/how-to-make-a-60-second-animated-story/): Plan a 60-second animated story with a simple beat sheet, word count guidance, and pacing tips.
+- [How to Make a Quiz Video](https://shortclipr.com/guides/how-to-make-a-quiz-video/): Learn how to make a quiz video with clear questions, a thinking pause, and a satisfying answer reveal.
+- [How to Make a Whiteboard Animation Video](https://shortclipr.com/guides/how-to-make-a-whiteboard-animation-video/): Learn how to plan and make a whiteboard animation video, from the script to the drawings and narration.
+- [How to Make an Animated Explainer Video](https://shortclipr.com/guides/how-to-make-animated-explainer-video/): Learn how to make an animated explainer video that turns one difficult question into a clear visual lesson.
+- [How to Make Animated Map Videos](https://shortclipr.com/guides/how-to-make-animated-map-videos/): Learn how to make animated map videos for history and geography, with clear routes, labels, and narration.
+- [How to Make Animated TikTok Videos](https://shortclipr.com/guides/how-to-make-animated-tiktok-videos/): Learn how to make animated TikTok videos with a strong opening, vertical framing, and a payoff that fits the feed.
+- [How to Make Animated Videos Without Skills](https://shortclipr.com/guides/how-to-make-animated-videos-without-animation-skills/): Learn how to make animated videos without drawing or animation skills using a clear idea and an AI animator.
+- [How to Make Cartoon Shorts With AI](https://shortclipr.com/guides/how-to-make-cartoon-shorts-with-ai/): Learn how to make cartoon shorts with AI, including character design, voices, and comedic pacing.
+- [How to Make Educational Videos for Kids](https://shortclipr.com/guides/how-to-make-educational-videos-for-kids/): Learn how to make educational videos for kids that are clear, age-appropriate, and accurate.
+- [How to Make Educational YouTube Shorts](https://shortclipr.com/guides/how-to-make-educational-youtube-shorts/): Learn how to make educational YouTube Shorts that teach one idea clearly in under a minute.
+- [How to Make Faceless YouTube Shorts](https://shortclipr.com/guides/how-to-make-faceless-youtube-shorts/): Learn how to make faceless YouTube Shorts with a repeatable format, a tight script, and animation instead of a presenter.
+- [How to Make Animated History Shorts](https://shortclipr.com/guides/how-to-make-history-shorts/): Learn how to turn one historical moment into a focused, accurate animated short.
+- [How to Make Science Shorts for YouTube](https://shortclipr.com/guides/how-to-make-science-shorts-for-youtube/): Learn how to make accurate science Shorts for YouTube with one question, a visual explanation, and a clear takeaway.
+- [How to Make TikToks Without Showing Your Face](https://shortclipr.com/guides/how-to-make-tiktok-videos-without-showing-your-face/): Learn how to make TikTok videos without showing your face, with faceless formats and ideas you can repeat.
+- [How to Monetize Faceless YouTube Shorts](https://shortclipr.com/guides/how-to-monetize-faceless-youtube-shorts/): Learn what faceless YouTube Shorts channels need for monetization, including originality and AI disclosure rules.
+- [How to Start a Faceless YouTube Channel](https://shortclipr.com/guides/how-to-start-faceless-youtube-channel/): Learn how to start a faceless YouTube channel with a sustainable topic, a repeatable format, and a simple production plan.
+- [How to Write a Hook for Short Videos](https://shortclipr.com/guides/how-to-write-a-hook-for-short-videos/): Learn how to write a hook for short videos with eight opening patterns and examples you can adapt.
+- [How to Write AI Animation Prompts](https://shortclipr.com/guides/how-to-write-ai-animation-prompts/): Learn how to write AI animation prompts that describe the viewer, the action, and the ending clearly.
+- [How to Keep Characters Consistent in Animation](https://shortclipr.com/guides/keep-same-character-across-scenes/): Learn how to keep the same character consistent across animated scenes with a simple character reference and checklist.
+- [How to Tell a Story in Under a Minute](https://shortclipr.com/guides/short-video-storytelling/): Learn a simple storytelling structure for short videos, with one character, one turn, and a clear ending.
+- [6 Types of 2D Animation Styles](https://shortclipr.com/guides/types-of-2d-animation-styles/): Learn six 2D animation styles, including cartoon, comic, paper cutout, and whiteboard, and when to use each.
+- [Video Aspect Ratios: 9:16, 1:1, or 16:9](https://shortclipr.com/guides/video-aspect-ratio-guide/): Learn when to use vertical, square, or widescreen video and how to frame your animation for each aspect ratio.
+- [How to Make a Comparison Video](https://shortclipr.com/guides/visual-comparison-video-guide/): Learn how to make a fair, clear comparison video by putting both sides on the same scale.
+
+## Company
+
+- [About ShortClipr, the AI Animation Studio](https://shortclipr.com/about/): Meet Nitish, founder of ShortClipr, and learn why we built an AI animator that helps creators make animated shorts without drawing or editing.
+- [Editorial Policy](https://shortclipr.com/editorial-policy/): How ShortClipr writes, reviews, and updates its animation guides and tool comparisons.
+- [Contact ShortClipr Support](https://shortclipr.com/contact/): Contact ShortClipr for help with your account, billing, privacy, or animated videos.
+- [Privacy Policy](https://shortclipr.com/privacy/): ShortClipr Privacy Policy: what data we collect, how we use it, and your rights over your personal information.
+- [Terms of Service](https://shortclipr.com/terms/): ShortClipr Terms of Service: the rules for using the ShortClipr animation studio, accounts, credits, and content.
+- [Copyright and DMCA Policy](https://shortclipr.com/dmca/): How to report copyright infringement on ShortClipr and what information to include in a DMCA notice.
