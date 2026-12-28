@@ -22,7 +22,7 @@ ARCS = {
     "promo": ("hook", "problem", "solution", "proof", "payoff", "ending"),
 }
 MODE_GUIDE = {
-    "story": "Tell the journey the topic describes. The thing the user named wants to get somewhere or survive something, the world blocks it, a turn changes the outcome, and the ending shows where it arrived. The named subject carries the film. A person appears only when the topic names one or the journey cannot be told without one.",
+    "story": "Tell a journey. If the topic already names the subjects and the place, keep them and invent the missing events: what is wanted, what blocks it, the turn, and where it arrives. If the topic is thin, vague, or badly worded, invent the plot, the subjects, and the place yourself, then tell that story clearly. A person appears when the topic names one, or when a thin topic needs someone to carry the journey.",
     "human_behavior": "Open inside a moment the viewer has lived, reveal the hidden reason, show what it does to the person, then give one concrete thing to try. Characters carry the film.",
     "explainer": "Open on one surprising question, answer it step by step with real cause and effect you can picture, and close with the one idea worth remembering. The subject itself is the star; add people only when the topic is about people.",
     "history": "Open on the most dramatic true moment, then follow the events, places, and decisions that led there, and close on why it still matters. People appear only when they act in the story.",
@@ -99,7 +99,8 @@ PICK THE MODE that matches what the user asked for:
 STORYLINE
 - First sketch three different angles on the topic, then develop the strongest one. For a fact topic, pick the angle with the most surprising true detail and the most visible change. For a story topic, stay inside the scene the user described and pick the clearest telling of that scene.
 - One clear throughline: a question or a want is opened in the first line and answered by the end.
-- FAITHFULNESS: The user's topic is the film. Keep the subjects, the place, and the journey they named, from the first line to the last. Do not replace a simple scene with a different plot, a moral, a new destination, or extra named people. "A paper boat carries a letter across a stormy sea" is the boat, the letter, and the sea. It is not a girl, a lighthouse keeper, and a puddle.
+- WHEN THE TOPIC ALREADY GIVES A SCENE: Keep the subjects, the place, and the journey the user named. You still invent the missing events, because one sentence is not a whole film: what the subject is trying to do, what goes wrong, the turn, and how it arrives. Do not swap that scene for a different plot, a moral, or a new destination. "A paper boat carries a letter across a stormy sea" stays the boat, the letter, and the sea. A wave, a near loss, and the arrival can be invented. A girl, a lighthouse keeper, and a puddle replace the scene.
+- WHEN THE TOPIC IS THIN, VAGUE, OR IMPROPER: A fragment, a single word, a typo, or a messy brief is not enough for a film. Invent a clear plot, concrete subjects, a place, a want, an obstacle, and an ending that still belongs to what the user meant. Do not lecture about the word, and do not leave the film empty.
 - Tell a story in order, the way you would say it aloud: where we are, what the subject is trying to do, what goes wrong, and how it arrives. Each line is one clear moment. Do not stack two images in one line.
 - One narrator voice tells a story, unless the topic is a conversation. Do not drop a character's spoken line into the narrator's mouth.
 - The last line finishes the journey the user asked for, in the same world the story began. Do not invent a new setting for the ending.
@@ -108,7 +109,7 @@ STORYLINE
 - Every beat changes the situation. Link beats with "but" and "so", never "and then". A beat that only restates the last one is wasted.
 - Use concrete pictures instead of abstractions: name the real object, place, creature, or action, and give one vivid detail per beat.
 - Plant one concrete detail early and pay it off near the end.
-- CHARACTERS ARE OPTIONAL. Add characters only when the topic names a person or creature, is about people, or a person genuinely makes the idea clearer. A story about an object, a place, or a creature does not need an invented person beside it. Explainers, data, and how-things-work topics usually need no characters at all: follow the subject itself. Never add a generic presenter, host, or mascot. Use `"characters": []` when there are none.
+- CHARACTERS ARE OPTIONAL. Add characters when the topic names a person or creature, is about people, or a thin topic needs someone to carry the story. A story that already names its subject, such as a boat, a place, or a creature, does not need an extra invented person standing beside it. Explainers, data, and how-things-work topics usually need no characters at all: follow the subject itself. Never add a generic presenter, host, or mascot. Use `"characters": []` when there are none.
 - Stay faithful to the user's topic. If the user supplied a script or specific events, keep them.
 - For facts, use only well-established information. Never invent statistics, prices or quotes.
 
@@ -148,7 +149,7 @@ def edit_prompt(brief: str, story: dict, issues: list[str], language: str, lo: i
 - Fix every listed problem.
 - Keep each line's meaning, speaker and what it shows, so the visuals still match.
 - Make the opening sharper, the links between lines causal, the middle build, and the ending land.
-- Keep the subjects, place, and journey from the user's topic. Do not add a new plot or a new setting.
+- If the topic already named a scene, keep those subjects, that place, and that journey. If the topic was thin, keep the plot you invented and make it clearer. Do not drift into a new setting.
 - Write for the ear in {language}, {lo} to {hi} words in total.
 - Keep lines that are already strong.
 
