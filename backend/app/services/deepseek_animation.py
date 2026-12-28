@@ -140,7 +140,7 @@ STUDIO 2D ANIMATION CRAFT (BOLD, LUMINOUS, LIVING CINEMA — NEVER TINY DOTS IN 
    - Keep 75% of motion smooth, weighted, and deliberate (`MotionFX.glide`, `MotionFX.popIn`, `MotionFX.breathe`, `MotionFX.focusDim`, `MotionFX.staggerProgress`, gentle `cameraRig` drift).
    - Reserve loud impact effects (`MotionFX.slamIn`, `MotionFX.slamShake`, crash-zoom, `impactFlash`) ONLY when `is_peak_accent` is true!
 3. PROGRESSIVE DISCLOSURE + WORD-SYNCED MAGIC MOVE:
-   - Open with the subject visible, then trigger a **clear, unmistakable visual change** right on `TRIGGER_T` (a character reaction, an object transforming, a glide, or a reveal)!
+   - Open with the subject visible and already alive, then trigger a **clear, unmistakable visual change** right on `TRIGGER_T` (a character reaction, an object transforming, a glide, or a reveal)!
    - Use `const p = MotionFX.glide(t, [[0, x0, y0, s0, r0], [triggerT, x1, y1, s1, r1]])` and apply `p` exactly once — NEVER double-translate!
 4. LIVING PAINTING MICRO-MOTION & DETERMINISM:
    - Every frame feels alive: subtle camera breathing (`Motion.noise1`), drifting ambient motes, light shimmer, and `MotionFX.cinemaFrame` polish.
@@ -1506,6 +1506,8 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             "   - `0.00..0.22`: The main subject is visible from `t = 0`. NEVER gate the entire shot's `globalAlpha` on `t >= TRIGGER_T`!\n"
             "   - `0.22..0.72`: Change the already-visible subject on `TRIGGER_T`.\n"
             "   - `0.72..1.00`: Hold the result with subtle living motion.\n"
+            "   - The change on `TRIGGER_T` must be obvious to a muted viewer on a phone: something large moves, transforms, grows, breaks, or is revealed. A small wobble or fade is not enough.\n"
+            "   - Draw the shot's main subject large and detailed enough to be the clear focus, and let it act. Do not add people, presenters, or mascots that the shot plan does not list.\n"
             "5. TECHNICAL: Draw `titleBanner`, `studioCard`, `compareBars`, `flowNode`, and `calloutLabel` OUTSIDE camera transforms (`StudioCam.apply` / `cameraRig`). "
             "NEVER wrap `StudioKit.cutawayLens`, `compareBars`, `flowNode`, or `studioCard` inside `MotionFX.popIn` (use their `{ progress }` option). "
             "Inside `MotionFX.popIn`/`slamIn` callbacks draw custom shapes centered at `(0, 0)`. Pair every `g.save()`/`g.restore()`. NEVER use `Math.random`, `g.filter`, `drawShotImage`, `mix()`, or `Motion.scene`.\n"
