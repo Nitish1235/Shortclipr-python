@@ -22,7 +22,7 @@ ARCS = {
     "promo": ("hook", "problem", "solution", "proof", "payoff", "ending"),
 }
 MODE_GUIDE = {
-    "story": "A character wants something specific, something blocks them, they try and fail, a turn changes things, and the ending shows how they or their world changed. Characters carry the film.",
+    "story": "Tell the journey the topic describes. The thing the user named wants to get somewhere or survive something, the world blocks it, a turn changes the outcome, and the ending shows where it arrived. The named subject carries the film. A person appears only when the topic names one or the journey cannot be told without one.",
     "human_behavior": "Open inside a moment the viewer has lived, reveal the hidden reason, show what it does to the person, then give one concrete thing to try. Characters carry the film.",
     "explainer": "Open on one surprising question, answer it step by step with real cause and effect you can picture, and close with the one idea worth remembering. The subject itself is the star; add people only when the topic is about people.",
     "history": "Open on the most dramatic true moment, then follow the events, places, and decisions that led there, and close on why it still matters. People appear only when they act in the story.",
@@ -97,8 +97,12 @@ PICK THE MODE that matches what the user asked for:
 {modes}
 
 STORYLINE
-- First sketch three different angles on the topic, then develop the strongest one. Pick the angle with the most surprising true detail and the most visible change.
+- First sketch three different angles on the topic, then develop the strongest one. For a fact topic, pick the angle with the most surprising true detail and the most visible change. For a story topic, stay inside the scene the user described and pick the clearest telling of that scene.
 - One clear throughline: a question or a want is opened in the first line and answered by the end.
+- FAITHFULNESS: The user's topic is the film. Keep the subjects, the place, and the journey they named, from the first line to the last. Do not replace a simple scene with a different plot, a moral, a new destination, or extra named people. "A paper boat carries a letter across a stormy sea" is the boat, the letter, and the sea. It is not a girl, a lighthouse keeper, and a puddle.
+- Tell a story in order, the way you would say it aloud: where we are, what the subject is trying to do, what goes wrong, and how it arrives. Each line is one clear moment. Do not stack two images in one line.
+- One narrator voice tells a story, unless the topic is a conversation. Do not drop a character's spoken line into the narrator's mouth.
+- The last line finishes the journey the user asked for, in the same world the story began. Do not invent a new setting for the ending.
 - The first line drops the viewer into the most striking moment, image, or claim of the topic. It must make someone want the next line.
 - Raise the stakes as the film goes on: each beat is bigger, closer, or more surprising than the one before, until the turn.
 - Every beat changes the situation. Link beats with "but" and "so", never "and then". A beat that only restates the last one is wasted.
@@ -113,11 +117,12 @@ SPOKEN SCRIPT
 - The first line starts in the middle of something concrete. No greetings, no "in this video", no "did you know".
 - Write for the ear: short sentences, active verbs, everyday words, contractions where natural.
 - Vary the rhythm. Mix a very short punchy line with a longer one, and end key beats on the word that carries the meaning.
-- Speak to the viewer directly when it helps ("Your phone does this every second"), without filler.
+- In an explainer or data film, speak to the viewer directly when it helps ("Your phone does this every second"), without filler. In a story, do not address the viewer.
+- Sound like someone telling the story: everyday words, one picture per sentence. Avoid packed literary lines such as "its wax seal guards the folded letter within".
 - Each beat is one or two complete sentences ending with punctuation. Use commas and full stops to shape the rhythm.
 - Spell out symbols, abbreviations and units the way they are spoken.
 - No stage directions, brackets, emoji, speaker names or quotation marks around a line.
-- In `story` and `human_behavior`, let characters say some lines themselves. A character's line is only their own words.
+- In `human_behavior`, and in a `story` only when the topic is a conversation, let characters say some lines themselves. A character's line is only their own words. Otherwise the narrator tells the whole story.
 - The last line lands the payoff and echoes the opening. Never end with "like and subscribe".
 - `trigger_word` is the single most visual word copied exactly from that beat's text.
 - `shows` describes what changes on screen during the line: what the subject does, what transforms, or what is revealed. The picture must move the story forward.
@@ -143,6 +148,7 @@ def edit_prompt(brief: str, story: dict, issues: list[str], language: str, lo: i
 - Fix every listed problem.
 - Keep each line's meaning, speaker and what it shows, so the visuals still match.
 - Make the opening sharper, the links between lines causal, the middle build, and the ending land.
+- Keep the subjects, place, and journey from the user's topic. Do not add a new plot or a new setting.
 - Write for the ear in {language}, {lo} to {hi} words in total.
 - Keep lines that are already strong.
 
@@ -274,7 +280,17 @@ def validate_story(data: dict, n: int, minimum: int, language: str, voice_id: st
     }
 
 
-def script_issues(story: dict, n: int, lo: int, hi: int) -> list[str]:
+def _topic_words(brief: str) -> list[str]:
+    stop = {"a", "an", "the", "and", "or", "of", "to", "in", "on", "across", "through", "with", "from", "into", "over", "for", "is", "are", "was", "were", "be", "carries", "carry", "about"}
+    words = []
+    for raw in re.findall(r"[a-z]+", brief.lower()):
+        stem = raw[:-1] if raw.endswith("s") and len(raw) > 4 else raw
+        if stem not in stop and len(stem) > 2 and stem not in words:
+            words.append(stem)
+    return words
+
+
+def script_issues(story: dict, n: int, lo: int, hi: int, brief: str = "") -> list[str]:
     issues = []
     beats = story["beats"]
     total = sum(count_words(b["text"]) for b in beats)
@@ -293,10 +309,16 @@ def script_issues(story: dict, n: int, lo: int, hi: int) -> list[str]:
         issues.append("The opening line is a generic introduction; start in the action.")
     if re.search(r"(?i)like and subscribe|smash that|hit the bell", beats[-1]["text"]):
         issues.append("The ending is a generic call to subscribe.")
+    topic = _topic_words(brief)
+    if len(topic) >= 3:
+        spoken = " ".join(b["text"] for b in beats).lower()
+        missing = [w for w in topic if w not in spoken and w + "s" not in spoken]
+        if len(missing) > len(topic) // 2:
+            issues.append("The script left the user's topic. Keep these subjects and say them: " + ", ".join(topic) + ".")
     return issues
 
 
-def apply_edit(story: dict, data: dict, language: str, n: int, lo: int, hi: int) -> dict:
+def apply_edit(story: dict, data: dict, language: str, n: int, lo: int, hi: int, brief: str = "") -> dict:
     lines = data.get("beats") if isinstance(data, dict) else None
     if not isinstance(lines, list) or len(lines) != len(story["beats"]):
         return story
@@ -308,7 +330,7 @@ def apply_edit(story: dict, data: dict, language: str, n: int, lo: int, hi: int)
             return story
         new.append({**b, "text": text, "trigger_word": pick_trigger(text, _s(ln.get("trigger_word"), 40) or b["trigger_word"])})
     edited = {**story, "beats": new}
-    before, after = script_issues(story, n, lo, hi), script_issues(edited, n, lo, hi)
+    before, after = script_issues(story, n, lo, hi, brief), script_issues(edited, n, lo, hi, brief)
     if len(after) != len(before):
         return edited if len(after) < len(before) else story
     mid = (lo + hi) / 2
