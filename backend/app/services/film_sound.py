@@ -92,7 +92,8 @@ def _text(*parts: Any) -> str:
 def sound_for_action(text: str, peak: bool = False) -> str:
     blob = text.lower()
     for name, pattern in ACTION_SOUNDS:
-        if re.search(rf"\b(?:{pattern})", blob):
+        # Whole words, plus a short inflection, so "sea" does not match "searching".
+        if re.search(rf"\b(?:{pattern})(?:e|es|ed|ing|s|d)?\b", blob):
             return name
     return "crash" if peak else "pop"
 
@@ -158,11 +159,18 @@ def soundtrack_for_plan(plan: dict[str, Any], duration: float, seed_text: str) -
         action = _text(scene.get("visual_change"), scene.get("action"), " ".join(scene.get("motion_fx") or []), scene.get("visual_proof"))
         peak = bool(scene.get("is_peak_accent"))
         _cue(cues, start + float(trigger), sound_for_action(action, peak), 0.9 if peak else 0.7, duration)
-        transition = str(scene.get("transition_out") or "")
-        if transition in {"whip_pan", "zoom_through"}:
-            _cue(cues, max(start, end - 0.18), "whoosh", 0.8, duration)
-        elif transition == "match_glide":
-            _cue(cues, max(start, end - 0.16), "whoosh", 0.45, duration)
+        # The last shot has no outgoing transition in the picture.
+        if index < len(scenes) - 1:
+            transition = str(scene.get("transition_out") or "")
+            if transition in {"whip_pan", "zoom_through"}:
+                _cue(cues, max(start, end - 0.18), "whoosh", 0.8, duration)
+            elif transition == "match_glide":
+                _cue(cues, max(start, end - 0.16), "whoosh", 0.45, duration)
+
+    if shift and sections and not any(section["role"] in {"turn", "payoff"} for section in sections):
+        # Short arcs can skip both labels. Shift on the last beat before the ending.
+        target = sections[-2] if len(sections) > 1 else sections[-1]
+        target["role"] = "turn"
 
     return {
         "duration": float(duration),

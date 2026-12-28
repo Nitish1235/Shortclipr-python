@@ -58,6 +58,9 @@ def test_action_sounds_follow_the_visible_change():
     assert sound_for_action("A wave lifts the paper boat") == "splash"
     assert sound_for_action("The boat crashes through the wave", peak=True) == "splash"
     assert sound_for_action("something happens", peak=True) == "crash"
+    assert sound_for_action("The lens is searching the cards") == "pop"
+    assert sound_for_action("A keyboard sits on the desk") == "pop"
+    assert sound_for_action("The door explodes") == "crash"
 
 
 def test_soundtrack_cues_land_on_the_trigger_and_the_transition():
@@ -70,6 +73,16 @@ def test_soundtrack_cues_land_on_the_trigger_and_the_transition():
     assert ("splash", 1.1) in cues
     assert any(name == "whoosh" for name, _ in cues)
     assert film["sound"]["sections"][1]["role"] == "turn"
+    assert not any(cue["sfx"] == "whoosh" and cue["t"] >= 8.5 for cue in film["sound"]["cues"])
+
+
+def test_music_shift_lands_when_the_arc_skips_turn_and_payoff():
+    plan = _plan()
+    plan["scenes"][1]["story_role"] = "escalation"
+    plan["scenes"][2]["transition_out"] = "match_glide"
+    film = soundtrack_for_plan(plan, 9, "short-arc")
+    assert any(section["role"] == "turn" for section in film["sound"]["sections"])
+    assert film["sound"]["sections"][-1]["role"] == "ending"
 
 
 def test_old_programs_rebuild_a_soundtrack_from_the_repair_bundle():
