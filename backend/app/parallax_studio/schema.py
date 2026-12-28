@@ -125,16 +125,52 @@ def count_words(text: str) -> int:
     return len(tokenize(text))
 
 
-def script_issues(lines: list[str], c: Checker) -> None:
+_STOP = {
+    "a", "an", "the", "and", "or", "but", "so", "of", "to", "in", "on", "at", "for", "with", "from",
+    "into", "was", "were", "is", "are", "be", "been", "it", "its", "that", "this", "then", "than",
+    "as", "by", "up", "out", "all", "again", "whole", "once", "into", "onto", "over", "across",
+}
+
+
+def _content_words(text: str) -> set[str]:
+    words = re.findall(r"[a-z0-9']+", text.lower())
+    out = set()
+    for word in words:
+        stem = word[:-1] if word.endswith("s") and len(word) > 4 else word
+        if stem not in _STOP and len(stem) > 2:
+            out.add(stem)
+    return out
+
+
+def script_issues(lines: list[str], c: Checker, beats: list[dict] | None = None, motif: str = "") -> None:
     if not lines:
         return
-    if re.match(r"(?i)(welcome|hello|hey guys|in this video|today we|did you know)\b", lines[0]):
+    if re.match(r"(?i)(welcome|hello|hey guys|in this video|today we|did you know|once upon|this is the story|there was once)\b", lines[0]):
         c.issue("narration: the opening is a generic introduction; start in the action")
     if re.search(r"(?i)like and subscribe|smash that|hit the bell", lines[-1]):
         c.issue("narration: the ending is a generic call to subscribe")
+    for i, line in enumerate(lines):
+        if re.search(r"(?i)\band then\b", line):
+            c.issue(f"narration: line {i + 1} is linked with 'and then'; use but or so")
     for i in range(1, len(lines)):
         if lines[i].lower() == lines[i - 1].lower():
             c.issue(f"narration: line {i + 1} repeats the line before it")
+            continue
+        before, after = _content_words(lines[i - 1]), _content_words(lines[i])
+        shared = before & after
+        if len(shared) >= 3 and len(shared) / len(before | after) >= 0.6:
+            c.issue(f"narration: line {i + 1} restates the line before it; show the next change")
+    if len(lines) >= 2:
+        opened, closed = _content_words(lines[0]), _content_words(lines[-1])
+        motif_words = _content_words(motif.replace("_", " "))
+        if opened and not (closed & (opened | motif_words)):
+            c.issue("narration: the ending does not answer the opening or bring the motif back")
+    if beats and len(beats) >= 5:
+        roles = {b.get("role") for b in beats}
+        if "turn" not in roles:
+            c.issue("narration: the story has no turn")
+        if "payoff" not in roles:
+            c.issue("narration: the story has no payoff")
 
 
 def validate_concept(data: Any, options: dict) -> tuple[dict, list[str]]:
@@ -161,7 +197,7 @@ def validate_concept(data: Any, options: dict) -> tuple[dict, list[str]]:
         "motif": _s(chosen.get("motif"), 160),
         "why": _s(data.get("why"), 300),
     }
-    for key in ("logline", "hook", "payoff", "motif"):
+    for key in ("logline", "hook", "stakes", "turn", "payoff", "motif"):
         if not out[key]:
             c.issue(f"concept.{key}: missing")
     return out, c.issues
@@ -330,7 +366,8 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
     wlo, whi = word_budget(duration, fmt)
     if not wlo * 0.9 <= words <= whi * 1.1:
         c.issue(f"narration: {words} words; the budget is {wlo} to {whi}")
-    script_issues([b["narration"] for b in beats], c)
+    motif_hint = _s(_dict(data.get("motif")).get("prop") or data.get("motif"), 40)
+    script_issues([b["narration"] for b in beats], c, beats, motif_hint)
     if beats and beats[0]["role"] != "hook":
         c.issue("beats[0].role: the first beat must be the hook")
         beats[0]["role"] = "hook"
@@ -382,11 +419,17 @@ def apply_edit(story: dict, data: Any, duration: int) -> tuple[dict, list[str]]:
     wlo, whi = word_budget(duration, story["format"])
     if not wlo * 0.85 <= words <= whi * 1.1:
         c.issue(f"narration: {words} words; the budget is {wlo} to {whi}")
-    script_issues(new, c)
     out = dict(story)
     out["beats"] = [{**b, "narration": n} for b, n in zip(story["beats"], new)]
+    motif = ""
+    if isinstance(story.get("motif"), dict):
+        motif = str(story["motif"].get("prop") or "")
+    script_issues(new, c, out["beats"], motif)
     scores = _dict(data.get("scores"))
     out["review"] = {k: _num(v, 0, 10, 0) for k, v in scores.items() if isinstance(k, str)}
+    for key in ("hook", "clarity", "pacing", "causality", "specificity", "payoff"):
+        if key in scores and out["review"].get(key, 0) < 6:
+            c.issue(f"narration: {key} is still weak; rewrite that part")
     return out, c.issues
 
 

@@ -14,7 +14,8 @@ from app.parallax_studio.schema import apply_edit, find_word, validate_choreogra
 OPTS = {"format": "auto", "look": "auto", "captions": True, "sound": True}
 CONCEPT = {"concepts": [
     {"title": "The Last Seed", "format": "story", "look": "storybook", "logline": "A girl saves the last seed.",
-     "hook": "A seed glows in the dark.", "payoff": "A tree fills the sky.", "motif": "the seed"},
+     "hook": "A seed glows in the dark.", "stakes": "the last seed, and the valley with it", "turn": "the last water is poured",
+     "payoff": "A tree fills the sky.", "motif": "the seed"},
     {"title": "Other", "format": "story", "look": "noir", "logline": "x", "hook": "x", "payoff": "x", "motif": "x"}],
     "chosen": 0, "why": "clear"}
 
@@ -26,7 +27,7 @@ def story_raw():
         ("rising", "She ran outside into the grey field.", "field", ["maya", "bolt"], ["seed"]),
         ("turn", "Bolt the robot poured the last water.", "field", ["maya", "bolt"], ["seed", "can"]),
         ("payoff", "A giant tree burst into the sky.", "field", ["maya", "bolt"], ["tree"]),
-        ("ending", "And the whole valley turned green again.", "field", ["maya", "bolt"], ["tree"]),
+        ("ending", "The seed is gone, and the valley is green.", "field", ["maya", "bolt"], ["tree", "seed"]),
     ]
     return {
         "title": "The Last Seed", "palette": {"primary": "#3d6fd8", "accent": "#f2a93b", "secondary": "#4fb39a"}, "music": "warm",
@@ -208,7 +209,8 @@ def test_pipeline_end_to_end():
         if stage == "director.repair":
             return story_raw()
         if stage == "editor":
-            return {"scores": {"hook": 8}, "narration": [b["narration"] for b in story_raw()["beats"]]}
+            return {"scores": {"hook": 8, "clarity": 8, "pacing": 8, "causality": 8, "specificity": 8, "payoff": 8, "accuracy": 8},
+                    "narration": [b["narration"] for b in story_raw()["beats"]]}
         if stage.startswith("prop."):
             return PARTS
         if stage.startswith("choreographer"):
@@ -294,11 +296,17 @@ def test_voice_casting():
     assert casting["narrator"] == "flux-jack-en" and casting["mode"] == "multi_voice"
     assert len({casting["narrator"], *casting["characters"].values()}) == 3
     payload = narration_payload(story, casting)
-    assert [s["speaker"] for s in payload["dialogue_segments"]] == ["narrator", "maya", "narrator", "bolt", "narrator"]
+    assert [s["speaker"] for s in payload["dialogue_segments"]] == ["narrator", "maya", "narrator", "bolt", "narrator", "narrator"]
     assert " ".join(s["text"] for s in payload["dialogue_segments"]) == payload["narration"]
+    assert payload["dialogue_segments"][2]["pause_after_ms"] >= 280
 
     fixed = cast_voices(story, "flux-kit-en", "English (US)", 1)
-    assert narration_payload(story, fixed)["voice_id"] == "flux-kit-en"
+    spoken = narration_payload(story, fixed)
+    assert spoken["voice_id"] == "flux-kit-en"
+    assert len(spoken["dialogue_segments"]) == len(story["beats"])
+    assert spoken["dialogue_segments"][2]["pause_after_ms"] >= 280
+    assert spoken["dialogue_segments"][-1]["pause_after_ms"] == 0
+    assert spoken["dialogue_segments"][3]["speed"] < 1
     assert {v["id"] for v in catalog("Spanish")} == {"aura-2-celeste-es", "aura-2-diana-es", "aura-2-javier-es"}
     assert language_code("German") == "de" and language_code("Dutch") == "nl"
     assert any(v["id"].endswith("-es") for v in catalog_for_prompt("Spanish"))
@@ -383,6 +391,26 @@ def test_storytelling_checks():
     assert any("generic introduction" in i for i in issues)
     _, user = prompts.editor_prompt("brief", 20, "English", story)
     assert "the valley" in user and "brave" in user
+    director, _ = prompts.director_prompt("brief", 45, "9:16", "English", concept)
+    assert "Do not answer the hook until the payoff" in director
+    assert "more escalation" in director
+
+    weak = story_raw()
+    weak["beats"][1]["narration"] = "Maya picked it up and then held it close."
+    weak["beats"][2]["narration"] = "She ran outside into the grey field and then stopped."
+    weak["beats"][3]["role"] = "rising"
+    weak["beats"][4]["role"] = "rising"
+    weak["beats"][-1]["narration"] = "Everything felt calm and quiet at last."
+    _, weak_issues = validate_story(weak, concept, 20)
+    assert any("and then" in i for i in weak_issues)
+    assert any("no turn" in i for i in weak_issues)
+    assert any("no payoff" in i for i in weak_issues)
+    assert any("motif" in i for i in weak_issues)
+
+    story, _ = built()
+    same, low = apply_edit(story, {"scores": {"hook": 4, "payoff": 8}, "narration": [b["narration"] for b in story["beats"]]}, 20)
+    assert any("hook is still weak" in i for i in low)
+    assert same["beats"][0]["narration"] == story["beats"][0]["narration"]
 
 
 def test_option_previews_cover_every_format_and_look():

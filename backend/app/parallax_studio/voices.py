@@ -55,24 +55,43 @@ def cast_voices(story: dict, voice_id: str | None, language: str, seed: int) -> 
     return {"narrator": narrator, "characters": chars, "mode": "multi_voice" if len(used) > 1 else "single_narrator"}
 
 
+def _beat_pause(role: str, nxt: str | None) -> int:
+    if nxt in ("turn", "payoff"):
+        return 300
+    if role in ("hook", "turn", "payoff"):
+        return 240
+    return 160
+
+
+def _beat_speed(role: str) -> float:
+    return {"turn": 0.94, "payoff": 0.96, "ending": 0.96}.get(role, 1.0)
+
+
 def narration_payload(story: dict, casting: dict) -> dict:
-    """The speech request: one voice for the whole script, or one segment per run of a speaker."""
+    """Speak one beat at a time so the turn and the payoff can land after a pause."""
     text = " ".join(b["narration"] for b in story["beats"])
-    if casting["mode"] != "multi_voice":
-        first = story["beats"][0].get("speaker")
-        vid = casting["characters"].get(first, casting["narrator"]) if first else casting["narrator"]
-        return {"narration": text, "voice_id": vid, "narration_mode": "single_narrator"}
+    first = story["beats"][0].get("speaker") if story["beats"] else None
+    single = casting["characters"].get(first, casting["narrator"]) if first else casting["narrator"]
     segments: list[dict] = []
     for i, b in enumerate(story["beats"]):
         sp = b.get("speaker")
-        vid = casting["characters"].get(sp, casting["narrator"]) if sp else casting["narrator"]
-        who = sp or "narrator"
+        if casting["mode"] == "multi_voice":
+            vid = casting["characters"].get(sp, casting["narrator"]) if sp else casting["narrator"]
+            who = sp or "narrator"
+        else:
+            vid, who = single, (sp or "narrator")
         nxt = story["beats"][i + 1].get("role") if i + 1 < len(story["beats"]) else None
-        pause = 260 if nxt in ("turn", "payoff") else 180
-        if segments and segments[-1]["speaker"] == who and segments[-1]["voice_id"] == vid:
-            segments[-1]["text"] += " " + b["narration"]
-            segments[-1]["pause_after_ms"] = pause
-            continue
-        segments.append({"speaker": who, "voice_id": vid, "text": b["narration"], "pause_after_ms": pause, "beat_index": i})
-    segments[-1]["pause_after_ms"] = 0
-    return {"narration": text, "dialogue_segments": segments, "narration_mode": "multi_voice"}
+        segments.append({
+            "speaker": who,
+            "voice_id": vid,
+            "text": b["narration"],
+            "speed": _beat_speed(b.get("role") or ""),
+            "pause_after_ms": _beat_pause(b.get("role") or "", nxt),
+            "beat_index": i,
+        })
+    if segments:
+        segments[-1]["pause_after_ms"] = 0
+    payload = {"narration": text, "dialogue_segments": segments, "narration_mode": casting["mode"]}
+    if casting["mode"] != "multi_voice":
+        payload["voice_id"] = single
+    return payload
