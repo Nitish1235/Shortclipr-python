@@ -97,7 +97,7 @@ PICK THE MODE that matches what the user asked for:
 {modes}
 
 STORYLINE
-- First sketch three different angles on the topic, then develop the strongest one. For a fact topic, pick the angle with the most surprising true detail and the most visible change. For a story topic, stay inside the scene the user described and pick the clearest telling of that scene.
+- First sketch three different angles on the topic, then develop the strongest one. For a fact topic, pick the angle with the most surprising true detail and the most visible change. For a story topic that already describes a scene, stay inside that scene. For a thin or messy topic, invent the scene first.
 - One clear throughline: a question or a want is opened in the first line and answered by the end.
 - WHEN THE TOPIC ALREADY GIVES A SCENE: Keep the subjects, the place, and the journey the user named. You still invent the missing events, because one sentence is not a whole film: what the subject is trying to do, what goes wrong, the turn, and how it arrives. Do not swap that scene for a different plot, a moral, or a new destination. "A paper boat carries a letter across a stormy sea" stays the boat, the letter, and the sea. A wave, a near loss, and the arrival can be invented. A girl, a lighthouse keeper, and a puddle replace the scene.
 - WHEN THE TOPIC IS THIN, VAGUE, OR IMPROPER: A fragment, a single word, a typo, or a messy brief is not enough for a film. Invent a clear plot, concrete subjects, a place, a want, an obstacle, and an ending that still belongs to what the user meant. Do not lecture about the word, and do not leave the film empty.

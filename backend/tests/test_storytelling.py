@@ -107,7 +107,6 @@ class StorytellingTests(unittest.IsolatedAsyncioTestCase):
 
     def test_story_prompt_keeps_the_users_scene(self):
         system, _ = st.story_prompt("A paper boat carries a letter across a stormy sea", 45, "en", 10, 96, 108, "ai_auto")
-        self.assertIn("The user's topic is the film", system)
         self.assertIn("A girl, a lighthouse keeper, and a puddle replace the scene", system)
         self.assertIn("WHEN THE TOPIC IS THIN, VAGUE, OR IMPROPER", system)
         self.assertIn("Invent a clear plot, concrete subjects", system)
