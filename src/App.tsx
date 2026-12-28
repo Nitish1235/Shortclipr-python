@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, apiConfigured, demoMode } from './lib/api'
+import { HeroCardsAdmin, heroCardSlots, uploadHeroClip } from './HeroCardsAdmin'
 import { buildVisualStyleString, captionStyles, departmentCopy, estimateCredits } from './data/catalog'
 import { allPlans, formatRenderTime, paidPlans, type PaidPlanId } from './data/plans'
 import { track, trackPage } from './lib/tracking'
@@ -449,7 +450,7 @@ function CreditsPage({credits,projects,user,onUpdated}:{credits:CreditBalance;pr
   </section>
 }
 
-type LandingPlacementInfo = {slot:LandingMediaSlot;number:string;section?:string;title:string;description:string;recommendation:string;thumbnailIndex?:number;imageOnly?:boolean;videoOnly?:boolean;previewPosition?:string;fallbackUrl?:string;defaultTitle?:string}
+type LandingPlacementInfo = {slot:LandingMediaSlot;number:string;section?:string;title:string;description:string;recommendation:string;thumbnailIndex?:number;imageOnly?:boolean;videoOnly?:boolean;previewPosition?:string;fallbackUrl?:string}
 function landingPlacementUrl(slot:LandingMediaSlot){
   if(slot.startsWith('landing_thumbnail_'))return '/animation-maker/#live-reel'
   if(slot.startsWith('collection_'))return `/animation-maker/?collection=${slot.split('_')[1]}#collection`
@@ -457,14 +458,7 @@ function landingPlacementUrl(slot:LandingMediaSlot){
   return '/animation-maker/#top'
 }
 function landingSectionId(section:string){return `admin-${section.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/-$/,'')}`}
-const heroCardSlots: ReadonlyArray<{slot:LandingHeroCardSlot;label:string;where:string;cardTitle:string;fallbackUrl:string}> = [
-  {slot:'landing_hero_left_1',label:'Hero Left Video 1',cardTitle:'Mini Stories',where:'upper card on the left of the headline',fallbackUrl:'/clip-types/mini-story-fable.jpg'},
-  {slot:'landing_hero_left_2',label:'Hero Left Video 2',cardTitle:'What-If Shorts',where:'lower card on the left of the headline',fallbackUrl:'/clip-types/what-if-simulation.jpg'},
-  {slot:'landing_hero_right_1',label:'Hero Right Video 1',cardTitle:'Character Comedy',where:'upper card on the right of the headline',fallbackUrl:'/clip-types/character-comedy.jpg'},
-  {slot:'landing_hero_right_2',label:'Hero Right Video 2',cardTitle:'History Shorts',where:'lower card on the right of the headline',fallbackUrl:'/clip-types/historical-story.jpg'},
-]
 const landingPlacementInfo: LandingPlacementInfo[] = [
-  ...heroCardSlots.map((card,index)=>({slot:card.slot,number:`H${index+1}`,section:'Hero side videos',title:card.label,description:`The ${card.where}. You can also place a finished clip here from Video history.`,recommendation:'Portrait 9:16 · MP4, MOV or WebM video (10s auto-loop) or image',fallbackUrl:card.fallbackUrl,defaultTitle:card.cardTitle})),
   {slot:'landing_hero_clip',number:'01',section:'Hero',title:'Featured vertical video — the "SHORTCLIPR / FEATURED WORK" card',description:'⬛ This is the video that appears inside the portrait card on the right side of the hero (the one labelled "SHORTCLIPR / FEATURED WORK"). Upload your 9:16 MP4 here to fill that card.',recommendation:'Portrait 9:16 · MP4, MOV or WebM · video only',videoOnly:true},
   {slot:'landing_hero_background',number:'02',section:'Hero',title:'Hero section background (behind the headline)',description:'A quiet image or muted loop placed behind the main headline text and the featured video card. This is NOT the video card — it is the full-width background layer.',recommendation:'Wide 16:9 or larger · image or muted video'},
   {slot:'screening_side',number:'03',section:'Product preview',title:'Visual direction swatch',description:'The style image beside the creation settings in the landing product workspace.',recommendation:'Square image or quiet loop'},
@@ -526,10 +520,10 @@ function LandingMediaAdmin({thumbnails=false}:{thumbnails?:boolean}){
       return <Fragment key={info.slot}>{!thumbnails&&(index===0||placements[index-1].section!==info.section)&&<h3 id={landingSectionId(info.section||'')} className="placement-group-title">{info.section}</h3>}<article id={`admin-slot-${info.slot}`} className={`landing-placement-card${info.slot==='landing_hero_clip'?' hero-clip-featured-card':''}`}>
         {info.slot==='landing_hero_clip'&&<div className="hero-clip-featured-banner">📺 THIS IS THE FEATURED VIDEO CARD — the portrait "SHORTCLIPR / FEATURED WORK" clip on the landing page hero. Upload 9:16 video here.</div>}
         <div className="placement-heading"><span>{thumbnails?`${info.number} / THUMBNAIL POSITION`:info.section?.toUpperCase()}</span><b>{info.title}</b><p>{info.description}</p><small>{info.recommendation}</small><div className="placement-location"><span className={asset?'is-uploaded':''}>{asset?'Uploaded':'Using default'}</span><a href={landingPlacementUrl(info.slot)} target="_blank" rel="noopener">View on landing ↗</a></div></div>
-        {thumbnails?<div className="thumbnail-slot-preview" style={asset?{backgroundPosition:`${(info.thumbnailIndex??0)*20}% center`}:{backgroundImage:`url('${info.fallbackUrl}')`,backgroundSize:'cover',backgroundPosition:'center'}}>{asset&&<img src={asset.mediaUrl} alt={asset.title}/>}<span>{asset?'Your uploaded image':'Mapped project image'}</span></div>:asset?<div className="placement-preview">{asset.mediaKind==='video'?<video muted controls preload="metadata" src={asset.mediaUrl}/>:<img src={asset.mediaUrl} alt={asset.title}/>}<div><b>{asset.title}</b><small>{asset.caption||'No caption'}</small></div></div>:info.fallbackUrl?<div className="placement-preview"><img src={info.fallbackUrl} alt=""/><div><b>Default artwork</b><small>Upload a video to replace it</small></div></div>:info.slot==='landing_hero_background'?<div className="placement-fallback hero-fallback"><b>A STORY<br/>MACHINE</b><span>Ivory hero background · no upload yet</span></div>:info.slot==='landing_hero_clip'?<div className="hero-clip-admin-preview"><span>9:16</span><b>FEATURED SHORT</b><small>Video placeholder · awaiting upload</small></div>:info.slot==='screening_side'?<div className="placement-fallback swatch-fallback"><span>VISUAL DIRECTION</span><b>Editorial motion</b></div>:info.slot==='screening_feature'?<div className="placement-fallback output-fallback"><div><span>ILLUSTRATIVE CONCEPT</span><b>A PLACE<br/>REIMAGINED.</b></div><small>Finished short preview</small></div>:<div className={`editorial-slot-preview ${info.slot==='landing_hero_machine'?'machine-preview':''}`} style={info.previewPosition?{backgroundPosition:info.previewPosition}:undefined}>{info.slot==='landing_hero_machine'&&<img src="/animation-maker/assets/story-machine-clean.png" alt="Default machine artwork"/>}<span>Generated default</span></div>}
+        {thumbnails?<div className="thumbnail-slot-preview" style={asset?{backgroundPosition:`${(info.thumbnailIndex??0)*20}% center`}:{backgroundImage:`url('${info.fallbackUrl}')`,backgroundSize:'cover',backgroundPosition:'center'}}>{asset&&<img src={asset.mediaUrl} alt={asset.title}/>}<span>{asset?'Your uploaded image':'Mapped project image'}</span></div>:asset?<div className="placement-preview">{asset.mediaKind==='video'?<video muted controls preload="metadata" src={asset.mediaUrl}/>:<img src={asset.mediaUrl} alt={asset.title}/>}<div><b>{asset.title}</b><small>{asset.caption||'No caption'}</small></div></div>:info.slot==='landing_hero_background'?<div className="placement-fallback hero-fallback"><b>A STORY<br/>MACHINE</b><span>Ivory hero background · no upload yet</span></div>:info.slot==='landing_hero_clip'?<div className="hero-clip-admin-preview"><span>9:16</span><b>FEATURED SHORT</b><small>Video placeholder · awaiting upload</small></div>:info.slot==='screening_side'?<div className="placement-fallback swatch-fallback"><span>VISUAL DIRECTION</span><b>Editorial motion</b></div>:info.slot==='screening_feature'?<div className="placement-fallback output-fallback"><div><span>ILLUSTRATIVE CONCEPT</span><b>A PLACE<br/>REIMAGINED.</b></div><small>Finished short preview</small></div>:<div className={`editorial-slot-preview ${info.slot==='landing_hero_machine'?'machine-preview':''}`} style={info.previewPosition?{backgroundPosition:info.previewPosition}:undefined}>{info.slot==='landing_hero_machine'&&<img src="/animation-maker/assets/story-machine-clean.png" alt="Default machine artwork"/>}<span>Generated default</span></div>}
         <details className="placement-editor"><summary>{asset?'Replace media':'Upload media'} <span>↗</span></summary><form key={`${info.slot}:${asset?.mediaUrl??'default'}`} onSubmit={event=>save(event,info.slot)}>
           <input type="hidden" name="slot" value={info.slot}/>
-          <label>{thumbnails?'Image description':'Title'}<input required name="title" maxLength={100} defaultValue={asset?.title|| (thumbnails?info.title.split(' · ')[1]:info.defaultTitle||info.title)} placeholder={thumbnails?'Describe your image':'Describe the visual'}/></label>
+          <label>{thumbnails?'Image description':'Title'}<input required name="title" maxLength={100} defaultValue={asset?.title|| (thumbnails?info.title.split(' · ')[1]:info.title)} placeholder={thumbnails?'Describe your image':'Describe the visual'}/></label>
           <label>{thumbnails?'Small label on the card':'Caption'}<input name="caption" maxLength={thumbnails?40:220} defaultValue={asset?.caption|| (thumbnails?info.title.split(' · ')[1].toUpperCase():'')} placeholder="Optional caption"/></label>
           <label className="placement-file"><span>▧</span><b>{asset?'Replace':'Upload'} {info.videoOnly?'video':thumbnails||info.imageOnly?'image':'image or video'}</b><small>{info.videoOnly?'MP4, MOV or WebM':thumbnails||info.imageOnly?'JPG, PNG or WebP':'MP4, MOV, WebM, JPG, PNG or WebP'} · 50 MB maximum</small><input name="media" type="file" accept={info.videoOnly?'video/mp4,video/webm,video/quicktime':thumbnails||info.imageOnly?'image/jpeg,image/png,image/webp':'video/mp4,video/webm,video/quicktime,image/jpeg,image/png,image/webp'} required/></label>
           <div className="placement-actions"><button className="lime-button" disabled={Boolean(busySlot)}>{busySlot===info.slot?'Saving…':asset?'Replace media':thumbnails?'Save thumbnail':'Save placement'} <span>↗</span></button>{asset&&<button className="placement-remove" type="button" disabled={Boolean(busySlot)} onClick={()=>remove(info.slot)}>Restore default</button>}</div>
@@ -1095,11 +1089,22 @@ function AdminPage({
       raw.set('published',String(raw.get('published')==='on'))
       raw.set('featured',String(raw.get('featured')==='on'))
       raw.set('landing_visible',String(raw.get('landing_visible')==='on'))
+      const heroSlot=String(raw.get('hero_slot')||'') as LandingHeroCardSlot|''
+      raw.delete('hero_slot')
+      const video=raw.get('video')
+      if(heroSlot){
+        if(!(video instanceof File)||!video.size)throw new Error('Choose a video to place on the hero card.')
+        await uploadHeroClip(heroSlot,video,String(raw.get('title')||''),String(raw.get('description')||''))
+        refreshLandingAssets()
+      }
       await api.uploadShowcase(raw)
       formElement.reset();await onChange();track('AdminShowcaseUpload')
     }catch(reason){setError(reason instanceof Error?reason.message:'Upload failed')}
     finally{setBusy(false)}
   }
+
+  const [placements,setPlacements]=useState(0)
+  const refreshLandingAssets=()=>{void api.landingMedia(true).then(setLandingAssets).catch(()=>{})}
 
   const placeJob=async(job:AdminJob,target:string)=>{
     setBusy(true);setError('')
@@ -1113,6 +1118,7 @@ function AdminPage({
       }else{
         await api.assignProjectToLandingSlot(job,target)
         setLandingAssets(await api.landingMedia(true).catch(()=>landingAssets))
+        setPlacements(count=>count+1)
       }
     }catch(reason){
       setError(reason instanceof Error?reason.message:'Could not place this clip on the landing page')
@@ -1215,6 +1221,8 @@ function AdminPage({
             </div>
           </div>
 
+          <HeroCardsAdmin refreshKey={placements} onChanged={refreshLandingAssets}/>
+
           <div className="admin-filter-pills" role="group" aria-label="Filter video history">
             {([['all',`All (${jobs.length})`],['vertical','9:16 Vertical'],['placed','Placed on Landing'],['unplaced','Not Placed']] as const).map(([key,label])=>(
               <button type="button" key={key} className={jobScope===key?'active':''} onClick={()=>setJobScope(key)}>{label}</button>
@@ -1250,6 +1258,7 @@ function AdminPage({
             <label>Short description<textarea name="description" maxLength={220} placeholder="A one-line note about this film."/></label>
             <label className="file-drop"><span className="file-icon">▶</span><b>Choose the final video</b><small>MP4 or WebM vertical short. Auto-loops first 10s on landing.</small><input name="video" type="file" accept="video/*" required={!demoMode}/></label>
             <label className="file-drop compact-drop"><span className="file-icon">▧</span><b>Optional poster image</b><small>JPG, PNG or WebP.</small><input name="poster" type="file" accept="image/*"/></label>
+            <label>Also place on landing hero<select name="hero_slot" defaultValue=""><option value="">Don't place on hero</option>{heroCardSlots.map(card=><option key={card.slot} value={card.slot}>{card.label}</option>)}</select></label>
             <div className="publish-checks">
               <label><input name="published" type="checkbox" defaultChecked/>Show in Studio overview &amp; screening room</label>
               <label><input name="landing_visible" type="checkbox" defaultChecked/>Add to public landing reel (10s auto-loop)</label>
@@ -1275,7 +1284,7 @@ function AdminPage({
         </div>
       )}
 
-      {activeSection==='sections'&&<LandingMediaAdmin/>}
+      {activeSection==='sections'&&<><HeroCardsAdmin onChanged={refreshLandingAssets}/><LandingMediaAdmin/></>}
       {activeSection==='thumbnails'&&<LandingMediaAdmin thumbnails/>}
       {activeSection==='assets'&&<PublicSiteMediaAdmin/>}
       {activeSection==='prompts'&&<FormatPromptsAdmin/>}
