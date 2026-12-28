@@ -104,3 +104,39 @@ def test_compiler_wires_rig_and_acting_into_shots():
     shot = prompts[-1]
     assert "LAYOUT_TYPE = 'story_scene'" in shot
     assert "pose: 'cheer'" in shot and "speaking: true" in shot
+
+
+def test_lip_sync_follows_spoken_words():
+    out = _node(
+        "const R=require(process.argv[1]);"
+        "const tr=[[0.5,1.0,'aa'],[1.5,2.0,'mm']];"
+        "console.log(JSON.stringify([0.2,0.75,1.2,1.75,2.5].map(t=>R.speechAt(tr,t).open)))"
+    )
+    assert out[0] == 0 and out[2] == 0 and out[4] == 0
+    assert out[1] > 0.8 and out[3] == 0
+
+
+def test_action_pose_reports_its_own_clock():
+    out = _node(
+        "const R=require(process.argv[1]);"
+        "console.log(JSON.stringify(R.act(2,4,{setup:{pose:'idle'},action:{u:0.5,pose:'pickup'}})))"
+    )
+    assert out["pose"] == "pick_up"
+    assert 1.0 < out["_poseT"] < 2.0
+
+
+def test_speech_track_prefers_real_timestamps():
+    scene = {"start_frame": 0, "end_frame": 90, "narration_beat": "Hello there, friend."}
+    fallback = rig.speech_track(scene)
+    assert [w[2] for w in fallback] == ["Hello", "there,", "friend."]
+    assert fallback[-1][1] <= 3
+    scene["speech_words"] = [[0.1, 0.4, "hello"]]
+    assert rig.speech_track(scene) == [[0.1, 0.4, "hello"]]
+
+
+def test_faces_vary_between_films():
+    base = {"id": "nora", "kind": "human", "rig": {"outfit": "dress"}}
+    one = rig.normalize_rig({**base, "face_seed": "a"})
+    two = rig.normalize_rig({**base, "face_seed": "b"})
+    assert one["dna"] != two["dna"]
+    assert rig.normalize_rig({**base, "face_seed": "a"}) == one

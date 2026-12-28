@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import uuid
 from typing import Any, Awaitable, Callable
 
 from openai import AsyncOpenAI
@@ -621,7 +622,7 @@ class DeepSeekStoryPlanner:
             '    "characters": [\n'
             '      {"id": "snake_id", "name": "...", "kind": "human|pet|custom", "design": "who they are and how they look",\n'
             '       "rig": {"faceStyle": "...", "skin": "#hex", "hair": "#hex", "hairStyle": "...", "iris": "#hex", "outfit": "...", "shirt": "#hex", "accent": "#hex", "pants": "#hex", "shoe": "#hex", "build": 1.0, "height": 1.0,\n'
-            '               "dna": {"headWidth": 1.0, "headHeight": 1.0, "jawWidth": 0.7, "cheekFullness": 1.0, "chinRoundness": 0.6, "eyeShape": "...", "eyeSpacing": 1.0, "noseShape": "...", "browWeight": 1.0, "wrinkles": 0, "mustache": "none", "beard": "none", "glasses": "none", "hat": "none", "hatColor": "#hex"}}}\n'
+            '               "dna": {"headWidth": null, "headHeight": null, "jawWidth": null, "cheekFullness": null, "chinRoundness": null, "eyeShape": "...", "eyeSpacing": null, "noseShape": "...", "browWeight": null, "wrinkles": null, "mustache": "...", "beard": "...", "glasses": "...", "hat": "...", "hatColor": "#hex"}}}\n'
             "    ],\n"
             '    "mechanisms": []\n'
             "  },\n"
@@ -704,8 +705,10 @@ class DeepSeekStoryPlanner:
         content_mode = normalize_content_mode(creative.get("content_mode"))
         bible["content_mode"] = content_mode
         bible["visual_language"] = creative["visual_language"]
+        film_seed = uuid.uuid4().hex[:12]
         for character in bible["characters"]:
             character["kind"] = character_kind(character)
+            character["face_seed"] = film_seed
         char_ids = {c["id"] for c in bible["characters"]}
 
         raw_scenes = data.get("scenes")

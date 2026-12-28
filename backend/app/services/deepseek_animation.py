@@ -42,6 +42,7 @@ from .character_rig import (
     normalize_acting,
     normalize_rig,
     rig_runtime_reference,
+    speech_track,
 )
 from .visual_languages import (
     build_language_prompt_pack,
@@ -1014,7 +1015,7 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
     @staticmethod
     def _compact_scene_for_prompt(scene: dict[str, Any]) -> dict[str, Any]:
         """Strip empty/redundant fields from scene dicts to minimize prompt tokens."""
-        drop = {"image_prompt", "start_frame", "end_frame", "visual_mode", "index"}
+        drop = {"image_prompt", "start_frame", "end_frame", "visual_mode", "index", "speech_words"}
         out: dict[str, Any] = {}
         for k, v in scene.items():
             if k in drop or v is None or v == "" or v == [] or v == {}:
@@ -1163,6 +1164,10 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             end = act.get("end") or {"pose": "talk" if cid == speaker else "reach", "expr": "curious"}
             facing = act.get("facing") or ("left" if count > 1 and idx >= count / 2 else "right")
             speaking = "true" if cid == speaker else "false"
+            if start["pose"] in {"pick_up", "put_down", "jump", "throw"}:
+                if end["pose"] == start["pose"] or end["pose"] == "idle":
+                    end = {**end, "pose": start["pose"]}
+                start = {**start, "pose": "hold_prop" if start["pose"] in {"put_down", "throw"} else "idle"}
             held_ids = {a.get("holds") for a in acting.values()}
             free_props = [pid for pid in scene.get("props") or [] if pid not in held_ids]
             solo_x = 0.3 if str(scene.get("layout_type") or "") == "character_explainer" or free_props else 0.5
@@ -1182,6 +1187,8 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             var = f"a{idx}"
             held = act.get("holds")
             hold_note = ""
+            if end["pose"] in {"pick_up", "put_down", "carry", "give", "throw"} and not held:
+                hold_note = f" Give `{var}.drawHandProp` the object this action uses before drawing."
             if held in prop_fns and kind == "human":
                 state = (scene.get("prop_states") or {}).get(held) or {}
                 p0, p1 = state.get("start", 0), state.get("end", 0)
@@ -1689,7 +1696,9 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
                 if not isinstance(body, str) or len(body) > MAX_SHOT_SOURCE:
                     raise ValueError(f"Shot {shot_idx + 1} source length is outside allowed bounds")
 
+            speaker = str(scene.get("speaking_character") or "").strip()
             return {
+                "speech": speech_track(scene) if speaker and speaker in shot_chars else [],
                 "index": scene["index"],
                 "start_frame": scene["start_frame"],
                 "end_frame": scene["end_frame"],
@@ -2112,8 +2121,11 @@ RULES:
             start, end = shot["start_frame"] / 30, shot["end_frame"] / 30
             mechanism_actions_js = json.dumps(shot.get("mechanism_actions", []), ensure_ascii=False, separators=(",", ":"))
             mechanisms_js = json.dumps(shot.get("mechanisms", []), ensure_ascii=False, separators=(",", ":"))
+            speech = shot.get("speech") if isinstance(shot.get("speech"), list) else []
+            speech_js = json.dumps(speech, ensure_ascii=True, separators=(",", ":")) if speech else "null"
             functions.append(
                 f"function drawShot_{index}(g,t,env,absoluteTime) {{\n"
+                f"if (typeof ComicRig !== 'undefined' && ComicRig.setSpeech) ComicRig.setSpeech({speech_js}, t);\n"
                 f"const mechanismActions = {mechanism_actions_js};\n"
                 f"const mechanisms = {mechanisms_js};\n"
                 f"__shortcliprBaseBackdrop(g, env, absoluteTime);\n"

@@ -6,12 +6,16 @@ from __future__ import annotations
 
 import hashlib
 import json
+import random
 import re
 from typing import Any
 
 POSES = (
     "idle", "hold_prop", "hands_on_head", "point", "hands_up", "hands_on_hips", "walk", "recoil",
-    "shrug", "wave", "talk", "think", "reach", "cheer", "run",
+    "shrug", "wave", "talk", "think", "reach", "cheer", "run", "sit",
+    "sit_floor", "kneel", "crouch", "pick_up", "put_down", "carry", "give", "push",
+    "pull", "jump", "clap", "arms_crossed", "use_phone", "look_around", "bow", "dance",
+    "throw", "facepalm", "listen", "work",
 )
 EXPRS = (
     "neutral", "happy", "laugh", "shock", "panic", "rage", "smug", "sad", "deadpan", "determined",
@@ -67,16 +71,26 @@ LANGUAGE_RIG_STYLE: dict[str, tuple[str, str]] = {
 
 _POSE_ALIASES = {
     "stand": "idle", "standing": "idle", "rest": "idle", "neutral": "idle", "relaxed": "idle",
-    "hold": "hold_prop", "holding": "hold_prop", "carry": "hold_prop", "holding_prop": "hold_prop",
-    "panic": "hands_on_head", "despair": "hands_on_head", "hands_on_face": "hands_on_head",
-    "pointing": "point", "present": "reach", "presenting": "reach", "show": "reach", "give": "reach",
-    "offer": "reach", "celebrate": "cheer", "cheering": "cheer", "victory": "cheer", "excited": "cheer",
-    "surrender": "hands_up", "arms_up": "hands_up", "akimbo": "hands_on_hips", "confident": "hands_on_hips",
-    "walking": "walk", "stroll": "walk", "running": "run", "sprint": "run",
-    "startled": "recoil", "surprised": "recoil", "flinch": "recoil", "shrugging": "shrug",
-    "confused": "shrug", "waving": "wave", "greet": "wave", "hello": "wave",
-    "talking": "talk", "speak": "talk", "speaking": "talk", "explain": "talk", "explaining": "talk",
-    "gesture": "talk", "thinking": "think", "ponder": "think", "pondering": "think", "reaching": "reach",
+    "hold": "hold_prop", "holding": "hold_prop", "holding_prop": "hold_prop", "panic": "hands_on_head", "despair": "hands_on_head",
+    "hands_on_face": "hands_on_head", "pointing": "point", "present": "reach", "presenting": "reach", "show": "reach",
+    "celebrate": "cheer", "cheering": "cheer", "victory": "cheer", "excited": "cheer", "surrender": "hands_up",
+    "arms_up": "hands_up", "hands_up_high": "hands_up", "akimbo": "hands_on_hips", "confident": "hands_on_hips", "walking": "walk",
+    "stroll": "walk", "running": "run", "sprint": "run", "startled": "recoil", "surprised": "recoil",
+    "flinch": "recoil", "shrugging": "shrug", "confused": "shrug", "waving": "wave", "greet": "wave",
+    "hello": "wave", "talking": "talk", "speak": "talk", "speaking": "talk", "explain": "talk",
+    "explaining": "talk", "gesture": "talk", "thinking": "think", "ponder": "think", "pondering": "think",
+    "reaching": "reach", "sitting": "sit", "seated": "sit", "sit_down": "sit", "sitting_down": "sit",
+    "sitting_floor": "sit_floor", "cross_legged": "sit_floor", "sit_on_floor": "sit_floor", "kneeling": "kneel", "crouching": "crouch",
+    "squat": "crouch", "squatting": "crouch", "bend": "crouch", "bend_down": "crouch", "pickup": "pick_up",
+    "picking_up": "pick_up", "grab": "pick_up", "take": "pick_up", "lift": "pick_up", "putdown": "put_down",
+    "putting_down": "put_down", "place": "put_down", "drop": "put_down", "set_down": "put_down", "carrying": "carry",
+    "giving": "give", "offer": "give", "offering": "give", "hand_over": "give", "pushing": "push",
+    "pulling": "pull", "jumping": "jump", "hop": "jump", "leap": "jump", "clapping": "clap",
+    "applaud": "clap", "crossed_arms": "arms_crossed", "fold_arms": "arms_crossed", "phone": "use_phone", "texting": "use_phone",
+    "look_at_phone": "use_phone", "read": "use_phone", "reading": "use_phone", "looking_around": "look_around", "search": "look_around",
+    "searching": "look_around", "look": "look_around", "bowing": "bow", "dancing": "dance", "throwing": "throw",
+    "toss": "throw", "listening": "listen", "working": "work", "type": "work", "typing": "work",
+    "write": "work", "writing": "work", "cook": "work", "cooking": "work",
 }
 _EXPR_ALIASES = {
     "calm": "neutral", "normal": "neutral", "idle": "neutral", "serious": "deadpan",
@@ -98,6 +112,7 @@ _EXPR_ALIASES = {
 _SKINS = ("#f6d2b8", "#f1c27d", "#e0ac69", "#c68642", "#8d5524", "#f4c29f")
 _HAIRS = ("#2b1d14", "#4a2c1a", "#1f1a24", "#a0522d", "#d4a24c", "#6b4f3a")
 _SHIRTS = ("#3b82f6", "#e07a5f", "#2a9d8f", "#8b5cf6", "#f59e0b", "#ef4444")
+_IRISES = ("#4a6fa5", "#5b3a29", "#3f6b4a", "#6b7280", "#2f2a26", "#8a6a3b")
 _PANTS = ("#2d3748", "#3f3a36", "#1e3a5f", "#4b5563")
 
 
@@ -191,7 +206,8 @@ def normalize_rig(character: dict[str, Any], visual_language: str = "cartoon_wor
     if kind == "custom":
         return None
     rig = character.get("rig") if isinstance(character.get("rig"), dict) else {}
-    seed = _seed(str(character.get("id") or character.get("name") or "character"))
+    seed = _seed(f"{character.get('face_seed') or ''}:{character.get('id') or character.get('name') or 'character'}")
+    vary = random.Random(seed)
 
     if kind == "pet":
         species = _pet_species(character, rig)
@@ -208,6 +224,9 @@ def normalize_rig(character: dict[str, Any], visual_language: str = "cartoon_wor
     for name, (lo, hi) in DNA_RANGES.items():
         if name in raw_dna and raw_dna[name] is not None:
             dna[name] = _num(raw_dna[name], lo, hi, (lo + hi) / 2)
+        elif name != "wrinkles" and character.get("face_seed"):
+            mid, span = (lo + hi) / 2, (hi - lo) * 0.3
+            dna[name] = round(vary.uniform(mid - span, mid + span), 3)
     for name, allowed in (
         ("eyeShape", EYE_SHAPES), ("noseShape", NOSE_SHAPES), ("mustache", MUSTACHES),
         ("beard", BEARDS), ("glasses", GLASSES), ("hat", HATS),
@@ -217,6 +236,8 @@ def normalize_rig(character: dict[str, Any], visual_language: str = "cartoon_wor
             value = "round"
         if _key(value) in allowed:
             dna[name] = _key(value)
+        elif name in {"eyeShape", "noseShape"} and character.get("face_seed"):
+            dna[name] = vary.choice(allowed)
     hat_color = raw_dna.get("hatColor", rig.get("hatColor"))
     if hat_color:
         dna["hatColor"] = _hex(hat_color, "#facc15" if dna.get("hat") == "crown" else "#ffffff")
@@ -229,7 +250,7 @@ def normalize_rig(character: dict[str, Any], visual_language: str = "cartoon_wor
         "skin": _hex(rig.get("skin"), _SKINS[seed % len(_SKINS)]),
         "hair": _hex(rig.get("hair"), _HAIRS[(seed >> 3) % len(_HAIRS)]),
         "hairStyle": _choice(rig.get("hairStyle"), HAIR_STYLES, HAIR_STYLES[(seed >> 6) % (len(HAIR_STYLES) - 1)]),
-        "iris": _hex(rig.get("iris"), "#4a6fa5"),
+        "iris": _hex(rig.get("iris"), vary.choice(_IRISES)),
         "outfit": _choice(rig.get("outfit"), OUTFITS, "tshirt"),
         "shirt": _hex(rig.get("shirt"), _SHIRTS[(seed >> 9) % len(_SHIRTS)]),
         "accent": _hex(rig.get("accent"), "#facc15"),
@@ -317,12 +338,18 @@ def planner_rig_guide(visual_language: str) -> str:
         "     dna ranges: " + ", ".join(f"{k} {lo}..{hi}" for k, (lo, hi) in DNA_RANGES.items()) + "\n"
         "     build 0.8..1.25 (body width), height 0.6..1.3 (use ~0.75 for a child), optional cape color.\n"
         f"   - For `pet`, fill `rig` with species ({'|'.join(PET_SPECIES)}), fur, belly, collar.\n"
-        "   - Give every character a clearly different silhouette, hair, outfit, and color set.\n"
+        "   - Invent a fresh face for every character from who they are in this story: age, background, role, and personality. "
+        "Choose your own dna values, eye and nose shapes, skin, and hair each time. "
+        "Give every character a clearly different silhouette, hair, outfit, and color set.\n"
         "   - For every scene with characters, fill `character_acting` for each one with `start` and `end` pose/expr "
         "(end is reached on the trigger word), `facing` (left|right; characters usually face each other or the action), "
         "and optional `holds` naming a physical object in the hand (use a prop `id` when it is one of the declared props).\n"
         "   - When the same character continues into the next shot, start that shot from the previous shot's `end` pose and expr.\n"
         f"     pose: {'|'.join(POSES)}\n"
+        "     Actions: `pick_up` bends down and lifts the object in `holds`; `put_down` sets it on the ground; "
+        "`carry` holds it with both hands; `give` offers it; `throw` throws it; `use_phone` looks at it in hand; "
+        "`sit` sits on a stool; `sit_floor`, `kneel`, and `crouch` lower the body; `work` is typing, writing, or cooking. "
+        "Use `pick_up`, `put_down`, `jump`, and `throw` as the `end` pose.\n"
         f"     expr: {'|'.join(EXPRS)}\n"
     )
 
@@ -332,9 +359,10 @@ def rig_runtime_reference() -> str:
         "6. ComicRig (shared character engine — auto-blink, gaze, lip-sync, grounded feet):\n"
         "   - ComicRig.drawCharacter(g, x, y, spec, acting) — origin `(x, y)` is the soles of the feet; ~460px tall at scale 1.\n"
         "   - acting: `{ t, scale, facing: 1|-1, pose, expr, speaking, lookX, lookY, lean, headTilt, crouch, jumpY, squash, showShadow, drawHandProp }`.\n"
-        "     `t` is seconds and drives breathing, blinking, walking, and lip-sync. `facing: 1` faces right, `-1` faces left.\n"
+        "     `t` is seconds and drives breathing, blinking, and walking. `speaking: true` moves the mouth in sync with the spoken words. `facing: 1` faces right, `-1` faces left.\n"
         "     `lean` and `headTilt` are radians (-0.3..0.3); `lookX`/`lookY` are -1..1; `crouch` 0..48; `jumpY` in px.\n"
-        "     `drawHandProp(g)` draws an upright object held in the hand with (0, 0) at the palm.\n"
+        "     `drawHandProp(g)` draws an upright object held in the hand with (0, 0) at the palm. With `pick_up` and `put_down` the rig moves that object between the ground and the hand.\n"
+        "     `sit` draws a stool; pass `seat: '#hex'` to recolor it or `seat: false` when the shot draws its own chair.\n"
         f"   - pose: {'|'.join(POSES)}\n"
         f"   - expr: {'|'.join(EXPRS)}\n"
         "   - ComicRig.act(t, dur, { setup: {...}, antic: { u, ... }, action: { u, ... }, settle: { u, ... } }) -> blended acting state; "
@@ -342,3 +370,28 @@ def rig_runtime_reference() -> str:
         "   - ComicRig.drawPet(g, x, y, { species: 'dog'|'cat'|'fox'|'wolf', fur, belly, collar }, acting)\n"
         "   - ComicRig.speedLines(g, cx, cy, R, t) | ComicRig.radialBurst(g, cx, cy, R, opts) — comic impact backdrops only."
     )
+
+
+def speech_track(scene: dict[str, Any]) -> list[list[Any]]:
+    """Return shot-local [start, end, word] timings for lip sync."""
+    duration = max(0.2, (int(scene.get("end_frame", 0)) - int(scene.get("start_frame", 0))) / 30)
+    raw = scene.get("speech_words")
+    if isinstance(raw, list) and raw:
+        track = []
+        for item in raw[:80]:
+            if isinstance(item, (list, tuple)) and len(item) == 3 and all(isinstance(v, (int, float)) for v in item[:2]):
+                track.append([round(float(item[0]), 2), round(float(item[1]), 2), str(item[2])[:24]])
+        if track:
+            return track
+    words = str(scene.get("narration_beat") or "").split()[:80]
+    if not words:
+        return []
+    weights = [max(2, len(w)) + (3 if w[-1] in ",.;:!?" else 0) for w in words]
+    total = sum(weights)
+    cursor, track = 0.0, []
+    for word, weight in zip(words, weights):
+        span = duration * 0.94 * weight / total
+        spoken = span * (max(2, len(word)) / weight)
+        track.append([round(cursor, 2), round(cursor + spoken * 0.92, 2), word[:24]])
+        cursor += span
+    return track

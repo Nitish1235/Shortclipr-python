@@ -198,12 +198,41 @@
         reach:         { aL: 0.20, eL: -0.20, aR: 1.30, eR: -0.20, handL: 'open',       handR: 'open' },
         cheer:         { aL: 2.35, eL:  0.55, aR: 2.35, eR: -0.55, handL: 'fist',       handR: 'fist' },
         run:           { aL: 0.45, eL: -0.90, aR: 0.45, eR:  0.90, handL: 'fist',       handR: 'fist' },
+        sit:           { aL: 0.05, eL: -0.75, aR: 0.25, eR:  0.10, handL: 'open',       handR: 'open', stance: 'sit' },
+        sit_floor:     { aL: 0.30, eL: -0.70, aR: 0.30, eR:  0.70, handL: 'open',       handR: 'open', stance: 'floor' },
+        kneel:         { aL: 0.20, eL: -0.40, aR: 0.30, eR:  0.05, handL: 'open',       handR: 'open', stance: 'kneel' },
+        crouch:        { aL: 0.10, eL: -0.80, aR: 0.35, eR:  0.10, handL: 'open',       handR: 'open', stance: 'squat', lean: 0.12 },
+        pick_up:       { aL: 0.22, eL: -0.18, aR: 0.92, eR: -0.72, handL: 'open',       handR: 'grip' },
+        put_down:      { aL: 0.16, eL: -0.14, aR: 0.16, eR:  0.14, handL: 'open',       handR: 'open' },
+        carry:         { aL: 0.49, eL: -1.57, aR: 0.49, eR:  1.58, handL: 'grip',       handR: 'grip' },
+        give:          { aL: 0.20, eL: -0.20, aR: 1.05, eR: -0.45, handL: 'open',       handR: 'grip', lean: 0.06 },
+        push:          { aL: 0.10, eL: -1.70, aR: 1.40, eR: -0.10, handL: 'open',       handR: 'open', lean: 0.16 },
+        pull:          { aL: 0.05, eL: -1.50, aR: 1.25, eR: -0.35, handL: 'grip',       handR: 'grip', lean: -0.18 },
+        jump:          { aL: 2.30, eL:  0.40, aR: 2.30, eR: -0.40, handL: 'open',       handR: 'open' },
+        clap:          { aL: 0.16, eL: -2.08, aR: 0.16, eR:  2.09, handL: 'open',       handR: 'open' },
+        arms_crossed:  { aL: 0.12, eL: -1.95, aR: 0.12, eR:  1.55, handL: 'fist',       handR: 'fist', reachL: 34, reachR: 34 },
+        use_phone:     { aL: 0.30, eL: -1.95, aR: 0.28, eR:  2.09, handL: 'grip',       handR: 'grip', lookY: 0.8, tilt: 0.08 },
+        look_around:   { aL: 0.16, eL: -0.14, aR: 0.16, eR:  0.14, handL: 'open',       handR: 'open' },
+        bow:           { aL: 0.10, eL: -1.60, aR: 0.05, eR:  1.70, handL: 'open',       handR: 'open', lean: 0.30, tilt: 0.18, lookY: 0.6 },
+        dance:         { aL: 1.60, eL:  0.90, aR: 1.60, eR: -0.90, handL: 'open',       handR: 'open' },
+        throw:         { aL: 0.60, eL: -0.30, aR: 1.90, eR: -0.20, handL: 'open',       handR: 'open', lean: 0.10 },
+        facepalm:      { aL: 0.16, eL: -0.14, aR: 2.40, eR: -1.64, handL: 'open',       handR: 'open', reachR: 40, tilt: 0.12 },
+        listen:        { aL: 0.16, eL: -0.14, aR: 2.06, eR: -1.50, handL: 'open',       handR: 'open', reachR: 20, tilt: 0.12 },
+        work:          { aL: 0.35, eL: -1.40, aR: 0.35, eR:  1.40, handL: 'open',       handR: 'open', lookY: 0.7 },
+    };
+    // Body stances: hip drop and [kneeX, kneeY, footX, footY] for the back and front legs.
+    const STANCES = {
+        stand: { drop: 0,   L: [-26, -76, -26, 0], R: [26, -76, 26, 0] },
+        sit:   { drop: 62,  L: [40, -86, 44, 0],   R: [78, -82, 82, 0] },
+        floor: { drop: 112, L: [-78, -26, -14, 0], R: [78, -26, 14, 0] },
+        kneel: { drop: 72,  L: [-40, -18, -104, 0], R: [84, -78, 86, 0] },
+        squat: { drop: 70,  L: [30, -92, -20, 0],  R: [86, -86, 40, 0] },
     };
     const POSE_ALIASES = {
         stand: 'idle', standing: 'idle', rest: 'idle', neutral: 'idle', relaxed: 'idle',
-        hold: 'hold_prop', holding: 'hold_prop', carry: 'hold_prop', holding_prop: 'hold_prop',
+        hold: 'hold_prop', holding: 'hold_prop', holding_prop: 'hold_prop',
         panic: 'hands_on_head', despair: 'hands_on_head', hands_on_face: 'hands_on_head',
-        pointing: 'point', present: 'reach', presenting: 'reach', show: 'reach', give: 'reach', offer: 'reach',
+        pointing: 'point', present: 'reach', presenting: 'reach', show: 'reach',
         celebrate: 'cheer', cheering: 'cheer', victory: 'cheer', excited: 'cheer',
         surrender: 'hands_up', arms_up: 'hands_up', hands_up_high: 'hands_up',
         akimbo: 'hands_on_hips', confident: 'hands_on_hips',
@@ -212,11 +241,70 @@
         shrugging: 'shrug', confused: 'shrug', waving: 'wave', greet: 'wave', hello: 'wave',
         talking: 'talk', speak: 'talk', speaking: 'talk', explain: 'talk', explaining: 'talk', gesture: 'talk',
         thinking: 'think', ponder: 'think', pondering: 'think', reaching: 'reach',
+        sitting: 'sit', seated: 'sit', sit_down: 'sit', sitting_down: 'sit',
+        sitting_floor: 'sit_floor', cross_legged: 'sit_floor', sit_on_floor: 'sit_floor',
+        kneeling: 'kneel', crouching: 'crouch', squat: 'crouch', squatting: 'crouch', bend: 'crouch', bend_down: 'crouch',
+        pickup: 'pick_up', picking_up: 'pick_up', grab: 'pick_up', take: 'pick_up', lift: 'pick_up',
+        putdown: 'put_down', putting_down: 'put_down', place: 'put_down', drop: 'put_down', set_down: 'put_down',
+        carrying: 'carry', giving: 'give', offer: 'give', offering: 'give', hand_over: 'give',
+        pushing: 'push', pulling: 'pull', jumping: 'jump', hop: 'jump', leap: 'jump',
+        clapping: 'clap', applaud: 'clap', crossed_arms: 'arms_crossed', fold_arms: 'arms_crossed',
+        phone: 'use_phone', texting: 'use_phone', look_at_phone: 'use_phone', read: 'use_phone', reading: 'use_phone',
+        looking_around: 'look_around', search: 'look_around', searching: 'look_around', look: 'look_around',
+        bowing: 'bow', dancing: 'dance', throwing: 'throw', toss: 'throw',
+        listening: 'listen', working: 'work', type: 'work', typing: 'work', write: 'work', writing: 'work', cook: 'work', cooking: 'work',
     };
     function poseOf(v) {
         const k = key(v);
         if (has(POSES, k)) return k;
         return has(POSE_ALIASES, k) ? POSE_ALIASES[k] : 'idle';
+    }
+
+    /* ── 4b. Word-synced lip movement ── */
+    let speechTrack = null;
+    let speechNow = 0;
+    function setSpeech(track, now) {
+        speechTrack = Array.isArray(track) && track.length ? track : null;
+        speechNow = Number(now) || 0;
+    }
+    // [openness, width] for each letter group.
+    function visemeOf(ch) {
+        if (ch === 'a') return [1.0, 1.0];
+        if (ch === 'e' || ch === 'i' || ch === 'y') return [0.55, 1.2];
+        if (ch === 'o') return [0.8, 0.7];
+        if (ch === 'u' || ch === 'w' || ch === 'q') return [0.45, 0.55];
+        if (ch === 'm' || ch === 'b' || ch === 'p') return [0.0, 0.9];
+        if (ch === 'f' || ch === 'v') return [0.15, 1.0];
+        return [0.3, 0.95];
+    }
+    function speechAt(track, now) {
+        if (!Array.isArray(track)) return null;
+        for (let i = 0; i < track.length; i++) {
+            const w = track[i];
+            if (!Array.isArray(w)) continue;
+            const s0 = Number(w[0]) || 0, s1 = Math.max(s0 + 0.05, Number(w[1]) || 0);
+            if (now < s0) break;
+            if (now > s1) continue;
+            const letters = String(w[2] || '').toLowerCase().replace(/[^a-z]/g, '');
+            const u = (now - s0) / (s1 - s0);
+            const env = clamp(Math.min(u, 1 - u) * 8, 0, 1);
+            if (!letters) {
+                const syl = Math.max(1, Math.round((s1 - s0) / 0.18));
+                return { open: env * (0.25 + 0.6 * Math.abs(Math.sin(u * Math.PI * syl))), width: 1 };
+            }
+            const pos = u * letters.length;
+            const k = Math.min(letters.length - 1, Math.floor(pos));
+            const cur = visemeOf(letters[k]);
+            const nxt = visemeOf(letters[Math.min(letters.length - 1, k + 1)]);
+            const f = pos - k;
+            return { open: env * lerp(cur[0], nxt[0], f), width: lerp(cur[1], nxt[1], f) };
+        }
+        return { open: 0, width: 1 };
+    }
+    function lipSync(acting, t) {
+        if (!acting.speaking) return null;
+        if (Array.isArray(acting.speech)) return speechAt(acting.speech, t);
+        return speechTrack ? speechAt(speechTrack, speechNow) : null;
     }
 
     /* ── 5. 10 Broadcast-Grade Facial Expressions ── */
@@ -751,12 +839,14 @@
         const lookX = clamp(Number(acting.lookX) || 0, -1, 1);
         const lookY = clamp(Number(acting.lookY) || 0, -1, 1);
         const browTilt = clamp(numOr(acting.browTilt, 0), -0.6, 0.6);
-        const speakWave = acting.speaking
+        const lips = lipSync(acting, t);
+        const speakWave = lips ? lips.open : acting.speaking
             ? clamp(0.18 + Math.abs(Math.sin(t * 11.5) * 0.48 + Math.sin(t * 23.0) * 0.24), 0, 0.88)
             : 0;
         const mouthOpen = clamp(Math.max(Number(acting.mouthOpen) || 0, speakWave), 0, 1);
         const jawDrop = clamp(Number(acting.jawDrop) || 0, 0, 1);
-        const jawStretch = (ex.mouth === 'scream' ? 22 : ex.mouth === 'shock' ? 14 : 0) + jawDrop * 22 + (mouthOpen > 0.58 ? 8 : 0);
+        const jawStretch = (ex.mouth === 'scream' ? 22 : ex.mouth === 'shock' ? 14 : 0) + jawDrop * 22
+            + (lips ? mouthOpen * 8 : (mouthOpen > 0.58 ? 8 : 0));
 
         // Parametric skull geometry & computed anatomical anchors
         const hw = 58 * dna.headWidth;
@@ -1228,7 +1318,30 @@
         const closedMouth = ex.mouth === 'frown' || ex.mouth === 'smirk' || ex.mouth === 'flat';
         const talking = closedMouth && mOpen > 0.14;
 
-        if (ex.mouth === 'scream' || ex.mouth === 'shock' || (mOpen > 0.58 && ex.mouth !== 'laugh' && ex.mouth !== 'grin' && !closedMouth)) {
+        const lipTalk = lips && mOpen > 0.08 && ex.mouth !== 'scream' && ex.mouth !== 'shock';
+        if (lipTalk) {
+            const smile = ex.mouth === 'grin' || ex.mouth === 'laugh';
+            const mw = fitW((smile ? 22 : 17) * lips.width);
+            const mh = Math.min(3 + mOpen * 15, mouthRoom - 2);
+            const cy = mY + 2;
+            g.fillStyle = '#3a0e1a';
+            g.beginPath();
+            g.ellipse(0, cy, mw, mh, 0, 0, Math.PI * 2);
+            g.fill();
+            if (mh > 6) {
+                g.fillStyle = '#ffffff';
+                g.beginPath();
+                g.ellipse(0, cy - mh * 0.55, mw * 0.6, mh * 0.25, 0, 0, Math.PI * 2);
+                g.fill();
+                g.fillStyle = '#e85a68';
+                g.beginPath();
+                g.ellipse(0, cy + mh * 0.5, mw * 0.5, mh * 0.3, 0, 0, Math.PI * 2);
+                g.fill();
+            }
+            g.beginPath();
+            g.ellipse(0, cy, mw, mh, 0, 0, Math.PI * 2);
+            g.stroke();
+        } else if (ex.mouth === 'scream' || ex.mouth === 'shock' || (mOpen > 0.58 && ex.mouth !== 'laugh' && ex.mouth !== 'grin' && !closedMouth)) {
             const mw = fitW(ex.mouth === 'scream' ? 34 : 26);
             const mh = fitH((ex.mouth === 'scream' ? 32 : 24) + mOpen * 12 + jawDrop * 10);
             // Dark oral cavity
@@ -1622,6 +1735,75 @@
     }
     const LONG_SLEEVES = ['jacket', 'suit', 'hoodie', 'robe', 'cloak', 'coat', 'lab_coat', 'uniform', 'armor'];
 
+    const GROUND_PROP_X = 92;
+    const ACTION_POSES = ['pick_up', 'put_down', 'jump', 'throw'];
+    const ease = (v) => { const c = clamp(v, 0, 1); return c * c * (3 - 2 * c); };
+
+    function toStance(f, st, w) {
+        f.drop = lerp(f.drop, st.drop, w);
+        f.legL = f.legL.map((v, i) => lerp(v, st.L[i], w));
+        f.legR = f.legR.map((v, i) => lerp(v, st.R[i], w));
+    }
+
+    // Resolve a pose into numeric joint values at time t, including built-in actions.
+    function poseFrame(name, t, pt, dur) {
+        const P = POSES[name];
+        const st = STANCES[P.stance || 'stand'];
+        const f = {
+            aL: P.aL, eL: P.eL, aR: P.aR, eR: P.eR, reachL: P.reachL || 0, reachR: P.reachR || 0,
+            lean: P.lean || 0, tilt: P.tilt || 0, lookX: P.lookX || 0, lookY: P.lookY || 0, lift: 0,
+            drop: st.drop, legL: st.L.slice(), legR: st.R.slice(), seatW: P.stance === 'sit' ? 1 : 0,
+            handL: P.handL, handR: P.handR, ground: false, released: false,
+        };
+        const D = clamp(dur, 0.8, 1.8);
+        const u = clamp(pt / D, 0, 1);
+        if (name === 'pick_up' || name === 'put_down') {
+            // Bend to the ground, make contact halfway, then stand back up.
+            const bend = u < 0.5 ? ease(u / 0.42) : 1 - ease((u - 0.58) / 0.42);
+            const sq = STANCES.squat;
+            toStance(f, sq, bend);
+            f.lean = 0.28 * bend;
+            f.lookY = 0.8 * bend;
+            const before = name === 'pick_up' ? POSES.idle : POSES.hold_prop;
+            const after = name === 'pick_up' ? POSES.hold_prop : POSES.idle;
+            const base = u < 0.5 ? before : after;
+            f.aR = lerp(base.aR, 0.0, bend); f.eR = lerp(base.eR, -0.45, bend);
+            f.reachR = 50 * bend;
+            f.aL = lerp(base.aL, 0.45, bend); f.eL = lerp(base.eL, -0.5, bend);
+            f.ground = name === 'pick_up' ? u < 0.5 : u >= 0.5;
+            f.handR = f.ground ? 'open' : 'grip';
+        } else if (name === 'jump') {
+            const air = clamp((u - 0.2) / 0.6, 0, 1);
+            const prep = u < 0.2 ? Math.sin((u / 0.2) * Math.PI) : u > 0.8 ? Math.sin(((u - 0.8) / 0.2) * Math.PI) : 0;
+            f.lift = Math.sin(air * Math.PI) * 110;
+            toStance(f, STANCES.squat, 0.4 * prep);
+            const up = Math.sin(air * Math.PI);
+            f.aL = lerp(0.4, P.aL, up); f.aR = lerp(0.4, P.aR, up);
+            f.eL = lerp(-0.2, P.eL, up); f.eR = lerp(0.2, P.eR, up);
+        } else if (name === 'throw') {
+            const wind = u < 0.4 ? ease(u / 0.4) : 1 - ease((u - 0.4) / 0.2);
+            f.aR = lerp(P.aR, 2.7, wind); f.eR = lerp(P.eR, 0.9, wind);
+            f.lean = lerp(0.12, -0.12, wind);
+            f.released = u > 0.55;
+        } else if (name === 'clap') {
+            const c = Math.abs(Math.sin(t * 9));
+            f.eL = P.eL + c * 0.35; f.eR = P.eR - c * 0.35;
+        } else if (name === 'dance') {
+            const d = Math.sin(t * 6);
+            f.aL = P.aL + d * 0.6; f.aR = P.aR - d * 0.6;
+            f.lean = d * 0.08; f.lift = Math.abs(d) * 10; f.tilt = -d * 0.1;
+        } else if (name === 'look_around') {
+            const l = Math.sin(t * 2.2);
+            f.lookX = l; f.tilt = l * 0.08;
+        } else if (name === 'work') {
+            const w = Math.sin(t * 10);
+            f.eL = P.eL + w * 0.12; f.eR = P.eR + w * 0.12;
+        } else if (name === 'push' || name === 'pull') {
+            f.lean += Math.sin(t * 5) * 0.03;
+        }
+        return f;
+    }
+
     function drawCharacter(g, x, y, rawSpec = {}, rawActing = {}) {
         if (!isCtx(g)) return;
         const spec = tintSpec(rawSpec && typeof rawSpec === 'object' ? rawSpec : {});
@@ -1635,16 +1817,27 @@
         const breathe = t > 0 ? Math.sin(t * 2.7 + (Number(x) || 0) * 0.01) : 0;
         const tremorX = t > 0 && (exprKey === 'panic' || exprKey === 'rage') ? Math.sin(t * 48) * 2.2 : 0;
         const laughBounce = t > 0 && exprKey === 'laugh' ? Math.abs(Math.sin(t * 11)) * 7 : 0;
-        const speakNod = t > 0 && acting.speaking ? Math.sin(t * 7.5) * 0.032 : 0;
+        const lips = lipSync(acting, t);
+        const speakNod = lips ? (lips.open - 0.3) * 0.04 : t > 0 && acting.speaking ? Math.sin(t * 7.5) * 0.032 : 0;
 
-        const lean = angle(acting.lean, 0.35) + breathe * 0.014;
-        const crouch = clamp((Number(acting.crouch) || 0) + laughBounce * 0.4, 0, 48);
-        const jumpY = Math.max(0, Number(acting.jumpY) || 0) + laughBounce;
-        const squashAmt = clamp((Number(acting.squash) || 0) + breathe * 0.012, -0.35, 0.35);
-        const headTilt = angle(acting.headTilt, 0.3) + speakNod + breathe * 0.018;
         const poseKey = poseOf(acting.pose);
-        const basePose = POSES[poseKey];
+        const fromKey = acting._poseFrom ? poseOf(acting._poseFrom) : null;
+        const mixP = fromKey ? clamp(numOr(acting._poseMix, 1), 0, 1) : 1;
+        const poseT = Number.isFinite(acting._poseT) ? Math.max(0, acting._poseT) : t;
+        const poseDur = Number.isFinite(acting._poseDur) ? acting._poseDur : 1.4;
+        const cur = poseFrame(poseKey, t, poseT, poseDur);
+        const prev = fromKey ? poseFrame(fromKey, t, 99, poseDur) : cur;
+        const pj = (k) => lerp(prev[k], cur[k], mixP);
+        const handPose = fromKey && mixP < 0.5 ? prev : cur;
+
+        const lean = clamp(angle(acting.lean, 0.35) + pj('lean'), -0.45, 0.45) + breathe * 0.014;
+        const crouch = clamp((Number(acting.crouch) || 0) + laughBounce * 0.4, 0, 48);
+        const jumpY = Math.max(0, Number(acting.jumpY) || 0) + laughBounce + pj('lift');
+        const squashAmt = clamp((Number(acting.squash) || 0) + breathe * 0.012, -0.35, 0.35);
+        const headTilt = clamp(angle(acting.headTilt, 0.3) + pj('tilt'), -0.35, 0.35) + speakNod + breathe * 0.018;
         const headActing = Object.assign({}, acting, { expr: exprKey, _seed: ((Number(x) || 0) * 0.017) % 3.1 });
+        if (!acting.lookX) headActing.lookX = pj('lookX');
+        if (!acting.lookY) headActing.lookY = pj('lookY');
 
         const skin = spec.skin || '#f4c29f';
         const skinShade = spec.skinShade || shadeHex(skin, -0.18);
@@ -1664,12 +1857,6 @@
         const locomotion = poseKey === 'walk' || poseKey === 'run';
         const gait = locomotion ? Math.sin(Number.isFinite(acting.stride) && acting.stride !== 0 ? acting.stride : t * (poseKey === 'run' ? 11 : 7)) : 0;
         const gaitAmp = poseKey === 'run' ? 1.5 : 1;
-
-        // Optional pose blend emitted by ComicRig.act for smooth transitions.
-        const fromPose = acting._poseFrom ? POSES[poseOf(acting._poseFrom)] : null;
-        const mixP = fromPose ? clamp(numOr(acting._poseMix, 1), 0, 1) : 1;
-        const pj = (k) => (fromPose ? lerp(fromPose[k], basePose[k], mixP) : basePose[k]);
-        const handPose = fromPose && mixP < 0.5 ? fromPose : basePose;
 
         const walkSwing = gait * 0.22 * gaitAmp;
         const waveSwing = poseKey === 'wave' && t > 0 ? Math.sin(t * 10) * 0.25 : 0;
@@ -1703,8 +1890,51 @@
 
         // ── LEGS & SHOES (sole rests on y = 0, hips at y = -152) ──
         const bob = locomotion ? Math.abs(gait) * 5 * gaitAmp : 0;
-        const hipY = -152 + crouch - bob;
+        const drop = pj('drop');
+        const hipY = -152 + crouch + drop - bob;
+        const hipShift = -36 * pj('seatW');
+        const drawShoe = (fx, fy) => {
+            g.save();
+            g.translate(fx, fy);
+            g.strokeStyle = lineInk;
+            g.lineWidth = inkW;
+            g.fillStyle = shoe;
+            g.beginPath();
+            g.moveTo(-17, -24);
+            g.lineTo(16, -24);
+            g.bezierCurveTo(32, -20, 34, -4, 26, 0);
+            g.lineTo(-20, 0);
+            g.bezierCurveTo(-24, -6, -22, -18, -17, -24);
+            g.closePath();
+            g.fill();
+            g.stroke();
+            g.fillStyle = '#f8fafc';
+            g.beginPath();
+            g.roundRect(-20, -7, 47, 7, 3);
+            g.fill();
+            g.stroke();
+            g.restore();
+        };
+        const drawBentLeg = (side, color) => {
+            const k = side < 0 ? 'legL' : 'legR';
+            const [kx, ky, fx, fy] = cur[k].map((v, i) => lerp(prev[k][i], v, mixP));
+            const hipX = side * 25 * build + hipShift;
+            const kneeX = kx * build, footX = fx * build;
+            const kneeY = ky + crouch * 0.5;
+            const seg = (x0, y0, x1, y1, w) => {
+                g.strokeStyle = lineInk; g.lineWidth = w + inkW * 2;
+                g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+                g.strokeStyle = color; g.lineWidth = w;
+                g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+            };
+            g.save();
+            seg(kneeX, kneeY, footX, fy - 20, 28);
+            seg(hipX, hipY, kneeX, kneeY, 38);
+            g.restore();
+            drawShoe(footX, fy);
+        };
         const drawLeg = (side, phase, color) => {
+            if (drop > 1) { drawBentLeg(side, color); return; }
             const hipX = side * 25 * build;
             const lift = locomotion ? Math.max(0, phase) * 20 * gaitAmp : 0;
             const footX = side * 26 * build + phase * 13 * gaitAmp;
@@ -1725,24 +1955,8 @@
             g.closePath();
             g.fill();
             g.stroke();
-            // Detailed cartoon sneaker/shoe with white sole
-            g.translate(footX, footY);
-            g.fillStyle = shoe;
-            g.beginPath();
-            g.moveTo(-17, -24);
-            g.lineTo(16, -24);
-            g.bezierCurveTo(32, -20, 34, -4, 26, 0);
-            g.lineTo(-20, 0);
-            g.bezierCurveTo(-24, -6, -22, -18, -17, -24);
-            g.closePath();
-            g.fill();
-            g.stroke();
-            g.fillStyle = '#f8fafc';
-            g.beginPath();
-            g.roundRect(-20, -7, 47, 7, 3);
-            g.fill();
-            g.stroke();
             g.restore();
+            drawShoe(footX, footY);
         };
 
         // ── UPPER BODY ROOT (pivoted at hips for natural lean & squash!) ──
@@ -1751,7 +1965,7 @@
         const neckBase = -140;
         const headY = -172;
 
-        const enterUpper = () => { g.save(); g.translate(0, hipY); g.rotate(lean); };
+        const enterUpper = () => { g.save(); g.translate(hipShift, hipY); g.rotate(lean); };
         const enterHead = () => { g.save(); g.translate(0, neckBase - 8); g.rotate(headTilt); g.translate(0, headY - (neckBase - 8)); };
 
         // Layers that sit behind the whole body: cloak, backpack-style overlay, long hair.
@@ -1764,9 +1978,10 @@
             const sway = Math.sin(t * 2.2) * 6;
             g.beginPath();
             g.moveTo(-shX, -136);
-            g.bezierCurveTo(-shX - 30, -40, -shX - 40, 60, -shX - 34 + sway, 120);
-            g.quadraticCurveTo(0, 134, shX + 34 + sway, 120);
-            g.bezierCurveTo(shX + 40, 60, shX + 30, -40, shX, -136);
+            const capeEnd = Math.min(120, -hipY - 10);
+            g.bezierCurveTo(-shX - 30, -40, -shX - 40, capeEnd * 0.5, -shX - 34 + sway, capeEnd);
+            g.quadraticCurveTo(0, capeEnd + 14, shX + 34 + sway, capeEnd);
+            g.bezierCurveTo(shX + 40, capeEnd * 0.5, shX + 30, -40, shX, -136);
             g.closePath();
             g.fill(); g.stroke();
         }
@@ -1783,11 +1998,38 @@
         g.restore();
         g.restore();
 
+        // A simple stool appears under a seated character unless the shot supplies its own.
+        const seatW = pj('seatW');
+        if (seatW > 0.5 && acting.seat !== false) {
+            const seatCol = typeof acting.seat === 'string' ? acting.seat : '#8b5a3c';
+            g.save();
+            g.globalAlpha *= clamp((seatW - 0.5) * 2, 0, 1);
+            g.fillStyle = shadeHex(seatCol, -0.2);
+            g.strokeStyle = lineInk;
+            g.lineWidth = inkW;
+            const top = -152 + STANCES.sit.drop + 18;
+            for (const lx of [-92, -4]) {
+                g.beginPath(); g.roundRect(lx, top + 10, 14, -top - 10, 4); g.fill(); g.stroke();
+            }
+            g.fillStyle = seatCol;
+            g.beginPath(); g.roundRect(-104, top, 124, 18, 6); g.fill(); g.stroke();
+            g.restore();
+        }
+
+        // An object waiting on the ground before a pick-up or after a put-down.
+        const propOnGround = typeof acting.drawHandProp === 'function' && handPose.ground;
+        if (propOnGround) {
+            g.save();
+            g.translate(GROUND_PROP_X, -8);
+            acting.drawHandProp(g);
+            g.restore();
+        }
+
         drawLeg(-1, gait, pantsDark);
         drawLeg(1, -gait, pants);
         // Pelvis bridges the two legs under the shirt hem.
         g.fillStyle = pants;
-        g.fillRect(-20 * build, hipY - 8, 40 * build, 26);
+        g.fillRect(hipShift - 20 * build, hipY - 8, 40 * build, 26);
 
         enterUpper();
 
@@ -1795,7 +2037,7 @@
         const drawArm = (isRight, upperAngle, elbowAngle, handKind) => {
             const sideSign = isRight ? -1 : 1; // +angle swings left arm outward left, right arm outward right
             const longSleeve = LONG_SLEEVES.includes(outfit);
-            const fore = 56 + (isRight ? (basePose.reachR || 0) * mixP : 0);
+            const fore = 56 + pj(isRight ? 'reachR' : 'reachL');
             g.save();
             g.translate(isRight ? shX : -shX, shY);
             g.rotate(sideSign * upperAngle);
@@ -1838,7 +2080,7 @@
             g.translate(0, 54);
             g.rotate(elbowAngle);
             g.translate(0, fore);
-            const hasProp = isRight && typeof acting.drawHandProp === 'function';
+            const hasProp = isRight && typeof acting.drawHandProp === 'function' && !propOnGround && !handPose.released;
             if (hasProp) {
                 // Keep the held prop upright regardless of arm angle.
                 g.save();
@@ -1871,7 +2113,7 @@
             g.closePath();
         };
         if (outfit === 'dress' || outfit === 'robe' || outfit === 'coat' || outfit === 'lab_coat' || outfit === 'cloak') {
-            const hem = outfit === 'robe' || outfit === 'cloak' ? 128 : outfit === 'dress' ? 78 : 70;
+            const hem = Math.min(outfit === 'robe' || outfit === 'cloak' ? 128 : outfit === 'dress' ? 78 : 70, Math.max(16, lerp(128, 22, clamp(drop / 60, 0, 1))));
             const flare = outfit === 'dress' ? 1.45 : 1.25;
             g.fillStyle = outfit === 'lab_coat' ? '#f1f5f9' : shirt;
             g.strokeStyle = lineInk;
@@ -1948,7 +2190,7 @@
             g.lineWidth = inkW * 0.7;
             g.beginPath();
             g.moveTo(0, -68);
-            g.lineTo(0, outfit === 'coat' || outfit === 'lab_coat' ? 72 : 10);
+            g.lineTo(0, outfit === 'coat' || outfit === 'lab_coat' ? Math.max(10, 72 - drop) : 10);
             g.stroke();
         } else if (outfit === 'hoodie') {
             g.strokeStyle = accent;
@@ -2006,7 +2248,7 @@
 
         // Arms attach over the shoulders; hands that touch the face are drawn after the head.
         const overHead = poseKey === 'hands_on_head';
-        const rightOverHead = overHead || poseKey === 'think';
+        const rightOverHead = overHead || poseKey === 'think' || poseKey === 'facepalm' || poseKey === 'listen';
         if (!overHead) drawArm(false, aL, eL, handPose.handL);
         if (!rightOverHead) drawArm(true, aR, eR, handPose.handR);
 
@@ -2180,18 +2422,26 @@
         g.ellipse(-3, 3.5, pointy ? 2.5 : 4.5, pointy ? 1.4 : 2.2, -0.2, 0, Math.PI * 2);
         g.fill();
         // Happy tongue / mouth
-        if (expr === 'happy' || expr === 'proud') {
+        const petLips = lipSync(acting, t);
+        if (petLips && petLips.open > 0.08) {
+            g.fillStyle = '#3a0e1a';
+            g.lineWidth = inkW * 0.6;
+            g.beginPath();
+            g.ellipse(0, 24, 9 * petLips.width, 2 + petLips.open * 9, 0, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+        } else if (expr === 'happy' || expr === 'proud') {
             g.fillStyle = '#fb7185';
             g.lineWidth = inkW * 0.6;
             g.beginPath();
             g.ellipse(0, 24, 9, 11, 0, 0, Math.PI * 2);
             g.fill();
             g.stroke();
-        } else if (bigEye || expr === 'sneeze' || acting.speaking) {
+        } else if (bigEye || expr === 'sneeze' || (acting.speaking && !petLips)) {
             g.fillStyle = '#3a0e1a';
             g.lineWidth = inkW * 0.6;
             g.beginPath();
-            g.ellipse(0, 24, 9, acting.speaking ? 4 + Math.abs(Math.sin(t * 12)) * 6 : 9, 0, 0, Math.PI * 2);
+            g.ellipse(0, 24, 9, acting.speaking && !petLips ? 4 + Math.abs(Math.sin(t * 12)) * 6 : 9, 0, 0, Math.PI * 2);
             g.fill();
             g.stroke();
         } else {
@@ -2254,7 +2504,7 @@
         list.sort((a, b) => a.u - b.u);
 
         // Carry discrete state forward so a beat that only changes one value keeps the rest.
-        const carried = ['pose', 'expr', 'speaking', 'facing', 'scale', 'showShadow', 'drawHandProp'];
+        const carried = ['pose', 'expr', 'speaking', 'facing', 'scale', 'showShadow', 'drawHandProp', 'speech', 'seat'];
         for (let i = 1; i < list.length; i++) {
             for (const k of carried) if (list[i][k] === undefined && list[i - 1][k] !== undefined) list[i][k] = list[i - 1][k];
         }
@@ -2290,7 +2540,19 @@
             out._poseFrom = fromPose;
             out._poseMix = easeInOut(clamp((rawP - 0.2) / 0.5, 0, 1));
         }
-        for (const k of ['speaking', 'facing', 'showShadow', 'drawHandProp']) {
+        // Time since the current pose began, so built-in actions play from their start.
+        let startIdx = 0;
+        const shown = out.pose;
+        for (let i = 0; i < list.length; i++) {
+            const begin = i === 0 ? 0 : list[i - 1].u + (list[i].u - list[i - 1].u) * 0.2;
+            if (begin > u) break;
+            if (poseOf(list[i].pose) === shown && (i === 0 || poseOf(list[i - 1].pose) !== shown)) startIdx = i;
+        }
+        const beginU = startIdx === 0 ? 0 : list[startIdx - 1].u + (list[startIdx].u - list[startIdx - 1].u) * 0.2;
+        out._poseT = Math.max(0, now - beginU * safeDur);
+        out._poseDur = clamp(safeDur - beginU * safeDur - 0.2, 0.8, 1.6);
+        if (out._poseFrom && ACTION_POSES.includes(toPose)) out._poseMix = easeInOut(clamp((rawP - 0.2) / 0.15, 0, 1));
+        for (const k of ['speaking', 'facing', 'showShadow', 'drawHandProp', 'speech', 'seat']) {
             if (active[k] !== undefined) out[k] = active[k];
         }
         return out;
@@ -2304,6 +2566,8 @@
         drawCharacter,
         drawPet,
         act,
+        setSpeech,
+        speechAt,
         POSES: Object.keys(POSES),
         EXPRS: Object.keys(EXPRS),
         HAIR_STYLES: HAIR_STYLES.slice(),

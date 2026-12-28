@@ -190,6 +190,10 @@ def link_scene_sequence(scenes: list[dict[str, Any]], visual_bible: dict[str, An
     return scenes
 
 
+# One-shot actions settle into a resting pose before the next shot begins.
+_SETTLED_POSES = {"pick_up": "hold_prop", "put_down": "idle", "jump": "idle", "throw": "idle"}
+
+
 def _carry_characters(prev: dict[str, Any], scene: dict[str, Any], chars: list[str]) -> None:
     before_acting = prev["character_acting"]
     acting = scene["character_acting"]
@@ -204,9 +208,11 @@ def _carry_characters(prev: dict[str, Any], scene: dict[str, Any], chars: list[s
         if now is None:
             now = acting[cid] = {"start": dict(before["end"]), "end": dict(before["end"])}
         now["start"] = dict(before["end"])
+        ended = before["end"]["pose"]
+        now["start"]["pose"] = _SETTLED_POSES.get(ended, ended)
         if "facing" not in now and before.get("facing"):
             now["facing"] = before["facing"]
-        if "holds" not in now and before.get("holds") in scene["props"]:
+        if "holds" not in now and before.get("holds") in scene["props"] and ended not in {"put_down", "throw"}:
             now["holds"] = before["holds"]
 
 

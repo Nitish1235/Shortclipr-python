@@ -164,6 +164,13 @@ def align_plan_scenes_to_timestamps(
             if hit is not None:
                 matched_t = max(0.08, min(shot_dur_s - 0.15, hit - shot_start_s))
         scene["trigger_t"] = round(matched_t if matched_t is not None else shot_dur_s * 0.36, 3)
+        speaker = str(scene.get("speaking_character") or "").strip()
+        if speaker and speaker in (scene.get("characters") or []):
+            scene["speech_words"] = [
+                [round(max(0.0, s_f - shot_start_s), 2), round(min(shot_dur_s, e_f - shot_start_s), 2), clean_w[:24]]
+                for s_f, e_f, _b, clean_w in word_times
+                if shot_start_s - 0.05 <= s_f < shot_end_s
+            ][:80]
         cursor = end
     return True
 
