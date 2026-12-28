@@ -110,7 +110,13 @@ class UnifiedPipelineTests(unittest.IsolatedAsyncioTestCase):
         planner.client = SimpleNamespace(
             chat=SimpleNamespace(
                 completions=SimpleNamespace(
-                    create=AsyncMock(side_effect=[_fake_chat_response(stage1_json), _fake_chat_response(stage2_json)])
+                    create=AsyncMock(side_effect=[
+                        _fake_chat_response(json.dumps({"content_mode": "explainer", "narrator_voice": "flux-jack-en", "beats": [
+                            {"text": "Near a black hole, time itself physically slows down for you.", "trigger_word": "slows"},
+                            {"text": "Its immense gravity bends the fabric of spacetime inward, like a funnel.", "trigger_word": "bends"},
+                            {"text": "Cross the horizon, and to an outsider your clock freezes forever.", "trigger_word": "freezes"},
+                        ]})),
+                        _fake_chat_response(stage1_json), _fake_chat_response(stage2_json)])
                 )
             )
         )
@@ -129,10 +135,10 @@ class UnifiedPipelineTests(unittest.IsolatedAsyncioTestCase):
             on_narration_ready=lambda story: tts_payloads.append(story),
         )
 
-        # Exactly 2 LLM calls (Creative Direction + Blueprint), TTS triggered after Stage 1
-        self.assertEqual(planner.client.chat.completions.create.await_count, 2)
+        # Storyline, creative direction and blueprint; TTS starts after creative direction.
+        self.assertEqual(planner.client.chat.completions.create.await_count, 3)
         self.assertEqual(len(tts_payloads), 1)
-        self.assertEqual(plan["planner_version"], "unified-animation-director-v1")
+        self.assertEqual(plan["planner_version"], "unified-visual-language-director-v3")
         self.assertIn("pocket-watch", plan["visual_metaphor"])
 
         # Accent budget capped at max 2 peak accents (shot 2 demoted)

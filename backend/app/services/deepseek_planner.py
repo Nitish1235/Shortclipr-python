@@ -29,7 +29,8 @@ from .visual_languages import (
     normalize_layout_type,
     normalize_visual_language,
 )
-from .voices import catalog_for_prompt, normalize_text_for_tts, resolve_deepgram_voice_id
+from . import storytelling
+from .voices import catalog_for_prompt, resolve_deepgram_voice_id
 
 logger = logging.getLogger(__name__)
 
@@ -282,6 +283,45 @@ class DeepSeekStoryPlanner:
         raise last_error
 
     # ------------------------------------------------------------------
+    # Stage 0: Storyline and spoken script
+    # ------------------------------------------------------------------
+    async def _write_story(
+        self,
+        *,
+        brief: str,
+        duration: int,
+        language: str,
+        target_shots: int,
+        minimum_scenes: int,
+        min_words: int,
+        max_words: int,
+        requested_voice_id: str,
+        optional_hint: str,
+    ) -> dict[str, Any] | None:
+        """Write and check the script on its own; None lets the creative director write it instead."""
+        system_prompt, user_prompt = storytelling.story_prompt(
+            brief, duration, language, target_shots, min_words, max_words, requested_voice_id, optional_hint,
+        )
+        try:
+            data = await self._json_completion(stage="storyline", system_prompt=system_prompt, user_prompt=user_prompt, max_tokens=8192)
+        except Exception as err:
+            logger.warning("deepseek.story.storyline_failed", extra={"error": str(err)[:300]})
+            return None
+        story = storytelling.validate_story(data, target_shots, minimum_scenes, language, requested_voice_id)
+        if story is None:
+            logger.warning("deepseek.story.storyline_invalid")
+            return None
+        issues = storytelling.script_issues(story, target_shots, min_words, max_words)
+        if issues:
+            system_prompt, user_prompt = storytelling.edit_prompt(brief, story, issues, language, min_words, max_words)
+            try:
+                edited = await self._json_completion(stage="script_edit", system_prompt=system_prompt, user_prompt=user_prompt, max_tokens=6144)
+                story = storytelling.apply_edit(story, edited, language, target_shots, min_words, max_words)
+            except Exception as err:
+                logger.warning("deepseek.story.script_edit_failed", extra={"error": str(err)[:300]})
+        return story
+
+    # ------------------------------------------------------------------
     # Stage 1: Unified Creative Director, Visual Metaphor & Spoken Script
     # ------------------------------------------------------------------
     async def _plan_creative_direction(
@@ -297,6 +337,7 @@ class DeepSeekStoryPlanner:
         requested_voice_id: str,
         explicit_style: str | None,
         optional_hint: str,
+        story: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         voices_menu = catalog_for_prompt(language)
         is_ai_auto_voice = (requested_voice_id or "").strip().lower() in {"", "ai_auto", "auto"}
@@ -424,12 +465,21 @@ class DeepSeekStoryPlanner:
             f"TARGET BEATS / SHOTS: {target_shots} | SPOKEN WORD BUDGET: {min_words}-{max_words} words.\n"
             "Create an extraordinary, subtle, visually unforgettable animated short film direction and spoken script."
         )
+        if story is not None:
+            system_prompt = system_prompt.replace(voice_rule, "") + (
+                "\n\nAPPROVED SCRIPT: The storyline, content_mode, spoken lines, speakers and voices are already final. "
+                "Copy each beat's `text`, `speaker`, `voice_id`, `energy` and `trigger_word` exactly and in the same order. "
+                "Spend your effort on staging each line, building on its `shows` note."
+            )
+            user_prompt += f"\nAPPROVED SCRIPT:\n{_compact_json(story)}"
         data = await self._json_completion(
             stage="creative_direction",
             system_prompt=system_prompt,
             user_prompt=user_prompt,
             max_tokens=8192,
         )
+        if story is not None:
+            data = storytelling.lock_script(data, story)
 
         raw_beats = data.get("beats")
         if not isinstance(raw_beats, list) or len(raw_beats) < 3:
@@ -438,19 +488,26 @@ class DeepSeekStoryPlanner:
         content_mode = normalize_content_mode(data.get("content_mode"))
         default_voice = resolve_deepgram_voice_id(requested_voice_id, language)
         beats: list[dict[str, Any]] = []
-        dialogue_segments: list[dict[str, Any]] = []
         spoken_parts: list[str] = []
-        for idx, item in enumerate(raw_beats[:12]):
+        cast_voices: dict[str, str] = {}
+        for member in data.get("voice_cast") if isinstance(data.get("voice_cast"), list) else []:
+            if isinstance(member, dict) and member.get("speaker") and member.get("voice_id"):
+                cast_voices.setdefault(str(member["speaker"]).strip(), resolve_deepgram_voice_id(str(member["voice_id"]).strip(), language))
+        for item in raw_beats[:12]:
             if not isinstance(item, dict):
                 continue
-            text = normalize_text_for_tts(str(item.get("text") or "").strip())
+            text = storytelling.speakable(str(item.get("text") or "").strip(), language)
             if not text:
                 continue
             speaker = str(item.get("speaker") or "narrator").strip() or "narrator"
             raw_vid = str(item.get("voice_id") or "").strip()
-            vid = resolve_deepgram_voice_id(raw_vid or requested_voice_id, language) if is_ai_auto_voice else default_voice
+            if is_ai_auto_voice:
+                # One voice per speaker for the whole film.
+                vid = cast_voices.setdefault(speaker, resolve_deepgram_voice_id(raw_vid or requested_voice_id, language))
+            else:
+                vid = default_voice
             energy = str(item.get("energy") or "curious").strip().lower()
-            trigger_word = str(item.get("trigger_word") or "").strip()
+            trigger_word = storytelling.pick_trigger(text, str(item.get("trigger_word") or "").strip())
             layout_type = normalize_layout_type(item.get("layout_type"), content_mode)
             visual_proof = str(item.get("visual_proof") or item.get("visual_hook") or "").strip()
             raw_labels = item.get("on_screen_labels")
@@ -474,14 +531,8 @@ class DeepSeekStoryPlanner:
                 "visual_proof": visual_proof,
                 "follows_from": str(item.get("follows_from") or "").strip()[:240],
                 "on_screen_labels": on_screen_labels,
+                "story_role": str(item.get("story_role") or ""),
                 "text": text,
-            })
-            dialogue_segments.append({
-                "beat_index": beat_idx,
-                "speaker": speaker,
-                "voice_id": vid,
-                "text": text,
-                "pause_after_ms": 140 if idx < len(raw_beats) - 1 else 0,
             })
             spoken_parts.append(text)
 
@@ -494,6 +545,9 @@ class DeepSeekStoryPlanner:
         if explicit_style and explicit_style in STYLE_IDS:
             style_id = explicit_style
 
+        for beat, role in zip(beats, storytelling.arc_for(content_mode, len(beats)), strict=True):
+            beat["story_role"] = beat["story_role"] or role
+        dialogue_segments = storytelling.delivery(beats, duration)
         distinct_voices = {seg["voice_id"] for seg in dialogue_segments}
         narration_mode = "multi_voice" if len(distinct_voices) > 1 else "single_narrator"
         visual_language = normalize_visual_language(data.get("visual_language"), default="cosmos")
@@ -547,7 +601,9 @@ class DeepSeekStoryPlanner:
             "narration": " ".join(spoken_parts),
             "narration_mode": narration_mode,
             "voice_cast": data.get("voice_cast") if isinstance(data.get("voice_cast"), list) else [],
-            "dialogue_segments": dialogue_segments if narration_mode == "multi_voice" else [],
+            "dialogue_segments": dialogue_segments,
+            "storyline": story["storyline"] if story else {},
+            "story_characters": story["characters"] if story else [],
             "beats": beats,
             "narration_beats": [b["text"] for b in beats],
         }
@@ -608,6 +664,8 @@ class DeepSeekStoryPlanner:
             "and props begin at their previous ending progress. Use `cut` or `match_glide` between these shots.\n"
             "   - `entry_anchors` and `exit_anchors` place each character and prop id at the start and end of the shot. "
             "A returning subject enters where it exited. Keep characters on the same side of the frame across cuts.\n"
+            "   - Follow each beat's `story_role`: `hook` opens on a striking image, `turn` is the sharpest change and a close reaction, "
+            "`payoff` resolves the action, and `ending` settles and can echo the opening image.\n"
             "   - `visual_change` is ONE clear action caused by the spoken line, and `end_state` must differ from `start_state`. "
             "Give each character a new ending pose or expression when they react. `motion_fx` lists only effects that action needs.\n\n"
             "Return STRICT JSON only with this exact schema:\n"
@@ -673,6 +731,8 @@ class DeepSeekStoryPlanner:
             f"TITLE: {creative['title']}\n"
             f"CONTENT MODE: {creative.get('content_mode', 'explainer')}\n"
             f"CORE PREMISE: {creative['core_premise']}\n"
+            f"STORYLINE: {_compact_json(creative.get('storyline') or {})}\n"
+            f"STORY CHARACTERS (reuse these ids): {_compact_json(creative.get('story_characters') or [])}\n"
             f"EVOLVING VISUAL METAPHOR: {creative['visual_metaphor']}\n"
             f"RECURRING SUBJECTS: {_compact_json(creative.get('recurring_subjects') or [])}\n"
             f"{lang_line}\n"
@@ -832,6 +892,20 @@ class DeepSeekStoryPlanner:
                 optional_hint_parts.append(addon_clean[:500])
         optional_hint = " ".join(optional_hint_parts).strip()
 
+        requested_voice_id = str(project.get("voice_id") or "ai_auto")
+        story = await self._write_story(
+            brief=brief,
+            duration=duration,
+            language=language,
+            target_shots=target_shots,
+            minimum_scenes=minimum_scenes,
+            min_words=min_words,
+            max_words=max_words,
+            requested_voice_id=requested_voice_id,
+            optional_hint=optional_hint,
+        )
+        await _report(8)
+
         # Stage 1: Unified Creative Director, Visual Metaphor & Spoken Script
         creative = await self._plan_creative_direction(
             brief=brief,
@@ -841,9 +915,10 @@ class DeepSeekStoryPlanner:
             target_shots=target_shots,
             min_words=min_words,
             max_words=max_words,
-            requested_voice_id=str(project.get("voice_id") or "ai_auto"),
+            requested_voice_id=requested_voice_id,
             explicit_style=explicit_style,
             optional_hint=optional_hint,
+            story=story,
         )
         await _report(18)
 
@@ -931,7 +1006,8 @@ class DeepSeekStoryPlanner:
             ]
 
         return {
-            "planner_version": "unified-visual-language-director-v2",
+            "planner_version": "unified-visual-language-director-v3",
+            "storyline": creative.get("storyline") or {},
             "title": creative["title"],
             "core_premise": creative["core_premise"],
             "content_mode": creative.get("content_mode", "explainer"),
