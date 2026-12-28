@@ -93,16 +93,48 @@ def tokenize(text: str) -> list[str]:
     return out
 
 
-def clean_narration(v: Any) -> str:
+LABELS = {"narrator", "voiceover", "scene", "shot", "beat", "visual", "action", "audio", "sfx"}
+
+
+def clean_narration(v: Any, names: tuple[str, ...] = ()) -> str:
     text = _s(v, 400)
-    text = re.sub(r"\[[^\]]*\]|\([^)]*\)|\*[^*]{1,60}\*", " ", text)
-    text = re.sub(r"^[A-Z][a-z]{1,18}\s*:\s+", "", text.strip())
+    text = re.sub(r"\*\*([^*]+)\*\*", r"\1", text)
+    text = re.sub(r"\[[^\]]*\]|\([^)]*\)|\*[^*]{1,60}\*", " ", text).strip()
+    m = re.match(r"^([^\W\d][\w ]{0,24}?)\s*:\s+", text)
+    if m:
+        lead = m.group(1)
+        if lead.lower() in LABELS or lead.lower() in {n.lower() for n in names}:
+            text = text[m.end():]
+        elif re.fullmatch(r"[A-Z][a-z]{1,18}", lead):
+            # Keep a lead-in such as "Remember:" that the voice engine would drop.
+            text = f"{lead}, {text[m.end():]}"
     text = re.sub(r"[*_`#<>]", "", text)
-    return " ".join(text.split())
+    text = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F]", "", text)
+    text = " ".join(text.split())
+    if len(text) > 1 and text[0] in '"“' and text[-1] in '"”':
+        text = text[1:-1].strip()
+    if text and text.rstrip('"”’\'')[-1:] not in tuple(".!?…。！？।"):
+        text = text.rstrip(",;:—–- ") + ("。" if CJK.search(text) else ".")
+    return text
 
 
 def count_words(text: str) -> int:
+    cjk = len(CJK.findall(text))
+    if cjk:
+        return max(1, round(cjk / 2.2))
     return len(tokenize(text))
+
+
+def script_issues(lines: list[str], c: Checker) -> None:
+    if not lines:
+        return
+    if re.match(r"(?i)(welcome|hello|hey guys|in this video|today we|did you know)\b", lines[0]):
+        c.issue("narration: the opening is a generic introduction; start in the action")
+    if re.search(r"(?i)like and subscribe|smash that|hit the bell", lines[-1]):
+        c.issue("narration: the ending is a generic call to subscribe")
+    for i in range(1, len(lines)):
+        if lines[i].lower() == lines[i - 1].lower():
+            c.issue(f"narration: line {i + 1} repeats the line before it")
 
 
 def validate_concept(data: Any, options: dict) -> tuple[dict, list[str]]:
@@ -123,6 +155,8 @@ def validate_concept(data: Any, options: dict) -> tuple[dict, list[str]]:
         "title": _s(chosen.get("title"), 90, "Untitled"),
         "logline": _s(chosen.get("logline"), 300),
         "hook": _s(chosen.get("hook"), 240),
+        "stakes": _s(chosen.get("stakes"), 240),
+        "turn": _s(chosen.get("turn"), 240),
         "payoff": _s(chosen.get("payoff"), 240),
         "motif": _s(chosen.get("motif"), 160),
         "why": _s(data.get("why"), 300),
@@ -134,6 +168,10 @@ def validate_concept(data: Any, options: dict) -> tuple[dict, list[str]]:
 
 
 MUSIC_FOR = {"story": "warm", "explainer": "bright", "history": "cinematic", "motivation": "uplifting", "promo": "corporate"}
+
+
+def _names(cast: list[dict]) -> tuple[str, ...]:
+    return tuple(x for m in cast for x in (m["id"], m["name"]))
 
 
 def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[str]]:
@@ -239,10 +277,12 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
     set_ids = [s["id"] for s in sets]
     prop_ids = [p["id"] for p in props]
     roles = set(VOCAB["formats"][fmt]["structure"]) | {"hook", "setup", "rising", "mechanism", "turn", "payoff", "ending"}
+    names = _names(cast)
+    by_name = {_id(m["name"], ""): m["id"] for m in cast}
     beats = []
     for i, raw in enumerate(_list(data.get("beats"))[:30]):
         raw = _dict(raw)
-        text = clean_narration(raw.get("narration"))
+        text = clean_narration(raw.get("narration"), names)
         if not text:
             c.issue(f"beats[{i}].narration: missing")
             continue
@@ -264,6 +304,12 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
             c.issue(f"beats[{i}]: nothing is on screen")
             bc = [cast_ids[0]]
         speaker = _id(raw.get("speaker"), "") or None
+        if speaker in ("narrator", "none", "null") and speaker not in cast_ids:
+            speaker = None
+        if speaker and speaker not in cast_ids:
+            speaker = by_name.get(speaker, speaker)
+        if speaker in cast_ids and speaker not in bc and len(bc) < 3:
+            bc.append(speaker)
         if speaker and speaker not in bc:
             c.issue(f"beats[{i}].speaker: '{speaker}' is not in this beat's cast")
             speaker = None
@@ -283,9 +329,13 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
     wlo, whi = word_budget(duration, fmt)
     if not wlo * 0.9 <= words <= whi * 1.1:
         c.issue(f"narration: {words} words; the budget is {wlo} to {whi}")
+    script_issues([b["narration"] for b in beats], c)
     if beats and beats[0]["role"] != "hook":
         c.issue("beats[0].role: the first beat must be the hook")
         beats[0]["role"] = "hook"
+    if len(beats) > 1 and beats[-1]["role"] != "ending":
+        c.issue("beats[-1].role: the last beat must be the ending")
+        beats[-1]["role"] = "ending"
 
     motif = _id(_dict(data.get("motif")).get("prop") or data.get("motif"), "")
     if motif not in prop_ids:
@@ -299,6 +349,7 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
         "format": fmt,
         "look": concept["look"],
         "logline": concept["logline"],
+        "arc": {k: concept.get(k, "") for k in ("hook", "stakes", "turn", "payoff")},
         "palette": palette,
         "music": c.enum(data.get("music"), VOCAB["music_moods"], MUSIC_FOR.get(fmt, "bright"), "music"),
         "music_shift": c.enum(data.get("music_shift"), VOCAB["music_moods"], "", "music_shift", required=False) or None,
@@ -321,7 +372,8 @@ def apply_edit(story: dict, data: Any, duration: int) -> tuple[dict, list[str]]:
     if len(lines) != len(story["beats"]):
         c.issue(f"narration: expected {len(story['beats'])} lines, got {len(lines)}")
         return story, c.issues
-    new = [clean_narration(x) for x in lines]
+    names = _names(story["cast"])
+    new = [clean_narration(x, names) for x in lines]
     if any(not x for x in new):
         c.issue("narration: every line must have text")
         return story, c.issues
@@ -329,6 +381,7 @@ def apply_edit(story: dict, data: Any, duration: int) -> tuple[dict, list[str]]:
     wlo, whi = word_budget(duration, story["format"])
     if not wlo * 0.85 <= words <= whi * 1.1:
         c.issue(f"narration: {words} words; the budget is {wlo} to {whi}")
+    script_issues(new, c)
     out = dict(story)
     out["beats"] = [{**b, "narration": n} for b, n in zip(story["beats"], new)]
     scores = _dict(data.get("scores"))

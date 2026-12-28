@@ -13,7 +13,7 @@ from app.core.config import LUNA_MODEL, get_settings
 from . import ENGINE, VOCAB, parse_options, prompts
 from .compiler import align_words, beat_spans, compile_film, seed_for
 from .voices import cast_voices, catalog, is_auto, narration_payload
-from .schema import apply_edit, validate_choreography, validate_concept, validate_parts, validate_story
+from .schema import apply_edit, count_words, word_budget, validate_choreography, validate_concept, validate_parts, validate_story
 
 logger = logging.getLogger("shortclipr.parallax")
 
@@ -84,6 +84,12 @@ async def run_stage(llm: LLM, stage: str, prompt: tuple[str, str], validate: Cal
     return best
 
 
+def _length_gap(story: dict, duration: int) -> float:
+    lo, hi = word_budget(duration, story["format"])
+    words = sum(count_words(b["narration"]) for b in story["beats"])
+    return max(0, lo - words, words - hi)
+
+
 async def plan_film(project: dict, synthesize: Callable[[dict], Awaitable[list[dict]]],
                     progress: Callable[[int], Awaitable[None]] | None = None, llm: LLM | None = None) -> tuple[dict, dict]:
     """Produce the story document and the compiled film for a project.
@@ -124,7 +130,7 @@ async def plan_film(project: dict, synthesize: Callable[[dict], Awaitable[list[d
     try:
         edited = await run_stage(llm, "editor", prompts.editor_prompt(brief, duration, language, story),
                                  lambda d: apply_edit(story, d, duration), 5000, report)
-        if not report["editor"]["remaining"]:
+        if not report["editor"]["remaining"] or (edited is not story and _length_gap(edited, duration) < _length_gap(story, duration)):
             story = edited
     except Exception:
         logger.warning("parallax.editor_failed", exc_info=True)

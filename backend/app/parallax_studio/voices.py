@@ -67,9 +67,12 @@ def narration_payload(story: dict, casting: dict) -> dict:
         sp = b.get("speaker")
         vid = casting["characters"].get(sp, casting["narrator"]) if sp else casting["narrator"]
         who = sp or "narrator"
+        nxt = story["beats"][i + 1].get("role") if i + 1 < len(story["beats"]) else None
+        pause = 260 if nxt in ("turn", "payoff") else 180
         if segments and segments[-1]["speaker"] == who and segments[-1]["voice_id"] == vid:
             segments[-1]["text"] += " " + b["narration"]
+            segments[-1]["pause_after_ms"] = pause
             continue
-        segments.append({"speaker": who, "voice_id": vid, "text": b["narration"], "pause_after_ms": 140, "beat_index": i})
+        segments.append({"speaker": who, "voice_id": vid, "text": b["narration"], "pause_after_ms": pause, "beat_index": i})
     segments[-1]["pause_after_ms"] = 0
     return {"narration": text, "dialogue_segments": segments, "narration_mode": "multi_voice"}

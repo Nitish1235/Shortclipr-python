@@ -334,3 +334,23 @@ def test_stickman_and_music_vary_per_film(tmp_path):
     one = audio.render_soundtrack(short, tmp_path / "a.wav").read_bytes()
     two = audio.render_soundtrack({**short, "seed": 99}, tmp_path / "b.wav").read_bytes()
     assert one != two
+
+
+def test_storytelling_checks():
+    from app.parallax_studio.schema import clean_narration
+
+    assert clean_narration("Maya: Run now", ("maya",)) == "Run now."
+    assert clean_narration("Remember: seeds need water") == "Remember, seeds need water."
+    concept, _ = validate_concept({**CONCEPT, "concepts": [{**CONCEPT["concepts"][0], "stakes": "the valley", "turn": "water"}, CONCEPT["concepts"][1]]}, OPTS)
+    raw = story_raw()
+    raw["cast"][0]["name"] = "Maya Lee"
+    raw["beats"][0]["narration"] = "Welcome to the story of a seed."
+    raw["beats"][1]["speaker"] = "Maya Lee"
+    raw["beats"][2]["speaker"] = "narrator"
+    raw["beats"][-1]["role"] = "payoff"
+    story, issues = validate_story(raw, concept, 20)
+    assert story["beats"][1]["speaker"] == "maya" and story["beats"][2]["speaker"] is None
+    assert story["beats"][-1]["role"] == "ending"
+    assert any("generic introduction" in i for i in issues)
+    _, user = prompts.editor_prompt("brief", 20, "English", story)
+    assert "the valley" in user and "brave" in user

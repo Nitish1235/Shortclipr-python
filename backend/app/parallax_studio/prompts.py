@@ -18,7 +18,7 @@ from . import VOCAB
 from .rules import RULES, prompt_text
 from .schema import beat_budget, word_budget
 
-PROMPT_VERSION = "parallax-4"
+PROMPT_VERSION = "parallax-5"
 
 
 def _opts(key: str) -> str:
@@ -59,6 +59,8 @@ Choose "stickman" only when the brief asks for stick figures or a simple comic s
 A strong concept:
 - can be told in {duration} seconds with one idea;
 - opens on a striking, moving image in the first second;
+- has clear stakes: something a character wants and could lose, or a question the viewer needs answered;
+- has one turn, the moment the situation changes direction;
 - has a concrete payoff that answers the opening;
 - has one recurring physical motif (an object) that changes meaning by the end;
 - can be shown with characters, places and objects rather than explained with text.
@@ -66,7 +68,7 @@ A strong concept:
 Choose the concept with the clearest visual story. Prefer specific over generic.
 
 Return:
-{{"concepts":[{{"title":"...","format":"...","look":"...","logline":"one sentence","hook":"the opening image and line","payoff":"the closing image","motif":"the object and what it stands for"}}],"chosen":0,"why":"one sentence"}}"""
+{{"concepts":[{{"title":"...","format":"...","look":"...","logline":"one sentence","hook":"the opening image and line","stakes":"what is wanted or unknown","turn":"the moment things change","payoff":"the closing image","motif":"the object and what it stands for"}}],"chosen":0,"why":"one sentence"}}"""
     user = f"Brief: {brief}\nDuration: {duration} seconds\nAspect ratio: {aspect}\nNarration language: {language}"
     return system, user
 
@@ -93,7 +95,8 @@ Let characters speak some lines themselves when dialogue suits the film; in a st
 """
         voice_field, narrator_field = '"voice":"voice_id",', '"narrator_voice":"voice_id",'
     else:
-        voice_text, voice_field, narrator_field = "", "", ""
+        voice_text = "\nDIALOGUE\nOne voice reads every line. Characters may still speak their own lines; keep each one short and clearly theirs.\n"
+        voice_field, narrator_field = "", ""
     variety_text = f"\n- Fresh casting for this film: unless the brief says otherwise, lean toward {variety}." if variety else ""
     look_rules = "\n".join(f"- {r}" for r in RULES["look"])
     if concept.get("look") == "stickman":
@@ -116,8 +119,10 @@ SCRIPT RULES
 - Each beat is one short spoken line, about {fmt['beat_seconds']:.0f} seconds long, that shows one change.
 - The hook starts mid-action with a concrete image. No greetings, no "in this video".
 - The beat right after the hook delivers a small payoff of its own.
+- Follow the concept's stakes, turn and payoff. Each beat is caused by the one before it, linked by "but" or "so" rather than "and then".
+- End on a line that answers the opening. No generic calls to like or subscribe.
 - Every important noun in a beat is a character, a set or a prop listed in that beat.
-- Write for the ear: short sentences, active verbs, no parentheses, no emoji, no stage directions.
+- Write for the ear: short sentences, active verbs, no parentheses, no emoji, no stage directions. End every line with punctuation.
 - Spell out symbols and abbreviations the way they should be spoken.
 - Set "speaker" to a character id only when that character says the line aloud; otherwise null for the narrator. A spoken line is that character's own words, with no name prefix or quotation marks.
 
@@ -175,6 +180,7 @@ Grade each from 0 to 10:
 - hook: does the first line create curiosity immediately?
 - clarity: can a listener follow it once, without seeing it?
 - pacing: does each line move the story forward?
+- causality: does each line follow from the one before it?
 - specificity: concrete nouns and verbs instead of vague claims?
 - payoff: does the ending deliver on the opening?
 - accuracy: are factual claims sound and within the brief?
@@ -184,11 +190,14 @@ Rewrite rules:
 - Total length {wlo} to {whi} words in {language}.
 - {fmt['guidance']}
 - Keep each line in the same speaker's voice: a character's line stays that character speaking.
+- Write for the ear and end every line with punctuation.
 - Keep lines that are already strong.
 
-Return: {{"scores":{{"hook":0,"clarity":0,"pacing":0,"specificity":0,"payoff":0,"accuracy":0}},"narration":["line 1","line 2"]}}"""
+Return: {{"scores":{{"hook":0,"clarity":0,"pacing":0,"causality":0,"specificity":0,"payoff":0,"accuracy":0}},"narration":["line 1","line 2"]}}"""
     beats = [{"role": b["role"], "narration": b["narration"], "set": b["set"], "cast": b["cast"], "props": b["props"], "speaker": b["speaker"]} for b in story["beats"]]
-    return system, f"Brief: {brief}\nBeats: {_dump(beats)}"
+    arc = {"logline": story.get("logline", ""), **(story.get("arc") or {})}
+    cast = [{"id": m["id"], "name": m["name"], "personality": m.get("personality", "")} for m in story["cast"]]
+    return system, f"Brief: {brief}\nStory arc: {_dump(arc)}\nCast: {_dump(cast)}\nBeats: {_dump(beats)}"
 
 
 def prop_prompt(prop: dict, palette: dict, look: str) -> tuple[str, str]:
