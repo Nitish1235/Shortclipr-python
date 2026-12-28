@@ -220,12 +220,7 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
             "voice": _s(raw.get("voice"), 60),
         }
         cast.append(member)
-    if not cast:
-        c.issue("cast: at least one character is required")
-        cast.append({"id": "hero", "name": "Hero", "kind": "human", "species": "dog", "age": "adult", "build": "average",
-                     "skin": SKINS[1], "hair": HAIRS[0], "hair_style": "short", "outfit": "hoodie", "shirt": palette["primary"],
-                     "pants": "#3a4258", "accent": palette["accent"], "accessory": "none", "face_shape": "round", "eyes": "round", "personality": ""})
-        seen.add("hero")
+    # An empty cast is valid when the props carry the film.
 
     sets = []
     for i, raw in enumerate(_list(data.get("sets"))[:4]):
@@ -302,7 +297,10 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
         bp = list(dict.fromkeys(x for x in bp if x in prop_ids))[:5]
         if not bc and not bp:
             c.issue(f"beats[{i}]: nothing is on screen")
-            bc = [cast_ids[0]]
+            if cast_ids:
+                bc = [cast_ids[0]]
+            elif prop_ids:
+                bp = [prop_ids[0]]
         speaker = _id(raw.get("speaker"), "") or None
         if speaker in ("narrator", "none", "null") and speaker not in cast_ids:
             speaker = None

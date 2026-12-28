@@ -18,7 +18,7 @@ from . import VOCAB
 from .rules import RULES, prompt_text
 from .schema import beat_budget, word_budget
 
-PROMPT_VERSION = "parallax-5"
+PROMPT_VERSION = "parallax-6"
 
 
 def _opts(key: str) -> str:
@@ -59,11 +59,15 @@ Choose "stickman" only when the brief asks for stick figures or a simple comic s
 A strong concept:
 - can be told in {duration} seconds with one idea;
 - opens on a striking, moving image in the first second;
-- has clear stakes: something a character wants and could lose, or a question the viewer needs answered;
+- has clear stakes: something the subject wants and could lose, or a question the viewer needs answered. The subject may be a character, an object, or a place;
 - has one turn, the moment the situation changes direction;
 - has a concrete payoff that answers the opening;
 - has one recurring physical motif (an object) that changes meaning by the end;
-- can be shown with characters, places and objects rather than explained with text.
+- can be shown with places and objects, and with characters only when the story needs them, rather than explained with text.
+
+TOPIC
+- If the brief already names a scene, keep those subjects, that place, and that journey. Invent only the missing events: the obstacle, the turn, and the arrival. Do not replace the scene with a different cast or a new destination.
+- If the brief is thin, vague, or badly worded, invent a clear plot, concrete subjects, and a place that still belongs to what the user meant. A thin topic may need a character. A topic that already names its subject does not need an extra person beside it.
 
 Choose the concept with the clearest visual story. Prefer specific over generic.
 
@@ -90,7 +94,7 @@ def director_prompt(brief: str, duration: int, aspect: str, language: str, conce
         voice_text = f"""
 VOICE CASTING
 Choose "narrator_voice" and each character's "voice" from this list. Give every character who speaks a different voice from the narrator and from each other, matched to their age, gender and personality.
-Let characters speak some lines themselves when dialogue suits the film; in a story, give the main characters at least one spoken line each.
+Characters speak only when the topic is a conversation or a spoken line is truly theirs. Otherwise the narrator tells the whole film.
 {menu}
 """
         voice_field, narrator_field = '"voice":"voice_id",', '"narrator_voice":"voice_id",'
@@ -120,7 +124,10 @@ SCRIPT RULES
 - The hook starts mid-action with a concrete image. No greetings, no "in this video".
 - The beat right after the hook delivers a small payoff of its own.
 - Follow the concept's stakes, turn and payoff. Each beat is caused by the one before it, linked by "but" or "so" rather than "and then".
-- End on a line that answers the opening. No generic calls to like or subscribe.
+- End on a line that answers the opening, in the same world the film began. No generic calls to like or subscribe.
+- If the brief already names a scene, every line stays with those subjects and that place. Invent events, not a new plot.
+- If the brief is thin, vague, or badly worded, the invented plot is allowed, and the lines must still be plain and easy to follow.
+- Write for the ear: one clear moment per line. Do not stack two images in one sentence, and do not use packed literary phrasing.
 - Every important noun in a beat is a character, a set or a prop listed in that beat.
 - Write for the ear: short sentences, active verbs, no parentheses, no emoji, no stage directions. End every line with punctuation.
 - Spell out symbols and abbreviations the way they should be spoken.
@@ -128,8 +135,9 @@ SCRIPT RULES
 
 WORLD RULES
 - Ids are short lowercase words with underscores and are unique across cast and props.
-- Cast: 1 to 4 characters, at most 3 in one beat. Design each one for this topic; vary age, build, face, hair and clothing.{variety_text}
-- Sets: 1 to 4 places. Reuse sets; moving between places should mean something.
+- Cast: 0 to 4 characters, at most 3 in one beat. Use no characters when the topic's subject is an object, a place, or a journey and no person is named. A thin topic may invent a character when the story needs one. Never add a presenter or mascot. When there are characters, design each one for this topic; vary age, build, face, hair and clothing.{variety_text}
+- Sets: 1 to 4 places. Reuse sets; moving between places should mean something. Stage the place the story names. Open water is "sea", not a street or a dry room. A shore is "beach".
+- A beat may have no characters when its props carry the action. Every beat still lists the set and the props on screen.
 - Props: 2 to 12 objects. Prefer library kinds. Use kind "custom" only for an object the library lacks (at most 3), and give it a size and a precise description.
 - The motif prop appears in at least two beats, ideally near the start and the end.
 - A prop that stays in a place keeps being listed in the following beats set there.
@@ -187,6 +195,8 @@ Grade each from 0 to 10:
 
 Rewrite rules:
 - Keep each line's meaning tied to the same set, characters and props, so the visuals still match.
+- If the brief already named a scene, keep those subjects and that place. If the brief was thin, keep the invented plot and make the lines plainer.
+- One clear moment per line. No packed literary phrasing.
 - Total length {wlo} to {whi} words in {language}.
 - {fmt['guidance']}
 - Keep each line in the same speaker's voice: a character's line stays that character speaking.
@@ -236,7 +246,7 @@ STAGE 5 — CHOREOGRAPHER
 Turn each beat into blocking, camera shots and actions timed to spoken words. Return one entry per beat, in order.
 
 WORLD
-The world persists. A character or prop stays where it was left until an action moves it. Only give blocking when something first appears in a set or when the scene deliberately resets. {staging}
+The world persists. A character or prop stays where it was left until an action moves it. When a beat has no characters, the prop is the subject: focus the camera on it and give it a visible action. Only give blocking when something first appears in a set or when the scene deliberately resets. {staging}
 marks: {_opts('marks')}
 depths: {_opts('depths')}
 "on" places a small prop on a surface ({", ".join(VOCAB['surfaces'])}). "hidden": true keeps it off screen until an enter or appear action.

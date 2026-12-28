@@ -388,3 +388,41 @@ def test_showcase_scenes_build_and_are_published():
         assert (film["width"], film["height"]) == (960, 540)
         assert (media / f"look-{look.replace('_', '-')}.jpg").is_file()
     assert (media / "hero.mp4").is_file() and (media / "hero.jpg").is_file()
+
+
+def test_named_scene_can_run_without_characters():
+    concept, _ = validate_concept(CONCEPT, OPTS)
+    system, _ = prompts.concept_prompt("A paper boat carries a letter across a stormy sea", 45, "9:16", "English", OPTS)
+    assert "If the brief already names a scene" in system
+    assert "thin, vague, or badly worded" in system
+    director, _ = prompts.director_prompt("A paper boat carries a letter across a stormy sea", 45, "9:16", "English", concept)
+    assert "Cast: 0 to 4 characters" in director
+    assert "Open water is \"sea\"" in director
+    assert "at least one spoken line" not in director
+    raw = {
+        "title": "The Letter", "palette": {"primary": "#1d6f96", "accent": "#f2c14e", "secondary": "#d7f3ff"}, "music": "warm",
+        "motif": {"prop": "boat", "meaning": "the crossing"},
+        "cast": [],
+        "sets": [{"id": "sea", "kind": "sea", "time": "night", "weather": "rain", "tint": "#1d6f96"}],
+        "props": [
+            {"id": "boat", "name": "Paper boat", "kind": "boat", "color": "#f4f0e4", "accent": "#d8c8a0"},
+            {"id": "letter", "name": "Letter", "kind": "letter", "color": "#fff8ea", "accent": "#c45a4a"},
+        ],
+        "beats": [
+            {"role": "hook", "narration": "The paper boat drops into the stormy sea.", "set": "sea", "cast": [], "props": ["boat", "letter"], "speaker": None},
+            {"role": "rising", "narration": "A wave lifts the boat, but the letter stays dry.", "set": "sea", "cast": [], "props": ["boat", "letter"], "speaker": None},
+            {"role": "ending", "narration": "The boat carries the letter across the sea.", "set": "sea", "cast": [], "props": ["boat", "letter"], "speaker": None},
+        ],
+    }
+    story, issues = validate_story(raw, concept, 12)
+    assert story["cast"] == []
+    assert not any("character is required" in i for i in issues)
+    assert story["sets"][0]["kind"] == "sea"
+    choreo, _ = validate_choreography({"beats": [
+        {"shots": [{"size": "wide", "focus": "boat", "move": "push_in"}], "events": [{"at": "boat", "actor": "boat", "do": "pulse"}]},
+        {"shots": [{"size": "medium", "focus": "boat", "move": "drift"}], "events": [{"at": "wave", "actor": "boat", "do": "pulse"}]},
+        {"shots": [{"size": "full", "focus": "letter", "move": "pull_out"}], "events": [{"at": "letter", "actor": "letter", "do": "pulse"}]},
+    ]}, story)
+    film = compile_film(story, choreo, [], 12, "9:16", 7, OPTS)
+    assert film["cast"] == []
+    assert film["shots"][-1]["end"] == 12
