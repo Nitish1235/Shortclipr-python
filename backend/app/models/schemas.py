@@ -10,6 +10,7 @@ AspectRatio = Literal["9:16", "1:1", "16:9"]
 ProjectStatus = Literal["draft", "queued", "planning", "rendering", "complete", "failed", "cancelled"]
 ClipType = Literal[
     "AI Auto",
+    "Parallax Studio",
     # 13 Comic & Cartoon 2D Animation Styles
     "Grotesque / Gross-out Cartoon",
     "Tex Avery / Wild Take Cartoon",

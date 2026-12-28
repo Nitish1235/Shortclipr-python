@@ -1,0 +1,607 @@
+"""Validation and normalization for the Parallax Studio film document.
+
+Each validator returns a usable document plus a list of issues. Issues are fed
+back to the model for a repair; whatever remains is coerced to safe values so
+the compiler always receives a valid document.
+"""
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from . import VOCAB
+
+HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+SKINS = ["#f6d2b8", "#eab48f", "#c98d64", "#a86e4a", "#7d4e33", "#5a3624"]
+HAIRS = ["#2a1c16", "#4a2e1e", "#8a5a2e", "#d9b46a", "#b8482e", "#1c1c24", "#e8e4dc"]
+FURS = {"dog": "#c08a52", "cat": "#e0a060", "rabbit": "#e8e4e0", "bear": "#8a5a3a", "fox": "#e07a3a", "bird": "#5aa0e0", "mouse": "#a8a0a8"}
+
+
+def _s(v: Any, limit: int = 200, default: str = "") -> str:
+    if not isinstance(v, (str, int, float)) or isinstance(v, bool):
+        return default
+    return " ".join(str(v).split())[:limit] or default
+
+
+def _id(v: Any, fallback: str) -> str:
+    s = re.sub(r"[^a-z0-9_]+", "_", _s(v, 40).lower()).strip("_")
+    return s or fallback
+
+
+def _hex(v: Any, default: str) -> str:
+    return v.lower() if isinstance(v, str) and HEX.match(v) else default
+
+
+def _list(v: Any) -> list:
+    return v if isinstance(v, list) else []
+
+
+def _dict(v: Any) -> dict:
+    return v if isinstance(v, dict) else {}
+
+
+def _num(v: Any, lo: float, hi: float, default: float) -> float:
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return default
+    if f != f:
+        return default
+    return max(lo, min(hi, f))
+
+
+class Checker:
+    def __init__(self) -> None:
+        self.issues: list[str] = []
+
+    def issue(self, msg: str) -> None:
+        if len(self.issues) < 40:
+            self.issues.append(msg)
+
+    def enum(self, v: Any, allowed, default: str, where: str, required: bool = True) -> str:
+        key = _s(v, 40).lower().replace(" ", "_").replace("-", "_")
+        if key in allowed:
+            return key
+        if required or v not in (None, ""):
+            self.issue(f"{where}: '{_s(v, 40)}' is not an allowed value")
+        return default
+
+
+def word_budget(duration: int, fmt: str) -> tuple[int, int]:
+    wps = VOCAB["formats"][fmt]["words_per_second"]
+    target = duration * wps
+    return int(target * 0.85), int(target * 1.05)
+
+
+def beat_budget(duration: int, fmt: str) -> tuple[int, int]:
+    n = duration / VOCAB["formats"][fmt]["beat_seconds"]
+    return max(4, round(n * 0.8)), max(5, round(n * 1.2))
+
+
+CJK = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
+
+
+def tokenize(text: str) -> list[str]:
+    """Split narration into timing units; unspaced scripts are cut into short chunks."""
+    out: list[str] = []
+    for chunk in text.split():
+        if CJK.search(chunk) and len(chunk) > 4:
+            for part in re.findall(r".{1,4}[。、！？,.!?]*", chunk):
+                out.append(part)
+        else:
+            out.append(chunk)
+    return out
+
+
+LABELS = {"narrator", "voiceover", "scene", "shot", "beat", "visual", "action", "audio", "sfx"}
+
+
+def clean_narration(v: Any, names: tuple[str, ...] = ()) -> str:
+    text = _s(v, 400)
+    text = re.sub(r"\*\*([^*]+)\*\*", r"\1", text)
+    text = re.sub(r"\[[^\]]*\]|\([^)]*\)|\*[^*]{1,60}\*", " ", text).strip()
+    m = re.match(r"^([^\W\d][\w ]{0,24}?)\s*:\s+", text)
+    if m:
+        lead = m.group(1)
+        if lead.lower() in LABELS or lead.lower() in {n.lower() for n in names}:
+            text = text[m.end():]
+        elif re.fullmatch(r"[A-Z][a-z]{1,18}", lead):
+            # Keep a lead-in such as "Remember:" that the voice engine would drop.
+            text = f"{lead}, {text[m.end():]}"
+    text = re.sub(r"[*_`#<>]", "", text)
+    text = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F]", "", text)
+    text = " ".join(text.split())
+    if len(text) > 1 and text[0] in '"“' and text[-1] in '"”':
+        text = text[1:-1].strip()
+    if text and text.rstrip('"”’\'')[-1:] not in tuple(".!?…。！？।"):
+        text = text.rstrip(",;:—–- ") + ("。" if CJK.search(text) else ".")
+    return text
+
+
+def count_words(text: str) -> int:
+    cjk = len(CJK.findall(text))
+    if cjk:
+        return max(1, round(cjk / 2.2))
+    return len(tokenize(text))
+
+
+def script_issues(lines: list[str], c: Checker) -> None:
+    if not lines:
+        return
+    if re.match(r"(?i)(welcome|hello|hey guys|in this video|today we|did you know)\b", lines[0]):
+        c.issue("narration: the opening is a generic introduction; start in the action")
+    if re.search(r"(?i)like and subscribe|smash that|hit the bell", lines[-1]):
+        c.issue("narration: the ending is a generic call to subscribe")
+    for i in range(1, len(lines)):
+        if lines[i].lower() == lines[i - 1].lower():
+            c.issue(f"narration: line {i + 1} repeats the line before it")
+
+
+def validate_concept(data: Any, options: dict) -> tuple[dict, list[str]]:
+    c = Checker()
+    data = _dict(data)
+    concepts = [x for x in _list(data.get("concepts")) if isinstance(x, dict)]
+    if len(concepts) < 2:
+        c.issue("concepts: provide three candidate concepts")
+    if not concepts:
+        concepts = [{}]
+    idx = int(_num(data.get("chosen"), 0, len(concepts) - 1, 0))
+    chosen = concepts[idx]
+    fmt = options["format"] if options["format"] != "auto" else c.enum(chosen.get("format"), VOCAB["formats"], "story", "concept.format")
+    look = options["look"] if options["look"] != "auto" else c.enum(chosen.get("look"), VOCAB["looks"], "storybook", "concept.look")
+    out = {
+        "format": fmt,
+        "look": look,
+        "title": _s(chosen.get("title"), 90, "Untitled"),
+        "logline": _s(chosen.get("logline"), 300),
+        "hook": _s(chosen.get("hook"), 240),
+        "stakes": _s(chosen.get("stakes"), 240),
+        "turn": _s(chosen.get("turn"), 240),
+        "payoff": _s(chosen.get("payoff"), 240),
+        "motif": _s(chosen.get("motif"), 160),
+        "why": _s(data.get("why"), 300),
+    }
+    for key in ("logline", "hook", "payoff", "motif"):
+        if not out[key]:
+            c.issue(f"concept.{key}: missing")
+    return out, c.issues
+
+
+MUSIC_FOR = {"story": "warm", "explainer": "bright", "history": "cinematic", "motivation": "uplifting", "promo": "corporate"}
+
+
+def _names(cast: list[dict]) -> tuple[str, ...]:
+    return tuple(x for m in cast for x in (m["id"], m["name"]))
+
+
+def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[str]]:
+    c = Checker()
+    data = _dict(data)
+    fmt = concept["format"]
+    pal = _dict(data.get("palette"))
+    palette = {
+        "primary": _hex(pal.get("primary"), "#3d6fd8"),
+        "accent": _hex(pal.get("accent"), "#f2a93b"),
+        "secondary": _hex(pal.get("secondary"), "#4fb39a"),
+    }
+    if any(not HEX.match(str(pal.get(k, ""))) for k in palette):
+        c.issue("palette: primary, accent and secondary must be #rrggbb")
+
+    cast, seen = [], set()
+    for i, raw in enumerate(_list(data.get("cast"))[:4]):
+        raw = _dict(raw)
+        cid = _id(raw.get("id") or raw.get("name"), f"c{i}")
+        if cid in seen:
+            c.issue(f"cast[{i}].id: duplicate '{cid}'")
+            continue
+        seen.add(cid)
+        w = f"cast.{cid}"
+        kind = c.enum(raw.get("kind"), VOCAB["cast_kinds"], "human", f"{w}.kind")
+        species = c.enum(raw.get("species"), VOCAB["species"], "dog", f"{w}.species", required=kind == "animal")
+        age = c.enum(raw.get("age"), VOCAB["ages"], "adult", f"{w}.age", required=kind == "human")
+        member = {
+            "id": cid,
+            "name": _s(raw.get("name"), 40, cid.title()),
+            "kind": kind,
+            "species": species,
+            "age": age,
+            "build": c.enum(raw.get("build"), VOCAB["builds"], "average", f"{w}.build", required=False),
+            "skin": _hex(raw.get("skin"), FURS[species] if kind == "animal" else SKINS[i % len(SKINS)]),
+            "hair": _hex(raw.get("hair"), "#d8d4cc" if age == "elder" else HAIRS[i % len(HAIRS)]),
+            "hair_style": c.enum(raw.get("hair_style"), VOCAB["hair_styles"], "short", f"{w}.hair_style", required=kind == "human"),
+            "outfit": c.enum(raw.get("outfit"), VOCAB["outfits"], "tshirt", f"{w}.outfit", required=kind == "human"),
+            "shirt": _hex(raw.get("shirt"), [palette["primary"], palette["secondary"], palette["accent"], "#c45a7a"][i]),
+            "pants": _hex(raw.get("pants"), "#3a4258"),
+            "accent": _hex(raw.get("accent"), palette["accent"]),
+            "accessory": c.enum(raw.get("accessory") or "none", VOCAB["accessories"], "none", f"{w}.accessory", required=False),
+            "face_shape": c.enum(raw.get("face_shape"), VOCAB["face_shapes"], "round", f"{w}.face_shape", required=False),
+            "eyes": c.enum(raw.get("eyes"), VOCAB["eye_styles"], "round", f"{w}.eyes", required=False),
+            "personality": _s(raw.get("personality"), 160),
+            "voice": _s(raw.get("voice"), 60),
+        }
+        cast.append(member)
+    if not cast:
+        c.issue("cast: at least one character is required")
+        cast.append({"id": "hero", "name": "Hero", "kind": "human", "species": "dog", "age": "adult", "build": "average",
+                     "skin": SKINS[1], "hair": HAIRS[0], "hair_style": "short", "outfit": "hoodie", "shirt": palette["primary"],
+                     "pants": "#3a4258", "accent": palette["accent"], "accessory": "none", "face_shape": "round", "eyes": "round", "personality": ""})
+        seen.add("hero")
+
+    sets = []
+    for i, raw in enumerate(_list(data.get("sets"))[:4]):
+        raw = _dict(raw)
+        sid = _id(raw.get("id") or raw.get("kind"), f"set{i}")
+        if any(s["id"] == sid for s in sets):
+            continue
+        w = f"sets.{sid}"
+        sets.append({
+            "id": sid,
+            "kind": c.enum(raw.get("kind"), VOCAB["sets"], "studio", f"{w}.kind"),
+            "time": c.enum(raw.get("time") or "day", VOCAB["times"], "day", f"{w}.time"),
+            "weather": c.enum(raw.get("weather") or "clear", VOCAB["weather"], "clear", f"{w}.weather"),
+            "tint": _hex(raw.get("tint"), palette["primary"]),
+            "description": _s(raw.get("description"), 200),
+        })
+    if not sets:
+        c.issue("sets: at least one set is required")
+        sets.append({"id": "main", "kind": "studio", "time": "day", "weather": "clear", "tint": palette["primary"], "description": ""})
+
+    props, custom = [], 0
+    for i, raw in enumerate(_list(data.get("props"))[:12]):
+        raw = _dict(raw)
+        pid = _id(raw.get("id") or raw.get("name") or raw.get("kind"), f"p{i}")
+        if pid in seen:
+            c.issue(f"props[{i}].id: '{pid}' is already used")
+            continue
+        seen.add(pid)
+        kind = c.enum(raw.get("kind"), VOCAB["props"], "custom", f"props.{pid}.kind")
+        if kind == "custom":
+            custom += 1
+            if custom > 3:
+                c.issue(f"props.{pid}: at most three custom props; use a library kind")
+                kind = "box"
+        size = VOCAB["props"][kind]
+        if kind == "custom":
+            size = c.enum(raw.get("size") or "small", VOCAB["prop_sizes"], "small", f"props.{pid}.size")
+        props.append({
+            "id": pid,
+            "name": _s(raw.get("name"), 40, pid.replace("_", " ")),
+            "kind": kind,
+            "size": size,
+            "color": _hex(raw.get("color"), [palette["accent"], palette["primary"], palette["secondary"]][i % 3]),
+            "accent": _hex(raw.get("accent"), palette["secondary"] if i % 2 == 0 else palette["accent"]),
+            "description": _s(raw.get("description"), 240),
+        })
+
+    cast_ids = [m["id"] for m in cast]
+    set_ids = [s["id"] for s in sets]
+    prop_ids = [p["id"] for p in props]
+    roles = set(VOCAB["formats"][fmt]["structure"]) | {"hook", "setup", "rising", "mechanism", "turn", "payoff", "ending"}
+    names = _names(cast)
+    by_name = {_id(m["name"], ""): m["id"] for m in cast}
+    beats = []
+    for i, raw in enumerate(_list(data.get("beats"))[:30]):
+        raw = _dict(raw)
+        text = clean_narration(raw.get("narration"), names)
+        if not text:
+            c.issue(f"beats[{i}].narration: missing")
+            continue
+        sid = _id(raw.get("set"), "")
+        if sid not in set_ids:
+            c.issue(f"beats[{i}].set: unknown set '{_s(raw.get('set'), 40)}'")
+            sid = beats[-1]["set"] if beats else set_ids[0]
+        bc = [_id(x, "") for x in _list(raw.get("cast"))]
+        bp = [_id(x, "") for x in _list(raw.get("props"))]
+        for x in bc:
+            if x not in cast_ids:
+                c.issue(f"beats[{i}].cast: unknown character '{x}'")
+        for x in bp:
+            if x not in prop_ids:
+                c.issue(f"beats[{i}].props: unknown prop '{x}'")
+        bc = list(dict.fromkeys(x for x in bc if x in cast_ids))[:3]
+        bp = list(dict.fromkeys(x for x in bp if x in prop_ids))[:5]
+        if not bc and not bp:
+            c.issue(f"beats[{i}]: nothing is on screen")
+            bc = [cast_ids[0]]
+        speaker = _id(raw.get("speaker"), "") or None
+        if speaker in ("narrator", "none", "null") and speaker not in cast_ids:
+            speaker = None
+        if speaker and speaker not in cast_ids:
+            speaker = by_name.get(speaker, speaker)
+        if speaker in cast_ids and speaker not in bc and len(bc) < 3:
+            bc.append(speaker)
+        if speaker and speaker not in bc:
+            c.issue(f"beats[{i}].speaker: '{speaker}' is not in this beat's cast")
+            speaker = None
+        beats.append({
+            "role": c.enum(raw.get("role"), roles, "rising", f"beats[{i}].role"),
+            "narration": text,
+            "set": sid,
+            "cast": bc,
+            "props": bp,
+            "speaker": speaker,
+            "intent": _s(raw.get("intent"), 240),
+        })
+    lo, hi = beat_budget(duration, fmt)
+    if not lo <= len(beats) <= hi:
+        c.issue(f"beats: {len(beats)} beats; write between {lo} and {hi}")
+    words = sum(count_words(b["narration"]) for b in beats)
+    wlo, whi = word_budget(duration, fmt)
+    if not wlo * 0.9 <= words <= whi * 1.1:
+        c.issue(f"narration: {words} words; the budget is {wlo} to {whi}")
+    script_issues([b["narration"] for b in beats], c)
+    if beats and beats[0]["role"] != "hook":
+        c.issue("beats[0].role: the first beat must be the hook")
+        beats[0]["role"] = "hook"
+    if len(beats) > 1 and beats[-1]["role"] != "ending":
+        c.issue("beats[-1].role: the last beat must be the ending")
+        beats[-1]["role"] = "ending"
+
+    motif = _id(_dict(data.get("motif")).get("prop") or data.get("motif"), "")
+    if motif not in prop_ids:
+        c.issue("motif.prop: must name one of the props")
+        motif = prop_ids[0] if prop_ids else None
+    elif sum(motif in b["props"] for b in beats) < 2:
+        c.issue(f"motif.prop: '{motif}' should appear in at least two beats")
+
+    story = {
+        "title": _s(data.get("title"), 90, concept["title"]),
+        "format": fmt,
+        "look": concept["look"],
+        "logline": concept["logline"],
+        "arc": {k: concept.get(k, "") for k in ("hook", "stakes", "turn", "payoff")},
+        "palette": palette,
+        "music": c.enum(data.get("music"), VOCAB["music_moods"], MUSIC_FOR.get(fmt, "bright"), "music"),
+        "music_shift": c.enum(data.get("music_shift"), VOCAB["music_moods"], "", "music_shift", required=False) or None,
+        "stick_style": c.enum(data.get("stick_style"), VOCAB["stick_styles"], "", "stick_style", required=False) or None,
+        "motif": {"prop": motif, "meaning": _s(_dict(data.get("motif")).get("meaning"), 160, concept["motif"])},
+        "narrator_voice": _s(data.get("narrator_voice"), 60),
+        "cast": cast,
+        "sets": sets,
+        "props": props,
+        "beats": beats,
+    }
+    return story, c.issues
+
+
+def apply_edit(story: dict, data: Any, duration: int) -> tuple[dict, list[str]]:
+    """Apply the script editor's rewritten narration, one line per beat."""
+    c = Checker()
+    data = _dict(data)
+    lines = _list(data.get("narration"))
+    if len(lines) != len(story["beats"]):
+        c.issue(f"narration: expected {len(story['beats'])} lines, got {len(lines)}")
+        return story, c.issues
+    names = _names(story["cast"])
+    new = [clean_narration(x, names) for x in lines]
+    if any(not x for x in new):
+        c.issue("narration: every line must have text")
+        return story, c.issues
+    words = sum(count_words(x) for x in new)
+    wlo, whi = word_budget(duration, story["format"])
+    if not wlo * 0.85 <= words <= whi * 1.1:
+        c.issue(f"narration: {words} words; the budget is {wlo} to {whi}")
+    script_issues(new, c)
+    out = dict(story)
+    out["beats"] = [{**b, "narration": n} for b, n in zip(story["beats"], new)]
+    scores = _dict(data.get("scores"))
+    out["review"] = {k: _num(v, 0, 10, 0) for k, v in scores.items() if isinstance(k, str)}
+    return out, c.issues
+
+
+SHAPES = {"rect", "ellipse", "triangle", "line", "star", "polygon"}
+MOTIONS = {"none", "spin", "swing", "bob", "pulse", "slide"}
+
+
+def validate_parts(data: Any, prop: dict) -> tuple[list[dict], list[str]]:
+    c = Checker()
+    parts = []
+    for i, raw in enumerate(_list(_dict(data).get("parts"))[:24]):
+        raw = _dict(raw)
+        shape = c.enum(raw.get("shape"), SHAPES, "rect", f"parts[{i}].shape")
+        part = {
+            "name": _s(raw.get("name"), 30, f"part{i}"),
+            "shape": shape,
+            "x": _num(raw.get("x"), 0, 100, 0),
+            "y": _num(raw.get("y"), 0, 100, 0),
+            "w": _num(raw.get("w"), 1, 100, 10),
+            "h": _num(raw.get("h"), 1, 100, 10),
+            "color": _hex(raw.get("color"), prop["color"]),
+            "rotate": _num(raw.get("rotate"), -180, 180, 0),
+            "round": _num(raw.get("round"), 0, 0.5, 0.15),
+            "thickness": _num(raw.get("thickness"), 1, 20, 5),
+            "motion": c.enum(raw.get("motion") or "none", MOTIONS, "none", f"parts[{i}].motion"),
+        }
+        if shape == "polygon":
+            pts = [_num(v, 0, 100, 50) for v in _list(raw.get("points"))[:40]]
+            pts = pts[: len(pts) // 2 * 2]
+            if len(pts) < 6:
+                c.issue(f"parts[{i}].points: a polygon needs at least three points")
+                continue
+            part["points"] = pts
+            xs, ys = pts[0::2], pts[1::2]
+            part.update(x=min(xs), y=min(ys), w=max(1, max(xs) - min(xs)), h=max(1, max(ys) - min(ys)))
+        parts.append(part)
+    if len(parts) < 3:
+        c.issue("parts: draw the object from at least three named parts")
+        return [], c.issues
+    # Normalize so the drawing fills the box and rests on the floor.
+    x0 = min(p["x"] for p in parts); x1 = max(p["x"] + p["w"] for p in parts)
+    y0 = min(p["y"] for p in parts); y1 = max(p["y"] + p["h"] for p in parts)
+    span = max(x1 - x0, y1 - y0, 1)
+    if span < 40:
+        c.issue("parts: the object should fill most of the 0..100 box")
+    k = 96 / span
+    ox = 50 - (x0 + x1) / 2 * k
+    oy = 100 - y1 * k
+    for p in parts:
+        p["x"] = round(p["x"] * k + ox, 2); p["y"] = round(p["y"] * k + oy, 2)
+        p["w"] = round(p["w"] * k, 2); p["h"] = round(p["h"] * k, 2)
+        if "points" in p:
+            p["points"] = [round(v * k + (oy if j % 2 else ox), 2) for j, v in enumerate(p["points"])]
+    return parts, c.issues
+
+
+def norm_word(w: str) -> str:
+    return re.sub(r"[^\w']+", "", w.lower())
+
+
+def find_word(tokens: list[str], at: Any, start: int = 0) -> int | None:
+    """Resolve an event anchor to a word index within the beat."""
+    if isinstance(at, (int, float)) and not isinstance(at, bool):
+        return int(max(0, min(len(tokens) - 1, at)))
+    target = [norm_word(x) for x in tokenize(_s(at, 60))]
+    target = [x for x in target if x]
+    if not target:
+        return None
+    normed = [norm_word(t) for t in tokens]
+    for begin in (start, 0):
+        for i in range(begin, len(normed)):
+            if normed[i:i + len(target)] == target:
+                return i
+    for i, t in enumerate(normed):
+        if t and (t.startswith(target[0]) or target[0].startswith(t)) and min(len(t), len(target[0])) >= 3:
+            return i
+    return None
+
+
+def validate_choreography(data: Any, story: dict) -> tuple[list[dict], list[str]]:
+    c = Checker()
+    raw_beats = _list(_dict(data).get("beats"))
+    if len(raw_beats) != len(story["beats"]):
+        c.issue(f"beats: expected {len(story['beats'])} entries, got {len(raw_beats)}")
+    props = {p["id"]: p for p in story["props"]}
+    out = []
+    for i, beat in enumerate(story["beats"]):
+        raw = _dict(raw_beats[i]) if i < len(raw_beats) else {}
+        w = f"beats[{i}]"
+        tokens = tokenize(beat["narration"])
+        cast, objs = set(beat["cast"]), set(beat["props"])
+        everyone = cast | objs
+
+        blocking = {}
+        for b in _list(raw.get("blocking")):
+            b = _dict(b)
+            bid = _id(b.get("id"), "")
+            if bid not in everyone:
+                c.issue(f"{w}.blocking: '{bid}' is not in this beat")
+                continue
+            on = _id(b.get("on"), "") or None
+            if on and (on not in objs or props[on]["kind"] not in VOCAB["surfaces"]):
+                c.issue(f"{w}.blocking.{bid}.on: '{on}' is not a surface in this beat")
+                on = None
+            blocking[bid] = {
+                "mark": c.enum(b.get("mark"), VOCAB["marks"], "center", f"{w}.blocking.{bid}.mark"),
+                "depth": c.enum(b.get("depth") or "middle", VOCAB["depths"], "middle", f"{w}.blocking.{bid}.depth"),
+                "on": on,
+                "hidden": bool(b.get("hidden")),
+            }
+
+        shots = []
+        rule = VOCAB["rules"]["roles"].get(beat["role"]) or VOCAB["rules"]["roles"]["rising"]
+        for j, s in enumerate(_list(raw.get("shots"))[:3]):
+            s = _dict(s)
+            focus = _id(s.get("focus"), "")
+            if focus not in everyone and focus != "all":
+                c.issue(f"{w}.shots[{j}].focus: '{focus}' is not in this beat")
+                focus = beat["speaker"] or (beat["cast"] or beat["props"])[0]
+            at = 0 if j == 0 else find_word(tokens, s.get("at"))
+            if at is None:
+                c.issue(f"{w}.shots[{j}].at: '{_s(s.get('at'), 40)}' is not in the narration")
+                continue
+            shots.append({
+                "at": at,
+                "size": c.enum(s.get("size"), VOCAB["shot_sizes"], rule["size"], f"{w}.shots[{j}].size"),
+                "focus": focus,
+                "move": c.enum(s.get("move"), VOCAB["camera_moves"], rule["moves"][0], f"{w}.shots[{j}].move"),
+                "angle": c.enum(s.get("angle"), VOCAB["camera_angles"], "", f"{w}.shots[{j}].angle", required=False) or None,
+                "transition": c.enum(s.get("transition") or "cut", VOCAB["transitions"], "cut", f"{w}.shots[{j}].transition"),
+            })
+        if not shots:
+            c.issue(f"{w}.shots: at least one shot is required")
+            shots.append({"at": 0, "size": rule["size"], "focus": beat["speaker"] or (beat["cast"] or beat["props"])[0],
+                          "move": rule["moves"][i % len(rule["moves"])], "angle": rule["angle"], "transition": "cut"})
+
+        events, cursor = [], 0
+        for j, e in enumerate(_list(raw.get("events"))[:10]):
+            e = _dict(e)
+            ew = f"{w}.events[{j}]"
+            at = find_word(tokens, e.get("at"), cursor)
+            if at is None:
+                c.issue(f"{ew}.at: '{_s(e.get('at'), 40)}' is not in the narration")
+                at = cursor
+            cursor = max(cursor, at)
+            actor = _id(e.get("actor"), "")
+            do = _s(e.get("do"), 30).lower()
+            target = _id(e.get("target"), "") or None
+            value = _s(e.get("value"), 40)
+            to = _s(e.get("to"), 20).lower() or None
+            if target and target not in everyone:
+                c.issue(f"{ew}.target: '{target}' is not in this beat")
+                target = None
+            if to and to not in VOCAB["marks"]:
+                c.issue(f"{ew}.to: '{to}' is not a mark")
+                to = None
+            ev = {"at": at, "actor": actor, "do": do, "target": target, "value": value.lower(), "to": to}
+            if do == "effect":
+                ev["value"] = c.enum(value, VOCAB["effects"], "", f"{ew}.value")
+                ev["target"] = target or (actor if actor in everyone else None)
+                if not ev["value"] or not ev["target"]:
+                    continue
+                if ev["value"] in ("flow", "connect") and (actor not in everyone or actor == ev["target"]):
+                    c.issue(f"{ew}: {ev['value']} needs a different actor and target")
+                    ev["value"] = "highlight"
+            elif do == "label":
+                text = _s(e.get("value"), 28)
+                if not text:
+                    continue
+                ev["value"] = text
+                ev["target"] = target or (actor if actor in everyone else None)
+            elif actor in cast:
+                if do not in VOCAB["actions"]:
+                    c.issue(f"{ew}.do: '{do}' is not a character action")
+                    continue
+                if do == "pose":
+                    ev["value"] = c.enum(value, VOCAB["poses"], "idle", f"{ew}.value")
+                elif do == "feel":
+                    ev["value"] = c.enum(value, VOCAB["emotions"], "neutral", f"{ew}.value")
+                elif do in ("move", "run") and not to and not target:
+                    c.issue(f"{ew}: {do} needs `to` or `target`")
+                    continue
+                elif do in ("pick_up", "use", "sit_on") and target not in objs:
+                    c.issue(f"{ew}: {do} needs a prop target")
+                    continue
+                elif do == "pick_up" and props[target]["size"] not in ("handheld", "small"):
+                    c.issue(f"{ew}: '{target}' is too big to pick up")
+                    ev["do"] = "use"
+                elif do == "sit_on" and props[target]["kind"] not in VOCAB["seats"]:
+                    c.issue(f"{ew}: '{target}' is not a seat")
+                    ev.update(do="pose", value="sit")
+                elif do == "give" and (target not in cast or target == actor):
+                    c.issue(f"{ew}: give needs another character as target")
+                    continue
+                elif do == "face" and not target:
+                    continue
+            elif actor in objs:
+                if do not in VOCAB["prop_actions"]:
+                    c.issue(f"{ew}.do: '{do}' is not a prop action")
+                    continue
+                if do == "move" and not to and not target:
+                    c.issue(f"{ew}: move needs `to` or `target`")
+                    continue
+            else:
+                c.issue(f"{ew}.actor: '{actor}' is not in this beat")
+                continue
+            events.append(ev)
+        if not events:
+            c.issue(f"{w}.events: add at least one visible action")
+        events.sort(key=lambda x: x["at"])
+
+        expect = []
+        for x in _list(raw.get("expect"))[:4]:
+            x = _dict(x)
+            xid, state = _id(x.get("id"), ""), _s(x.get("state"), 40).lower()
+            if xid in everyone and state:
+                expect.append({"id": xid, "state": state})
+        out.append({"blocking": blocking, "shots": shots, "events": events, "expect": expect})
+    return out, c.issues

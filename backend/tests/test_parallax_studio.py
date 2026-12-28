@@ -1,0 +1,356 @@
+import asyncio
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from app.parallax_studio import CLIP_TYPE, ROOT, VOCAB, is_parallax, parse_options, prompts
+from app.parallax_studio.compiler import align_words, compile_film
+from app.parallax_studio.pipeline import plan_film
+from app.parallax_studio.schema import apply_edit, find_word, validate_choreography, validate_concept, validate_parts, validate_story
+
+OPTS = {"format": "auto", "look": "auto", "captions": True, "sound": True}
+CONCEPT = {"concepts": [
+    {"title": "The Last Seed", "format": "story", "look": "storybook", "logline": "A girl saves the last seed.",
+     "hook": "A seed glows in the dark.", "payoff": "A tree fills the sky.", "motif": "the seed"},
+    {"title": "Other", "format": "story", "look": "noir", "logline": "x", "hook": "x", "payoff": "x", "motif": "x"}],
+    "chosen": 0, "why": "clear"}
+
+
+def story_raw():
+    lines = [
+        ("hook", "One tiny seed was all that remained.", "home", ["maya"], ["seed", "table"]),
+        ("setup", "Maya picked it up and held it close.", "home", ["maya"], ["seed", "table"]),
+        ("rising", "She ran outside into the grey field.", "field", ["maya", "bolt"], ["seed"]),
+        ("turn", "Bolt the robot poured the last water.", "field", ["maya", "bolt"], ["seed", "can"]),
+        ("payoff", "A giant tree burst into the sky.", "field", ["maya", "bolt"], ["tree"]),
+        ("ending", "And the whole valley turned green again.", "field", ["maya", "bolt"], ["tree"]),
+    ]
+    return {
+        "title": "The Last Seed", "palette": {"primary": "#3d6fd8", "accent": "#f2a93b", "secondary": "#4fb39a"}, "music": "warm",
+        "motif": {"prop": "seed", "meaning": "hope"},
+        "cast": [
+            {"id": "maya", "name": "Maya", "kind": "human", "age": "child", "build": "slim", "skin": "#c98d64", "hair": "#2a1c16",
+             "hair_style": "braids", "outfit": "overalls", "shirt": "#e05a4a", "pants": "#3a5a8a", "accent": "#f2c14e",
+             "accessory": "none", "face_shape": "round", "eyes": "round", "personality": "brave"},
+            {"id": "bolt", "name": "Bolt", "kind": "robot", "shirt": "#8aa0b8", "accent": "#5ae0c0", "personality": "loyal"},
+        ],
+        "sets": [{"id": "home", "kind": "home", "time": "night", "weather": "clear", "tint": "#3d6fd8"},
+                 {"id": "field", "kind": "meadow", "time": "dawn", "weather": "fireflies", "tint": "#4fb39a"}],
+        "props": [{"id": "seed", "name": "Seed", "kind": "seed", "color": "#8a5a3a", "accent": "#f2c14e"},
+                  {"id": "table", "name": "Table", "kind": "table", "color": "#a0703a", "accent": "#f2c14e"},
+                  {"id": "can", "name": "Watering can", "kind": "custom", "size": "handheld", "color": "#5aa0e0", "accent": "#ffffff", "description": "a watering can"},
+                  {"id": "tree", "name": "Tree", "kind": "tree", "color": "#4f9a55", "accent": "#f2c14e"}],
+        "beats": [{"role": r, "narration": n, "set": s, "cast": c, "props": p, "speaker": None, "intent": "change"} for r, n, s, c, p in lines],
+    }
+
+
+def choreo_raw():
+    return {"beats": [
+        {"blocking": [{"id": "maya", "mark": "left"}, {"id": "table", "mark": "right"}, {"id": "seed", "mark": "right", "on": "table"}],
+         "shots": [{"size": "wide", "focus": "maya", "move": "push_in"}],
+         "events": [{"at": "One", "actor": "seed", "do": "glow"}, {"at": "seed", "actor": "maya", "do": "feel", "value": "surprised"}]},
+        {"shots": [{"size": "medium", "focus": "maya", "move": "drift"}],
+         "events": [{"at": "picked", "actor": "maya", "do": "pick_up", "target": "seed"}, {"at": "close", "actor": "maya", "do": "feel", "value": "happy"}],
+         "expect": [{"id": "seed", "state": "held_by:maya"}]},
+        {"shots": [{"size": "full", "focus": "all", "move": "pan_right", "transition": "whip"}],
+         "events": [{"at": "ran", "actor": "maya", "do": "run", "to": "center"}, {"at": "field", "actor": "bolt", "do": "pose", "value": "wave"}]},
+        {"shots": [{"size": "medium", "focus": "bolt", "move": "orbit"}],
+         "events": [{"at": "Bolt", "actor": "maya", "do": "put_down"}, {"at": "poured", "actor": "bolt", "do": "use", "target": "can"},
+                    {"at": "water", "do": "effect", "value": "flow", "actor": "can", "target": "seed"}]},
+        {"blocking": [{"id": "tree", "mark": "center", "depth": "back", "hidden": True}],
+         "shots": [{"size": "wide", "focus": "tree", "move": "rise"}],
+         "events": [{"at": "tree", "actor": "tree", "do": "appear"}, {"at": "burst", "do": "effect", "value": "burst", "target": "tree"},
+                    {"at": "sky", "actor": "maya", "do": "pose", "value": "cheer"}]},
+        {"shots": [{"size": "close", "focus": "maya", "move": "pull_out"}],
+         "events": [{"at": "valley", "do": "effect", "value": "confetti", "target": "maya"}, {"at": "green", "do": "label", "value": "Hope", "target": "tree"}]},
+    ]}
+
+
+PARTS = {"parts": [{"name": "body", "shape": "rect", "x": 20, "y": 40, "w": 50, "h": 60, "color": "#5aa0e0"},
+                   {"name": "spout", "shape": "line", "x": 70, "y": 70, "w": 25, "h": 1, "color": "#5aa0e0", "thickness": 8},
+                   {"name": "handle", "shape": "ellipse", "x": 30, "y": 20, "w": 30, "h": 25, "color": "#3a70b0"}]}
+
+
+def timestamps(story):
+    out, t = [], 0.1
+    for b in story["beats"]:
+        for w in b["narration"].split():
+            out.append({"word": w.strip(".,"), "start": t, "end": t + 0.3})
+            t += 0.36
+        t += 0.3
+    return out
+
+
+def built(aspect="9:16"):
+    concept, _ = validate_concept(CONCEPT, OPTS)
+    story, issues = validate_story(story_raw(), concept, 20)
+    assert issues == []
+    story["props"][2]["parts"], _ = validate_parts(PARTS, story["props"][2])
+    choreo, issues = validate_choreography(choreo_raw(), story)
+    assert issues == []
+    return story, compile_film(story, choreo, timestamps(story), 20, aspect, 42, OPTS)
+
+
+def test_options_and_detection():
+    assert is_parallax({"clip_type": CLIP_TYPE})
+    assert not is_parallax({"clip_type": "Story"})
+    o = parse_options("Parallax Studio|format:explainer|look:noir|captions:off|sound:on")
+    assert o == {"format": "explainer", "look": "noir", "captions": False, "sound": True}
+    assert parse_options("Parallax Studio|format:bogus")["format"] == "auto"
+
+
+def test_prompts_only_offer_engine_vocabulary():
+    concept, _ = validate_concept(CONCEPT, OPTS)
+    system, _ = prompts.director_prompt("brief", 20, "9:16", "English", concept)
+    for k in VOCAB["sets"]:
+        assert k in system
+    story, _ = built()
+    system, _ = prompts.choreographer_prompt(story, "9:16", [3.0] * 6)
+    for group in ("actions", "poses", "prop_actions", "effects", "camera_moves"):
+        for k in VOCAB[group]:
+            assert k in system
+
+
+def test_validation_reports_and_coerces():
+    concept, _ = validate_concept(CONCEPT, OPTS)
+    raw = story_raw()
+    raw["sets"][0]["kind"] = "moonbase"
+    raw["beats"][0]["cast"] = ["ghost"]
+    story, issues = validate_story(raw, concept, 20)
+    assert any("moonbase" in i for i in issues) and any("ghost" in i for i in issues)
+    assert story["sets"][0]["kind"] == "studio"
+    choreo, issues = validate_choreography({"beats": []}, story)
+    assert len(choreo) == len(story["beats"]) and issues
+    film = compile_film(story, choreo, [], 20, "9:16", 1, OPTS)
+    assert film["shots"][-1]["end"] == 20
+
+
+def test_word_anchor_and_alignment():
+    assert find_word(["Maya", "picked", "it", "up."], "up") == 3
+    assert find_word(["a", "b"], "zzz") is None
+    beats = [{"narration": "Hello there world"}]
+    words, tempo = align_words(beats, [{"word": "hello", "start": 0, "end": 0.5}, {"word": "world", "start": 1, "end": 1.5}], 10)
+    assert words[0][1]["s"] == 0.5 and tempo == 1.0
+    _, tempo = align_words(beats, [{"word": w, "start": i * 4, "end": i * 4 + 3} for i, w in enumerate("hello there world".split())], 10)
+    assert tempo > 1.0
+
+
+@pytest.mark.parametrize("aspect", ["9:16", "1:1", "16:9"])
+def test_compiled_film(aspect):
+    story, film = built(aspect)
+    assert film["checks"]["issues"] == [], film["checks"]
+    assert film["shots"][0]["start"] == 0 and film["shots"][-1]["end"] == 20
+    for cap in film["captions"]:
+        assert any(s["start"] - 0.01 <= cap["s"] and cap["e"] <= s["end"] + 0.01 for s in film["shots"])
+    assert film["sound"]["cues"]
+    held = [e for e in film["actors"]["maya"]["events"] if e["k"] == "hold"]
+    assert held and held[0]["prop"] == "seed"
+    json.dumps(film)
+
+
+def test_faces_differ_per_video():
+    story, film = built()
+    choreo, _ = validate_choreography(choreo_raw(), story)
+    other = compile_film(story, choreo, timestamps(story), 20, "9:16", 7, OPTS)
+    assert film["cast"][0]["face"] != other["cast"][0]["face"]
+    assert film["cast"][0]["dna"] != other["cast"][0]["dna"]
+
+
+def test_editor_rejects_wrong_length():
+    story, _ = built()
+    same, issues = apply_edit(story, {"narration": ["x"]}, 20)
+    assert same is story and issues
+
+
+def test_pipeline_end_to_end():
+    calls = []
+
+    async def llm(stage, system, user, max_tokens):
+        calls.append(stage)
+        if stage == "concept":
+            return CONCEPT
+        if stage == "director":
+            bad = story_raw()
+            bad["music"] = "jazz"
+            return bad
+        if stage == "director.repair":
+            return story_raw()
+        if stage == "editor":
+            return {"scores": {"hook": 8}, "narration": [b["narration"] for b in story_raw()["beats"]]}
+        if stage.startswith("prop."):
+            return PARTS
+        if stage.startswith("choreographer"):
+            return choreo_raw()
+        raise AssertionError(stage)
+
+    async def synth(text):
+        return timestamps(story_raw())
+
+    project = {"id": "p1", "brief": "A girl saves the last seed", "duration_seconds": 20, "aspect_ratio": "9:16",
+               "language": "English", "clip_type": CLIP_TYPE, "visual_style": "Parallax Studio|format:auto"}
+    doc, film = asyncio.run(plan_film(project, synth, llm=llm))
+    assert "director.repair" in calls and doc["music"] == "warm"
+    assert film["props"][2]["kind"] == "custom" and film["props"][2]["parts"]
+    assert film["engine"] == "parallax-studio"
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node missing")
+def test_runtime_covers_vocabulary():
+    rt = ROOT / "runtime"
+    js = "".join(f"require({json.dumps(str(rt / f))});" for f in ("core.js", "sets.js", "props.js", "rig.js", "characters.js", "film.js"))
+    js += "const v=require(%s);const P=Parallax;" % json.dumps(str(ROOT / "vocabulary.json"))
+    js += "const miss=Object.keys(v.props).filter(k=>k!=='custom'&&!P.props.kinds.includes(k));"
+    js += "const poses=Object.keys(v.poses).filter(k=>k!=='idle'&&P.rig.poseOf(k)==='idle');"
+    js += "const emo=v.emotions.filter(k=>k!=='neutral'&&(P.emotion(k)===P.emotion('neutral')||P.rig.exprOf(k)==='neutral'));"
+    js += "console.log(JSON.stringify([miss,poses,emo]));"
+    out = subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout
+    assert json.loads(out) == [[], [], []]
+
+
+def test_job_adapter_and_render_validation(monkeypatch, tmp_path):
+    from app.models.schemas import CreateProjectRequest
+    from app.parallax_studio import jobs
+    from app.parallax_studio.audio import render_soundtrack
+    from app.parallax_studio.renderer import validate_film
+    from app.services.credits import estimate_credits
+    from app.services.drawn_by_code_renderer import NonRetryableRenderError
+
+    req = CreateProjectRequest(brief="A girl saves the last seed", clip_type=CLIP_TYPE, visual_style="Parallax Studio|format:story")
+    assert estimate_credits(req.clip_type, 30, req.visual_style) == 30
+    story, film = built()
+
+    async def fake_plan(project, synth, progress):
+        stamps, _ = await synth("hello")
+        assert stamps
+        await progress(50)
+        return {**story, "narration": "hello"}, film
+
+    monkeypatch.setattr(jobs, "plan_film", fake_plan)
+    saved, seen = {}, []
+
+    async def synth(text):
+        return "a.mp3", "t.json", json.dumps(timestamps(story)).encode()
+
+    async def save(**kw):
+        saved.update(kw)
+
+    async def progress(p):
+        seen.append(p)
+
+    project = {"id": "p", "duration_seconds": 20, "clip_type": CLIP_TYPE}
+    plan, program, scenes, a, t = asyncio.run(jobs.plan_job(project, {}, None, synth, save, progress, None))
+    assert plan["scenes"] and scenes[0]["complexity"] == "medium" and (a, t) == ("a.mp3", "t.json")
+    assert all(10 <= p < 48 for p in seen)
+    validate_film(scenes[0]["film"], "9:16", 20)
+    with pytest.raises(NonRetryableRenderError):
+        validate_film(scenes[0]["film"], "16:9", 20)
+    again = asyncio.run(jobs.plan_job(project, {**saved, "audio_object": "a.mp3", "timestamps_object": "t.json"}, None, None, None, None, None))
+    assert again[1]["film"]["seed"] == film["seed"]
+    assert render_soundtrack({**film, "duration": 2}, tmp_path / "s.wav").stat().st_size > 1000
+
+
+def test_voice_casting():
+    from app.parallax_studio.voices import cast_voices, catalog, narration_payload
+    from app.services.voices import catalog_for_prompt, language_code
+
+    story, _ = built()
+    story["beats"][1]["speaker"] = "maya"
+    story["beats"][3]["speaker"] = "bolt"
+    story["narrator_voice"] = "flux-jack-en"
+    story["cast"][0]["voice"] = "flux-jack-en"
+    casting = cast_voices(story, "ai_auto", "English (US)", 1)
+    assert casting["narrator"] == "flux-jack-en" and casting["mode"] == "multi_voice"
+    assert len({casting["narrator"], *casting["characters"].values()}) == 3
+    payload = narration_payload(story, casting)
+    assert [s["speaker"] for s in payload["dialogue_segments"]] == ["narrator", "maya", "narrator", "bolt", "narrator"]
+    assert " ".join(s["text"] for s in payload["dialogue_segments"]) == payload["narration"]
+
+    fixed = cast_voices(story, "flux-kit-en", "English (US)", 1)
+    assert narration_payload(story, fixed)["voice_id"] == "flux-kit-en"
+    assert {v["id"] for v in catalog("Spanish")} == {"aura-2-celeste-es", "aura-2-diana-es", "aura-2-javier-es"}
+    assert language_code("German") == "de" and language_code("Dutch") == "nl"
+    assert any(v["id"].endswith("-es") for v in catalog_for_prompt("Spanish"))
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg missing")
+def test_mp3_join_without_ffmpeg(tmp_path):
+    from app.services.voices import join_mp3, mp3_frames
+
+    clip = tmp_path / "c.mp3"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=300:duration=1",
+                    "-ar", "24000", "-ac", "1", "-b:a", "48k", str(clip)], check=True)
+    data = clip.read_bytes()
+    one = sum(d for _, d in mp3_frames(data))
+    joined, starts = join_mp3([(data, 140), (data, 0)])
+    assert starts[0] == 0 and abs(starts[1] - (one + 0.14)) < 0.03
+    assert abs(sum(d for _, d in mp3_frames(joined)) - (starts[1] + one)) < 1e-6
+
+
+def test_visual_rules():
+    from app.parallax_studio.rules import RuleBook, separate_colors, stagger
+    book = RuleBook()
+    a = {"move": "snap_zoom", "size": "close", "angle": "dutch"}
+    book.camera(a, "turn", False, None, False)
+    b = {"move": "snap_zoom", "size": "close", "angle": "dutch"}
+    book.camera(b, "turn", False, None, False)
+    assert a["move"] == "snap_zoom" and a["angle"] == "dutch"
+    assert b["move"] != "snap_zoom" and b["angle"] == "eye"
+    c = {"move": "drift", "size": "full", "angle": None}
+    book.camera(c, "rising", True, "sad", False)
+    assert c["move"] == "follow" and c["angle"] == "high"
+    evs = stagger([(1.0, {"actor": "a", "do": "pose"}), (1.0, {"actor": "b", "do": "pose"})], 4.0)
+    assert evs[1][0] > evs[0][0]
+    cast = [{"shirt": "#e05a4a"}, {"shirt": "#e05a4a"}]
+    separate_colors(cast)
+    assert cast[0]["shirt"] != cast[1]["shirt"]
+
+    story, film = built()
+    assert any(e["k"] == "emotion" and e["emotion"] == "surprised" for e in film["actors"]["bolt"]["events"])
+    story["look"] = "stickman"
+    choreo, _ = validate_choreography(choreo_raw(), story)
+    stick = compile_film(story, choreo, timestamps(story), 20, "9:16", 42, OPTS)
+    assert stick["shots"][1]["transition"] == "glide"
+    assert all(len(c["words"]) <= 2 for c in stick["captions"])
+    assert "WHEN TO USE WHAT" in prompts.choreographer_prompt(story, "9:16", [3.0] * 6)[0]
+
+
+def test_stickman_and_music_vary_per_film(tmp_path):
+    import random
+    from app.parallax_studio import audio
+    from app.parallax_studio.compiler import SFX, build_cast, build_sticks
+    story, film = built()
+    a, b = build_cast(story, random.Random(1)), build_cast(story, random.Random(2))
+    build_sticks(story, a, random.Random(1))
+    build_sticks(story, b, random.Random(2))
+    assert a[0]["stick"] != b[0]["stick"]
+    assert a[0]["stick"]["style"] == a[1]["stick"]["style"]
+    assert set(audio.MOODS) == set(VOCAB["music_moods"]) - {"none"}
+    bank = audio.sfx_bank(1)
+    assert set(SFX.values()) | set(audio.MATERIAL.values()) <= set(bank)
+    short = {**film, "duration": 3.0, "shots": [{**film["shots"][0], "end": 3.0}]}
+    one = audio.render_soundtrack(short, tmp_path / "a.wav").read_bytes()
+    two = audio.render_soundtrack({**short, "seed": 99}, tmp_path / "b.wav").read_bytes()
+    assert one != two
+
+
+def test_storytelling_checks():
+    from app.parallax_studio.schema import clean_narration
+
+    assert clean_narration("Maya: Run now", ("maya",)) == "Run now."
+    assert clean_narration("Remember: seeds need water") == "Remember, seeds need water."
+    concept, _ = validate_concept({**CONCEPT, "concepts": [{**CONCEPT["concepts"][0], "stakes": "the valley", "turn": "water"}, CONCEPT["concepts"][1]]}, OPTS)
+    raw = story_raw()
+    raw["cast"][0]["name"] = "Maya Lee"
+    raw["beats"][0]["narration"] = "Welcome to the story of a seed."
+    raw["beats"][1]["speaker"] = "Maya Lee"
+    raw["beats"][2]["speaker"] = "narrator"
+    raw["beats"][-1]["role"] = "payoff"
+    story, issues = validate_story(raw, concept, 20)
+    assert story["beats"][1]["speaker"] == "maya" and story["beats"][2]["speaker"] is None
+    assert story["beats"][-1]["role"] == "ending"
+    assert any("generic introduction" in i for i in issues)
+    _, user = prompts.editor_prompt("brief", 20, "English", story)
+    assert "the valley" in user and "brave" in user

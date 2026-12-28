@@ -1,0 +1,735 @@
+{
+  "formats": {
+    "story": {
+      "label": "Story",
+      "beat_seconds": 3.4,
+      "words_per_second": 2.3,
+      "structure": [
+        "hook",
+        "setup",
+        "rising",
+        "turn",
+        "payoff",
+        "ending"
+      ],
+      "guidance": "Tell one small story with a clear want, an obstacle and a change. Show the want with a physical object or place. Each beat changes the situation. The ending echoes the opening image, changed."
+    },
+    "explainer": {
+      "label": "Explainer",
+      "beat_seconds": 3.0,
+      "words_per_second": 2.4,
+      "structure": [
+        "hook",
+        "setup",
+        "mechanism",
+        "mechanism",
+        "payoff",
+        "ending"
+      ],
+      "guidance": "Answer one surprising question. Turn each idea into a visible object, action or comparison. Use only well-established facts and say so plainly when something is uncertain. End with the one thing the viewer should remember."
+    },
+    "history": {
+      "label": "History",
+      "beat_seconds": 3.4,
+      "words_per_second": 2.3,
+      "structure": [
+        "hook",
+        "setup",
+        "rising",
+        "turn",
+        "payoff",
+        "ending"
+      ],
+      "guidance": "Open on the most dramatic true moment, then show how it came about. Use real names, places and dates only when they are well established. Close on why it still matters."
+    },
+    "motivation": {
+      "label": "Motivation",
+      "beat_seconds": 3.2,
+      "words_per_second": 2.2,
+      "structure": [
+        "hook",
+        "setup",
+        "rising",
+        "turn",
+        "payoff",
+        "ending"
+      ],
+      "guidance": "Follow one person through a concrete struggle. Use specific actions over slogans. The payoff is a visible change in that person."
+    },
+    "promo": {
+      "label": "Promo",
+      "beat_seconds": 2.8,
+      "words_per_second": 2.4,
+      "structure": [
+        "hook",
+        "setup",
+        "mechanism",
+        "payoff",
+        "ending"
+      ],
+      "guidance": "Show the problem, then the product or idea solving it. Use only claims present in the brief. Never invent prices, statistics or testimonials. End with a short call to action."
+    }
+  },
+  "looks": {
+    "storybook": {
+      "label": "Storybook",
+      "ink": 2.2,
+      "shade": 0.16,
+      "grain": 0.05,
+      "vignette": 0.22,
+      "bounce": 0.7,
+      "haze": 0.55
+    },
+    "bold_comic": {
+      "label": "Bold comic",
+      "ink": 4.0,
+      "shade": 0.22,
+      "grain": 0.03,
+      "vignette": 0.16,
+      "bounce": 0.5,
+      "haze": 0.4,
+      "setInk": 1.8
+    },
+    "flat_modern": {
+      "label": "Flat modern",
+      "ink": 0.0,
+      "shade": 0.14,
+      "grain": 0.02,
+      "vignette": 0.12,
+      "bounce": 0.85,
+      "haze": 0.5
+    },
+    "paper_cut": {
+      "label": "Paper cut",
+      "ink": 0.0,
+      "shade": 0.1,
+      "grain": 0.09,
+      "vignette": 0.2,
+      "bounce": 0.75,
+      "haze": 0.45,
+      "paper": true
+    },
+    "noir": {
+      "label": "Noir",
+      "ink": 2.6,
+      "shade": 0.32,
+      "grain": 0.08,
+      "vignette": 0.42,
+      "bounce": 0.9,
+      "haze": 0.6
+    },
+    "stickman": {
+      "label": "Stickman",
+      "ink": 3.6,
+      "shade": 0.12,
+      "grain": 0.03,
+      "vignette": 0.14,
+      "bounce": 0.6,
+      "haze": 0.45,
+      "setInk": 2.4
+    }
+  },
+  "sets": {
+    "meadow": "outdoor",
+    "forest": "outdoor",
+    "city": "outdoor",
+    "village": "outdoor",
+    "desert": "outdoor",
+    "beach": "outdoor",
+    "mountains": "outdoor",
+    "snow": "outdoor",
+    "space": "outdoor",
+    "underwater": "outdoor",
+    "jungle": "outdoor",
+    "ruins": "outdoor",
+    "home": "indoor",
+    "kitchen": "indoor",
+    "bedroom": "indoor",
+    "office": "indoor",
+    "classroom": "indoor",
+    "lab": "indoor",
+    "shop": "indoor",
+    "cafe": "indoor",
+    "castle": "indoor",
+    "factory": "indoor",
+    "hospital": "indoor",
+    "stage": "indoor",
+    "studio": "indoor",
+    "cave": "indoor"
+  },
+  "times": [
+    "dawn",
+    "day",
+    "sunset",
+    "night"
+  ],
+  "weather": [
+    "clear",
+    "rain",
+    "snow",
+    "wind",
+    "fog",
+    "embers",
+    "fireflies",
+    "dust",
+    "bubbles",
+    "sparkles",
+    "leaves"
+  ],
+  "cast_kinds": [
+    "human",
+    "robot",
+    "creature",
+    "animal"
+  ],
+  "species": [
+    "dog",
+    "cat",
+    "rabbit",
+    "bear",
+    "fox",
+    "bird",
+    "mouse"
+  ],
+  "ages": [
+    "child",
+    "teen",
+    "adult",
+    "elder"
+  ],
+  "builds": [
+    "slim",
+    "average",
+    "broad",
+    "round"
+  ],
+  "hair_styles": [
+    "short",
+    "long",
+    "curly",
+    "bun",
+    "ponytail",
+    "spiky",
+    "bob",
+    "bald",
+    "afro",
+    "braids",
+    "wavy"
+  ],
+  "outfits": [
+    "tshirt",
+    "hoodie",
+    "jacket",
+    "suit",
+    "dress",
+    "robe",
+    "labcoat",
+    "overalls",
+    "armor",
+    "sweater",
+    "uniform",
+    "apron"
+  ],
+  "accessories": [
+    "none",
+    "glasses",
+    "cap",
+    "hat",
+    "crown",
+    "headband",
+    "scarf",
+    "headphones",
+    "beard",
+    "backpack",
+    "helmet",
+    "bowtie"
+  ],
+  "face_shapes": [
+    "round",
+    "oval",
+    "square",
+    "heart",
+    "long"
+  ],
+  "eye_styles": [
+    "round",
+    "almond",
+    "dot",
+    "wide"
+  ],
+  "poses": {
+    "idle": "standing relaxed",
+    "talk": "gesturing while speaking",
+    "point": "pointing at the target",
+    "wave": "waving hello or goodbye",
+    "cheer": "both arms up in celebration",
+    "think": "hand on chin, considering",
+    "shrug": "shoulders up, palms out",
+    "surprised": "leaning back, hands up",
+    "sad": "slumped, head down",
+    "angry": "fists clenched, leaning forward",
+    "scared": "cowering with hands near face",
+    "laugh": "laughing with bouncing shoulders",
+    "present": "open palm showing something",
+    "hold": "holding a prop in front",
+    "reach": "reaching toward the target",
+    "sit": "sitting down",
+    "kneel": "kneeling on one knee",
+    "crouch": "crouching low",
+    "jump": "jumping once",
+    "clap": "clapping",
+    "arms_crossed": "arms folded",
+    "push": "pushing forward with both hands",
+    "work": "working with both hands",
+    "phone": "looking at a phone in hand",
+    "bow": "bowing",
+    "dance": "dancing",
+    "facepalm": "hand over face",
+    "listen": "leaning in to listen",
+    "throw": "throwing once",
+    "nod": "nodding yes",
+    "shake_head": "shaking head no",
+    "hands_on_hips": "hands on hips, confident",
+    "hands_up": "both hands raised",
+    "hands_on_head": "clutching the head in dismay",
+    "look_around": "looking around the room",
+    "sit_floor": "sitting cross-legged on the floor",
+    "pull": "pulling something toward oneself"
+  },
+  "emotions": [
+    "neutral",
+    "happy",
+    "excited",
+    "sad",
+    "angry",
+    "surprised",
+    "scared",
+    "confused",
+    "proud",
+    "worried",
+    "determined",
+    "tired",
+    "smug"
+  ],
+  "props": {
+    "table": "furniture",
+    "chair": "furniture",
+    "sofa": "furniture",
+    "desk": "furniture",
+    "bed": "furniture",
+    "shelf": "furniture",
+    "counter": "furniture",
+    "phone": "handheld",
+    "laptop": "small",
+    "book": "handheld",
+    "cup": "handheld",
+    "bottle": "handheld",
+    "ball": "handheld",
+    "coin": "handheld",
+    "money": "handheld",
+    "key": "handheld",
+    "letter": "handheld",
+    "map": "handheld",
+    "gift": "small",
+    "box": "small",
+    "bag": "small",
+    "lightbulb": "handheld",
+    "heart": "handheld",
+    "star": "handheld",
+    "trophy": "handheld",
+    "clock": "small",
+    "gear": "small",
+    "plant": "small",
+    "tree": "large",
+    "rock": "medium",
+    "flower": "small",
+    "apple": "handheld",
+    "cake": "small",
+    "pizza": "small",
+    "sword": "handheld",
+    "shield": "handheld",
+    "crown": "handheld",
+    "flag": "medium",
+    "sign": "medium",
+    "door": "large",
+    "house": "large",
+    "car": "large",
+    "bike": "medium",
+    "rocket": "large",
+    "boat": "large",
+    "plane": "medium",
+    "robot_arm": "medium",
+    "screen": "medium",
+    "tv": "medium",
+    "camera": "handheld",
+    "microphone": "handheld",
+    "guitar": "medium",
+    "globe": "small",
+    "planet": "medium",
+    "sun": "medium",
+    "moon": "medium",
+    "cloud": "medium",
+    "fire": "small",
+    "water_drop": "handheld",
+    "lightning": "handheld",
+    "magnet": "handheld",
+    "battery": "handheld",
+    "flask": "handheld",
+    "microscope": "small",
+    "telescope": "medium",
+    "brain": "small",
+    "dna": "medium",
+    "atom": "small",
+    "pill": "handheld",
+    "lock": "handheld",
+    "chest": "small",
+    "ladder": "medium",
+    "bridge": "large",
+    "mountain": "large",
+    "volcano": "large",
+    "factory": "large",
+    "tower": "large",
+    "satellite": "medium",
+    "computer": "small",
+    "chart": "medium",
+    "document": "handheld",
+    "pencil": "handheld",
+    "hammer": "handheld",
+    "wrench": "handheld",
+    "umbrella": "medium",
+    "lamp": "medium",
+    "candle": "handheld",
+    "basket": "small",
+    "barrel": "medium",
+    "crate": "small",
+    "tent": "large",
+    "egg": "handheld",
+    "seed": "handheld",
+    "leaf": "handheld",
+    "fish": "handheld",
+    "bird": "handheld",
+    "bug": "handheld",
+    "cell": "small",
+    "virus": "small",
+    "eye": "small",
+    "hand": "handheld",
+    "question": "handheld",
+    "check": "handheld",
+    "arrow": "small",
+    "target": "small",
+    "scale": "small",
+    "hourglass": "handheld",
+    "compass": "handheld",
+    "anchor": "small",
+    "wheel": "small",
+    "pipe": "medium",
+    "solar_panel": "medium",
+    "wind_turbine": "large",
+    "train": "large",
+    "bus": "large",
+    "robot_toy": "small",
+    "game_controller": "handheld",
+    "headphones": "handheld",
+    "speaker": "small",
+    "shopping_cart": "medium",
+    "ticket": "handheld",
+    "medal": "handheld",
+    "dumbbell": "handheld",
+    "shoe": "handheld",
+    "hat": "handheld",
+    "glasses": "handheld",
+    "custom": "small"
+  },
+  "prop_sizes": {
+    "handheld": 0.2,
+    "small": 0.38,
+    "medium": 0.7,
+    "furniture": 0.62,
+    "large": 1.25
+  },
+  "prop_actions": {
+    "appear": "pops into view",
+    "disappear": "shrinks away",
+    "move": "travels to another mark",
+    "grow": "gets bigger",
+    "shrink": "gets smaller",
+    "spin": "spins around",
+    "shake": "shakes",
+    "bounce": "bounces",
+    "float": "rises and floats",
+    "fall": "drops to the ground",
+    "glow": "lights up",
+    "activate": "turns on or opens",
+    "deactivate": "turns off or closes",
+    "break": "breaks apart",
+    "fill": "fills up or progresses",
+    "pulse": "pulses for attention",
+    "wobble": "wobbles"
+  },
+  "effects": {
+    "sparkle": "sparkles around the target",
+    "burst": "a burst of lines",
+    "smoke": "a puff of smoke",
+    "rings": "expanding signal rings",
+    "flow": "dots travelling from the actor to the target",
+    "connect": "a line drawn from the actor to the target",
+    "highlight": "a ring highlighting the target",
+    "confetti": "falling confetti",
+    "question": "a question mark above the target",
+    "exclaim": "an exclamation mark above the target",
+    "hearts": "hearts rising",
+    "sweat": "a sweat drop",
+    "idea": "a lightbulb above the target",
+    "zzz": "sleep marks",
+    "impact": "an impact flash with camera shake",
+    "speed": "speed lines",
+    "spotlight": "dims everything except the target"
+  },
+  "shot_sizes": {
+    "wide": 1.0,
+    "full": 1.18,
+    "medium": 1.5,
+    "close": 2.05,
+    "insert": 2.4
+  },
+  "camera_moves": {
+    "drift": "slow gentle drift; calm setup and explanation",
+    "push_in": "moves closer; rising tension, focus, a realization",
+    "pull_out": "moves back; reveals context, isolation, endings",
+    "pan_left": "slides left; going back, setbacks, something on the left",
+    "pan_right": "slides right; progress, travel, something on the right",
+    "rise": "rises upward; triumph, scale, something tall",
+    "descend": "moves downward; a fall, defeat, arriving somewhere",
+    "orbit": "swings around the subject with strong parallax; a showcase or payoff",
+    "follow": "tracks the subject as it moves",
+    "snap_zoom": "quick zoom; shock or a twist, at most twice per film",
+    "hold": "nearly still; reading a label or a calm explanation"
+  },
+  "transitions": [
+    "cut",
+    "glide",
+    "whip",
+    "fade",
+    "iris",
+    "slide",
+    "flash",
+    "zoom"
+  ],
+  "marks": {
+    "far_left": -0.72,
+    "left": -0.38,
+    "center": 0.0,
+    "right": 0.38,
+    "far_right": 0.72
+  },
+  "depths": {
+    "back": 1.0,
+    "middle": 0.5,
+    "front": 0.0
+  },
+  "music_moods": {
+    "bright": "upbeat and optimistic",
+    "calm": "slow and gentle",
+    "tense": "suspense and danger",
+    "playful": "bouncy and comedic",
+    "epic": "grand and heroic",
+    "mysterious": "curious and strange",
+    "warm": "heartfelt and cosy",
+    "sad": "melancholy",
+    "uplifting": "inspiring and hopeful",
+    "lofi": "relaxed and modern",
+    "retro": "chiptune, games and nostalgia",
+    "funky": "groovy and confident",
+    "cinematic": "dramatic history and big reveals",
+    "corporate": "clean and polished for promos",
+    "whimsical": "fairy-tale and magical",
+    "none": "no music"
+  },
+  "actions": {
+    "move": "walk to the mark in `to`",
+    "run": "run to the mark in `to`",
+    "enter": "walk in from off screen to the mark in `to`",
+    "exit": "walk off screen",
+    "pose": "take the pose named in `value`",
+    "feel": "change emotion to `value`",
+    "face": "turn toward `target`",
+    "pick_up": "walk to `target` prop and pick it up",
+    "put_down": "set the held prop down, optionally on `target`",
+    "give": "hand the held prop to `target` character",
+    "throw": "throw the held prop toward `target` or the mark in `to`",
+    "sit_on": "walk to `target` seat and sit",
+    "use": "reach out and activate `target` prop"
+  },
+  "seats": {
+    "chair": 0.5,
+    "sofa": 0.4,
+    "bed": 0.4
+  },
+  "surfaces": {
+    "table": 0.68,
+    "desk": 0.68,
+    "counter": 0.78,
+    "bed": 0.4,
+    "sofa": 0.4
+  },
+  "coverage": {
+    "establish": [
+      "wide",
+      "medium",
+      "close"
+    ],
+    "dialogue": [
+      "medium",
+      "close",
+      "medium"
+    ],
+    "reveal": [
+      "close",
+      "wide"
+    ],
+    "action": [
+      "full",
+      "medium",
+      "close"
+    ],
+    "detail": [
+      "medium",
+      "insert",
+      "close"
+    ],
+    "emotion": [
+      "medium",
+      "close"
+    ],
+    "finale": [
+      "close",
+      "wide"
+    ]
+  },
+  "camera_angles": {
+    "eye": "level with the subject; the default",
+    "low": "looking up; power, confidence, a threat",
+    "high": "looking down; weakness, smallness, an overview",
+    "dutch": "tilted frame; unease or chaos, rarely"
+  },
+  "rules": {
+    "roles": {
+      "hook": {
+        "size": "medium",
+        "moves": [
+          "push_in",
+          "snap_zoom"
+        ],
+        "angle": "eye",
+        "why": "grab attention at once"
+      },
+      "setup": {
+        "size": "wide",
+        "moves": [
+          "drift",
+          "pan_right"
+        ],
+        "angle": "eye",
+        "why": "show where we are"
+      },
+      "rising": {
+        "size": "full",
+        "moves": [
+          "push_in",
+          "follow",
+          "pan_right"
+        ],
+        "angle": "eye",
+        "why": "build momentum"
+      },
+      "mechanism": {
+        "size": "medium",
+        "moves": [
+          "hold",
+          "drift"
+        ],
+        "angle": "eye",
+        "why": "keep the idea readable"
+      },
+      "turn": {
+        "size": "close",
+        "moves": [
+          "snap_zoom",
+          "push_in"
+        ],
+        "angle": "dutch",
+        "why": "mark the twist"
+      },
+      "payoff": {
+        "size": "full",
+        "moves": [
+          "orbit",
+          "rise",
+          "pull_out"
+        ],
+        "angle": "low",
+        "why": "celebrate the result"
+      },
+      "ending": {
+        "size": "wide",
+        "moves": [
+          "pull_out",
+          "drift"
+        ],
+        "angle": "eye",
+        "why": "release and close"
+      }
+    },
+    "angles_by_emotion": {
+      "proud": "low",
+      "determined": "low",
+      "angry": "low",
+      "sad": "high",
+      "scared": "high",
+      "worried": "high"
+    },
+    "reactions": {
+      "appear": "surprised",
+      "break": "surprised",
+      "grow": "surprised",
+      "fall": "surprised",
+      "burst": "surprised",
+      "impact": "scared",
+      "confetti": "happy",
+      "cheer": "happy"
+    },
+    "motion": [
+      "One main action at a time; others react a moment later.",
+      "Something changes every 2 to 3 seconds.",
+      "Spread actions across the whole beat instead of stacking them at the start.",
+      "Let a big moment settle for half a second before the next one.",
+      "Use at most one effect per beat, and save impact and confetti for the turn and payoff."
+    ],
+    "camera": [
+      "Every camera move has a reason tied to the beat.",
+      "Do not repeat the same move on consecutive shots.",
+      "Follow a character who walks or runs across the frame.",
+      "Use glide inside a set for a smooth continuous feel; use cut for a sudden change.",
+      "Keep dutch angles and snap zooms rare."
+    ],
+    "look": [
+      "Backgrounds stay muted; characters and the key prop carry the strongest colour.",
+      "Give each character one clear identity colour that differs from the sets.",
+      "Use the accent colour only on what matters most.",
+      "Pick a set with room for the action and a fitting time of day for the mood."
+    ],
+    "graphics": [
+      "Labels are one to three words and stay on screen long enough to read.",
+      "Use highlight, connect or flow to explain; use sparkle or burst to celebrate.",
+      "Keep text away from faces."
+    ]
+  },
+  "stick_styles": {
+    "classic": "pure line body with a round head; minimal and funny",
+    "bean": "round white head and a soft bean-shaped body; story shorts",
+    "blocky": "squared head and a boxy body; games and tech",
+    "doodle": "wobbly hand-drawn lines; sketchy and playful",
+    "chunky": "thick limbs and a sturdy body; bold and energetic",
+    "noodle": "tall, bendy limbs and a narrow body; quirky"
+  }
+}
