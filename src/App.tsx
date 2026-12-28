@@ -948,6 +948,9 @@ const landingTargetOptions = [
   { value: 'landing_hero_background', label: 'Hero Background Loop (10s Auto-Loop)' },
   { value: 'screening_only', label: 'Studio Screening Room Only' },
 ] as const
+const retiredLandingLabels: Record<string, string> = {
+  landing_hero_clip: 'Gallery Featured 9:16 Card',
+}
 
 function AdminJobVideoCard({
   job,
@@ -1006,7 +1009,7 @@ function AdminJobVideoCard({
   const badges: string[] = []
   if (showcaseClip?.published) badges.push('Screening Room')
   assignedSlots.forEach(slot => {
-    const label = landingTargetOptions.find(opt => opt.value === slot)?.label.split(' (')[0]
+    const label = landingTargetOptions.find(opt => opt.value === slot)?.label.split(' (')[0] || retiredLandingLabels[slot]
     if (label) badges.push(label)
   })
 
