@@ -1134,7 +1134,7 @@ function AdminPage({
   const visibleJobs=jobs.filter(job=>{
     const matchesText=`${job.title} ${job.ownerEmail} ${job.ownerName} ${job.clipType}`.toLowerCase().includes(jobFilter.toLowerCase())
     if(!matchesText)return false
-    const isPlaced=Boolean(clips.find(c=>c.sourceProjectId===job.id&&c.landingVisible)||landingAssets.some(a=>a.title===job.title))
+    const isPlaced=Boolean(clips.find(c=>c.sourceProjectId===job.id&&c.landingVisible)||landingAssets.some(a=>a.title===job.title.slice(0,100).trim()))
     if(jobScope==='vertical')return job.aspectRatio==='9:16'
     if(jobScope==='placed')return isPlaced
     if(jobScope==='unplaced')return !isPlaced
@@ -1189,7 +1189,7 @@ function AdminPage({
             <div className="placement-map-grid">
               <button type="button" className="placement-route" onClick={()=>onSelectSection('jobs')}><span>Play &amp; Assign</span><b>Video History</b><p>Watch generated 9:16 clips and place any clip into landing showcase sections.</p><small>Open Video History ↗</small></button>
               <button type="button" className="placement-route" onClick={()=>onSelectSection('library')}><span>Upload &amp; Curate</span><b>Video Library</b><p>Upload MP4s directly and toggle public gallery or Studio screening visibility.</p><small>Open Video Library ↗</small></button>
-              <button type="button" className="placement-route" onClick={()=>onSelectSection('sections')}><span>Hero &amp; Workflow</span><b>Landing Sections</b><p>Manage hero featured clip, background loop, workflow output, and clip-type visuals.</p><small>Open Landing Sections ↗</small></button>
+              <button type="button" className="placement-route" onClick={()=>onSelectSection('sections')}><span>Hero &amp; Workflow</span><b>Landing Sections</b><p>Manage hero side videos, featured clip, background loop, workflow output, and clip-type visuals.</p><small>Open Landing Sections ↗</small></button>
               <button type="button" className="placement-route" onClick={()=>onSelectSection('thumbnails')}><span>6-Card Strip</span><b>Landing Thumbnails</b><p>Customize the 6 moving 9:16 portrait cards in the Action Gallery strip.</p><small>Open Thumbnails ↗</small></button>
               <button type="button" className="placement-route" onClick={()=>onSelectSection('assets')}><span>68 SEO Pages</span><b>Public Page Assets</b><p>Swap shared artwork across all public SEO pages with revision history.</p><small>Open Page Assets ↗</small></button>
               <button type="button" className="placement-route" onClick={()=>onSelectSection('prompts')}><span>AI Direction</span><b>Format Prompts</b><p>Customize aesthetic, story planner, and Canvas 2D directives per visual format.</p><small>Open Format Prompts ↗</small></button>
@@ -1227,7 +1227,7 @@ function AdminPage({
             <div className="admin-job-cards">
               {visibleJobs.map(job=>{
                 const currentClip=clips.find(clip=>clip.sourceProjectId===job.id)
-                const assignedSlots=landingAssets.filter(asset=>asset.title===job.title).map(asset=>asset.slot)
+                const assignedSlots=landingAssets.filter(asset=>asset.title===job.title.slice(0,100).trim()).map(asset=>asset.slot)
                 return <AdminJobVideoCard key={job.id} job={job} showcaseClip={currentClip} assignedSlots={assignedSlots} busy={busy} onPlace={placeJob}/>
               })}
             </div>
