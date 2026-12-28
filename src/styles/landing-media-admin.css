@@ -13,25 +13,3 @@
 .landing-placement-card.hero-clip-featured-card .placement-file{background:#2e3329}
 .landing-placement-card.hero-clip-featured-card .placement-file small{color:#9fa89a}
 .hero-clip-featured-banner{background:#c9ff43;color:#1d201a;font:800 12px/1.4 var(--body,sans-serif);padding:10px 14px;letter-spacing:.01em}
-.hero-cards-admin{margin:18px 0;padding:24px;border:1px solid rgba(255,255,255,.1);border-radius:16px;background:rgba(15,15,20,.8);color:#fafafa}
-.hero-cards-admin>header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:18px}
-.hero-cards-admin>header h2{margin:6px 0;font-size:26px;color:#fff}
-.hero-cards-admin>header p:not(.kicker){margin:0;color:#a1a1aa;font-size:13px}
-.hero-cards-admin>header a{display:inline-flex;align-items:center;text-decoration:none}
-.hero-cards-done{margin:0 0 14px;color:#6ee7b7;font-size:13px}
-.hero-cards-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
-.hero-cards-item{display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid rgba(255,255,255,.1);border-radius:14px;background:rgba(255,255,255,.03)}
-.hero-cards-item.is-busy .hero-cards-preview{opacity:.55}
-.hero-cards-item h3{margin:0;font-size:14px;color:#fff}
-.hero-cards-item>input{width:100%;min-width:0;padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.14);background:rgba(0,0,0,.3);color:#fff;font-size:12px}
-.hero-cards-preview{position:relative;aspect-ratio:9/16;max-height:300px;overflow:hidden;border-radius:10px;background:#111827}
-.hero-cards-preview img,.hero-cards-preview video{width:100%;height:100%;object-fit:cover;display:block}
-.hero-cards-preview span{position:absolute;top:8px;left:8px;padding:2px 8px;border-radius:999px;background:rgba(0,0,0,.7);color:#e4e4e7;font-size:11px}
-.hero-cards-preview span.is-live{background:#059669;color:#fff}
-.hero-cards-preview b{position:absolute;left:0;right:0;bottom:0;padding:24px 10px 10px;background:linear-gradient(transparent,rgba(0,0,0,.85));color:#fff;font-size:12px}
-.hero-cards-upload{position:relative}
-.hero-cards-upload.is-disabled{opacity:.55;cursor:wait}
-.hero-cards-upload:focus-within{outline:2px solid #93c5fd;outline-offset:2px}
-.hero-cards-upload input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-.hero-cards-reset{border:0;background:none;color:#a1a1aa;font-size:12px;cursor:pointer;text-decoration:underline}
-@media(max-width:900px){.hero-cards-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
