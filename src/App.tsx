@@ -453,7 +453,6 @@ function CreditsPage({credits,projects,user,onUpdated}:{credits:CreditBalance;pr
 type LandingPlacementInfo = {slot:LandingMediaSlot;number:string;section?:string;title:string;description:string;recommendation:string;thumbnailIndex?:number;imageOnly?:boolean;videoOnly?:boolean;previewPosition?:string;fallbackUrl?:string;defaultTitle?:string}
 function landingPlacementUrl(slot:LandingMediaSlot){
   if(slot.startsWith('landing_thumbnail_'))return '/animation-maker/#live-reel'
-  if(slot==='landing_hero_clip')return '/animation-maker/#action-gallery'
   if(slot.startsWith('collection_'))return `/animation-maker/?collection=${slot.split('_')[1]}#collection`
   if(slot==='screening_side'||slot==='screening_feature')return '/animation-maker/#process'
   return '/animation-maker/#top'
@@ -467,8 +466,7 @@ const heroCardSlots: ReadonlyArray<{slot:LandingHeroCardSlot;label:string;where:
 ]
 const landingPlacementInfo: LandingPlacementInfo[] = [
   ...heroCardSlots.map((card,index)=>({slot:card.slot,number:`H${index+1}`,section:'Hero side videos',title:card.label,description:`The ${card.where}. You can also place a finished clip here from Video history.`,recommendation:'Portrait 9:16 · MP4, MOV or WebM video (10s auto-loop) or image',fallbackUrl:card.fallbackUrl,defaultTitle:card.cardTitle})),
-  {slot:'landing_hero_clip',number:'01',section:'Hero',title:'Featured vertical video',description:'The first card in the 9:16 grid of "See ShortClipr in Action". Upload your 9:16 MP4 here to fill that card.',recommendation:'Portrait 9:16 · MP4, MOV or WebM · video only',videoOnly:true},
-  {slot:'landing_hero_background',number:'02',section:'Hero',title:'Hero section background (behind the headline)',description:'A quiet image or muted loop placed behind the main headline text and the featured video card. This is NOT the video card — it is the full-width background layer.',recommendation:'Wide 16:9 or larger · image or muted video'},
+  {slot:'landing_hero_background',number:'02',section:'Hero',title:'Hero section background (behind the headline)',description:'A quiet image or muted loop placed behind the main headline text. This is the full-width background layer.',recommendation:'Wide 16:9 or larger · image or muted video'},
   {slot:'screening_side',number:'03',section:'Product preview',title:'Visual direction swatch',description:'The style image beside the creation settings in the landing product workspace.',recommendation:'Square image or quiet loop'},
   {slot:'screening_feature',number:'04',section:'Product preview',title:'Finished short example',description:'The video output in the landing product workspace. Use an actual finished video when available.',recommendation:'Portrait 9:16 · image or video'},
   {slot:'collection_learn_1',number:'05',section:'Clip types · Learn',title:'Explainer visual',description:'First image in the Learn tab.',recommendation:'Landscape 4:3 · image only',imageOnly:true,previewPosition:'0% 0%'},
@@ -946,11 +944,13 @@ const landingTargetOptions = [
   { value: 'landing_thumbnail_4', label: 'Moving Strip Video 4 · History (10s Auto-Loop)' },
   { value: 'landing_thumbnail_5', label: 'Moving Strip Video 5 · Quizzes (10s Auto-Loop)' },
   { value: 'landing_thumbnail_6', label: 'Moving Strip Video 6 · Maps & Geo (10s Auto-Loop)' },
-  { value: 'landing_hero_clip', label: 'Gallery Featured 9:16 Card (10s Auto-Loop)' },
   { value: 'screening_feature', label: 'Workflow Output 9:16 Preview (10s Auto-Loop)' },
   { value: 'landing_hero_background', label: 'Hero Background Loop (10s Auto-Loop)' },
   { value: 'screening_only', label: 'Studio Screening Room Only' },
 ] as const
+const retiredLandingLabels: Record<string, string> = {
+  landing_hero_clip: 'Former featured card',
+}
 
 function AdminJobVideoCard({
   job,
@@ -1006,11 +1006,12 @@ function AdminJobVideoCard({
     }
   }
 
-  const badges: string[] = []
-  if (showcaseClip?.published) badges.push('Screening Room')
+  const badges: {label: string; live: boolean}[] = []
+  if (showcaseClip?.published) badges.push({label: 'Screening Room', live: true})
   assignedSlots.forEach(slot => {
-    const label = landingTargetOptions.find(opt => opt.value === slot)?.label.split(' (')[0]
-    if (label) badges.push(label)
+    const current = landingTargetOptions.find(opt => opt.value === slot)?.label.split(' (')[0]
+    if (current) badges.push({label: current, live: true})
+    else if (retiredLandingLabels[slot]) badges.push({label: retiredLandingLabels[slot], live: false})
   })
 
   return (
@@ -1034,7 +1035,7 @@ function AdminJobVideoCard({
         <div className="admin-job-meta">{job.clipType} · {new Date(job.updatedAt).toLocaleDateString()}</div>
 
         <div className="admin-job-badges">
-          {badges.length ? badges.map(b => <span key={b} className="admin-placement-badge is-live">● {b}</span>) : <span className="admin-placement-badge">Not placed yet</span>}
+          {badges.length ? badges.map(b => <span key={b.label} className={`admin-placement-badge${b.live ? ' is-live' : ''}`}>{b.live ? '● ' : ''}{b.label}</span>) : <span className="admin-placement-badge">Not placed yet</span>}
         </div>
       </div>
 

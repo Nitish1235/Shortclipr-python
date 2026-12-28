@@ -51,7 +51,7 @@
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!reduceMotion && 'IntersectionObserver' in window) {
     const targets = document.querySelectorAll(
-      '.sr-section-head, .sr-shorts-grid, .sr-node-stage, .sr-bento-wrap, .collection-grid, .sr-steps, .sr-compare-wrap, .sr-pricing-grid, .sr-faq-grid, .sr-cta-card'
+      '.sr-section-head, .sr-node-stage, .sr-bento-wrap, .collection-grid, .sr-steps, .sr-compare-wrap, .sr-pricing-grid, .sr-faq-grid, .sr-cta-card'
     );
     const observer = new IntersectionObserver(
       (entries) => {
