@@ -616,6 +616,22 @@ class DeepgramTTS:
         finally:
             shutil.rmtree(tmp_dir, ignore_errors=True)
 
+    @staticmethod
+    def _tag_grouped_beats(words: list[dict[str, Any]], beats: list[dict[str, Any]]) -> None:
+        """Split the words of one spoken group across the beats it contains."""
+        if len(beats) < 2 or not words:
+            return
+        counts = [max(1, int(b.get("words") or 1)) for b in beats]
+        total = sum(counts)
+        start = 0
+        cum = 0
+        for b, c in zip(beats, counts, strict=True):
+            cum += c
+            end = round(cum / total * len(words))
+            for w in words[start:end]:
+                w["beat_index"] = b["index"]
+            start = end
+
     async def synthesize_dialogue(
         self,
         segments: list[dict[str, Any]],
@@ -638,6 +654,8 @@ class DeepgramTTS:
                 "speed": float(seg.get("speed") or 1.0),
                 "pause_after_ms": int(seg.get("pause_after_ms") if seg.get("pause_after_ms") is not None else 160),
                 "beat_index": seg.get("beat_index"),
+                "beats": [b for b in seg.get("beats") or [] if isinstance(b, dict) and b.get("index") is not None]
+                if isinstance(seg.get("beats"), list) else [],
             })
         if not cleaned_segments:
             raise RuntimeError("No valid dialogue segments to synthesize")
@@ -658,15 +676,15 @@ class DeepgramTTS:
             # Build exact per-segment cumulative timestamps (preserving speaker & beat_index metadata!)
             all_timestamps: list[dict[str, Any]] = []
             for seg, (_, dur), offset_s in zip(cleaned_segments, synthesized, start_offsets, strict=True):
-                all_timestamps.extend(
-                    self._estimate_word_timestamps(
-                        seg["text"],
-                        dur,
-                        offset_s=offset_s,
-                        speaker=seg["speaker"],
-                        beat_index=seg["beat_index"],
-                    )
+                words = self._estimate_word_timestamps(
+                    seg["text"],
+                    dur,
+                    offset_s=offset_s,
+                    speaker=seg["speaker"],
+                    beat_index=seg["beat_index"],
                 )
+                self._tag_grouped_beats(words, seg["beats"])
+                all_timestamps.extend(words)
             # Optionally refine word timings via Deepgram STT while preserving speaker/beat mapping
             stt_words = await self._extract_stt_word_timestamps(client, merged_audio, language=language)
             if stt_words and len(stt_words) >= max(3, int(len(all_timestamps) * 0.7)):
@@ -683,6 +701,11 @@ class DeepgramTTS:
                     w["speaker"] = matched_seg["speaker"]
                     if matched_seg.get("beat_index") is not None:
                         w["beat_index"] = matched_seg["beat_index"]
+                    w["_seg"] = id(matched_seg)
+                for seg in cleaned_segments:
+                    self._tag_grouped_beats([w for w in stt_words if w["_seg"] == id(seg)], seg["beats"])
+                for w in stt_words:
+                    del w["_seg"]
                 all_timestamps = stt_words
 
         return merged_audio, json.dumps(all_timestamps).encode("utf-8")

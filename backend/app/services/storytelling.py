@@ -1,0 +1,364 @@
+"""Storyline and spoken-script writing for the 2D animation pipeline.
+
+The script is written and checked on its own before any visual direction, so
+the story is not squeezed into the same prompt as palettes and staging.
+"""
+from __future__ import annotations
+
+import json
+import re
+from typing import Any
+
+from .visual_languages import CONTENT_MODES, normalize_content_mode
+from .voices import DEEPGRAM_VOICES, VOICE_BY_ID, normalize_text_for_tts, resolve_deepgram_voice_id
+
+ARCS = {
+    "story": ("hook", "want", "obstacle", "escalation", "turn", "payoff", "ending"),
+    "human_behavior": ("hook", "situation", "hidden_cause", "inside", "consequence", "payoff", "ending"),
+    "explainer": ("hook", "question", "mechanism", "proof", "turn", "payoff", "ending"),
+    "history": ("hook", "setting", "rising", "escalation", "turn", "payoff", "ending"),
+    "data": ("hook", "context", "mechanism", "proof", "turn", "payoff", "ending"),
+    "motivation": ("hook", "struggle", "rising", "escalation", "turn", "payoff", "ending"),
+    "promo": ("hook", "problem", "solution", "proof", "payoff", "ending"),
+}
+MODE_GUIDE = {
+    "story": "A character wants something specific, something blocks them, they try and fail, a turn changes things, and the ending shows how they or their world changed.",
+    "human_behavior": "Open inside a moment the viewer has lived, reveal the hidden reason, show what it does to the person, then give one concrete thing to try.",
+    "explainer": "Open on one surprising question or fact, answer it step by step with real cause and effect, and close with the one idea worth remembering.",
+    "history": "Open on the most dramatic true moment, then follow the people and decisions that led there, and close on why it still matters.",
+    "data": "Open on one striking number, explain what drives it with real-world examples, and close on what it means for the viewer.",
+    "motivation": "Follow one person through a concrete struggle. Use actions over slogans and end on a visible change.",
+    "promo": "Show the problem, then the product solving it, and end with a short call to action. Use only claims from the topic.",
+}
+ENERGIES = ("curious", "punchy", "dramatic", "warm", "tense")
+ROLES = sorted({r for arc in ARCS.values() for r in arc})
+_LANGS = {"english": "en", "spanish": "es", "french": "fr", "german": "de", "italian": "it", "dutch": "nl", "japanese": "ja"}
+
+
+def lang_of(language: str | None) -> str:
+    low = str(language or "en").strip().lower()
+    for name, code in _LANGS.items():
+        if name in low:
+            return code
+    return low[:2] or "en"
+
+
+def lang_name(language: str) -> str:
+    code = lang_of(language)
+    return next((n.title() for n, c in _LANGS.items() if c == code), str(language or "English"))
+
+
+def count_words(text: str) -> int:
+    cjk = len(re.findall(r"[\u3040-\u30ff\u4e00-\u9fff]", text))
+    if cjk:
+        return max(1, round(cjk / 2.2))
+    return len(re.findall(r"\S+", text))
+
+
+def arc_for(mode: str, n: int) -> list[str]:
+    """Spread a mode's story arc across n beats."""
+    arc = ARCS.get(mode, ARCS["explainer"])
+    if n <= 1:
+        return [arc[0]] * max(0, n)
+    if n <= len(arc):
+        return [arc[round(i * (len(arc) - 1) / (n - 1))] for i in range(n)]
+    # Stretch the build-up; the hook, turn, payoff and ending stay single beats.
+    fixed = {"hook", "turn", "payoff", "ending"}
+    build = [r for r in arc if r not in fixed]
+    counts = {r: 1 for r in arc}
+    for k in range(n - len(arc)):
+        counts[build[1 + k % (len(build) - 1)] if len(build) > 1 else build[0]] += 1
+    return [r for r in arc for _ in range(counts[r])]
+
+
+def voice_menu(language: str) -> list[dict[str, str]]:
+    code = lang_of(language)
+    voices = [v for v in DEEPGRAM_VOICES if v["id"] != "ai_auto" and v.get("lang_code") == code]
+    if not voices:
+        voices = [v for v in DEEPGRAM_VOICES if v.get("lang_code") == "en" and v["id"] != "ai_auto"]
+    return voices
+
+
+def story_prompt(brief: str, duration: int, language: str, n: int, lo: int, hi: int, voice_id: str, hint: str = "") -> tuple[str, str]:
+    auto = (voice_id or "").strip().lower() in {"", "ai_auto", "auto"}
+    language = lang_name(language)
+    modes = "\n".join(f"- `{m}`: {MODE_GUIDE[m]} Arc: {' → '.join(arc_for(m, n))}." for m in CONTENT_MODES)
+    if auto:
+        menu = "\n".join(f"- {v['id']}: {v['name']}, {v['gender']}, {v['age_group']}, {v.get('accent', '')}. {v['description']}" for v in voice_menu(language))
+        casting = (
+            "VOICE CASTING\nChoose one narrator voice that fits the tone. When characters speak, give each speaking character a different voice "
+            "that fits their age, gender and personality.\n" + menu
+        )
+    else:
+        casting = f"VOICE CASTING\nThe user chose `{voice_id}`. Use it for every line."
+    system = f"""You are the head writer of a short-form animation studio. Write the storyline and the exact spoken script for a {duration}-second animated film. A visual director will stage it afterwards, so focus only on the story and how it sounds.
+
+PICK THE MODE that matches what the user asked for:
+{modes}
+
+STORYLINE
+- First sketch three different angles on the topic, then develop the strongest one.
+- One clear throughline: a question or a want is opened in the first line and answered by the end.
+- Every beat changes the situation. Link beats with "but" and "so", never "and then".
+- Plant one concrete detail early and pay it off near the end.
+- Stay faithful to the user's topic. If the user supplied a script or specific events, keep them.
+- For facts, use only well-established information. Never invent statistics, prices or quotes.
+
+SPOKEN SCRIPT
+- Write exactly {n} beats and {lo} to {hi} words in total, in {language}. Each beat is about {round((lo + hi) / 2 / n)} words.
+- The first line starts in the middle of something concrete. No greetings, no "in this video", no "did you know".
+- Write for the ear: short sentences, active verbs, everyday words, contractions where natural.
+- Each beat is one or two complete sentences ending with punctuation. Use commas and full stops to shape the rhythm.
+- Spell out symbols, abbreviations and units the way they are spoken.
+- No stage directions, brackets, emoji, speaker names or quotation marks around a line.
+- In `story` and `human_behavior`, let characters say some lines themselves. A character's line is only their own words.
+- The last line lands the payoff and echoes the opening. Never end with "like and subscribe".
+- `trigger_word` is the single most visual word copied exactly from that beat's text.
+
+{casting}
+{('HINT: ' + hint) if hint else ''}
+
+Return STRICT JSON only:
+{{"title":"short title","content_mode":"{'|'.join(CONTENT_MODES)}",
+"angles":["angle 1","angle 2","angle 3"],
+"storyline":{{"logline":"one sentence","hook":"the opening question or image","stakes":"what could be lost or what is unknown","turn":"the moment things change","payoff":"how the opening is answered","tone":"the narrator's attitude"}},
+"characters":[{{"id":"snake_case","name":"Name","who":"who they are and what they want","voice_id":"voice id"}}],
+"narrator_voice":"voice id",
+"beats":[{{"role":"{'|'.join(ROLES)}","speaker":"narrator or a character id","energy":"{'|'.join(ENERGIES)}","text":"spoken line","trigger_word":"word","shows":"what the viewer sees during this line"}}]}}"""
+    user = f"TOPIC: {brief}\nDURATION: {duration} seconds\nLANGUAGE: {language}\nBEATS: {n}\nWORDS: {lo}-{hi}"
+    return system, user
+
+
+def edit_prompt(brief: str, story: dict, issues: list[str], language: str, lo: int, hi: int) -> tuple[str, str]:
+    language = lang_name(language)
+    system = f"""You are a script editor for short animated films. Improve this spoken script and return exactly {len(story['beats'])} lines in the same order.
+
+- Fix every listed problem.
+- Keep each line's meaning, speaker and what it shows, so the visuals still match.
+- Make the opening sharper, the links between lines causal, and the ending land.
+- Write for the ear in {language}, {lo} to {hi} words in total.
+- Keep lines that are already strong.
+
+Return STRICT JSON only: {{"beats":[{{"text":"spoken line","trigger_word":"word from that line"}}]}}"""
+    lines = [{"role": b["role"], "speaker": b["speaker"], "text": b["text"], "shows": b["shows"]} for b in story["beats"]]
+    user = (f"TOPIC: {brief}\nSTORYLINE: {json.dumps(story['storyline'], ensure_ascii=False)}\n"
+            f"PROBLEMS: {json.dumps(issues, ensure_ascii=False)}\nSCRIPT: {json.dumps(lines, ensure_ascii=False)}")
+    return system, user
+
+
+def _s(v: Any, limit: int = 300) -> str:
+    return str(v).strip()[:limit] if isinstance(v, (str, int, float)) and not isinstance(v, bool) else ""
+
+
+def _id(v: Any) -> str:
+    return re.sub(r"[^a-z0-9_]+", "_", _s(v, 40).lower()).strip("_")
+
+
+def speakable(text: str, language: str = "en", names: tuple[str, ...] = ()) -> str:
+    """Prepare one line for TTS: expand symbols and make sure it ends a sentence."""
+    t = str(text or "").strip()
+    for name in names:
+        if name:
+            t = re.sub(rf"^{re.escape(name)}\s*:\s+", "", t, flags=re.IGNORECASE)
+    # Keep a meaningful lead-in such as "Remember: ..." that TTS cleaning would drop.
+    m = re.match(r"^([A-Z][a-z]{1,18})\s*:\s+", t)
+    if m and m.group(1).lower() not in {"narrator", "voiceover", "scene", "shot", "beat", "visual", "action", "audio", "sfx"}:
+        t = f"{m.group(1)}, {t[m.end():]}"
+    t = re.sub(r"\*\*([^*]+)\*\*", r"\1", t)
+    t = normalize_text_for_tts(t)
+    t = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F]", "", t).strip()
+    if not t:
+        return ""
+    if lang_of(language) == "en":
+        t = re.sub(r"(\d)\s*%", r"\1 percent", t)
+        t = t.replace(" & ", " and ")
+        t = re.sub(r"\be\.g\.", "for example", t)
+        t = re.sub(r"\bi\.e\.", "that is", t)
+        t = re.sub(r"\bvs\.?\s", "versus ", t)
+    t = re.sub(r"(\d)\s*[–—-]\s*(\d)", r"\1 to \2", t) if lang_of(language) == "en" else t
+    t = re.sub(r"\s*[—–]\s*", ", ", t)
+    t = re.sub(r"\.{4,}", "...", t)
+    t = re.sub(r"\s+([,.!?;:])", r"\1", t)
+    t = re.sub(r",\s*,", ",", t).strip(" ,")
+    if t and t.rstrip('"”’\'')[-1:] not in tuple(".!?…。！？।"):
+        t = t.rstrip(",;:") + ("。" if lang_of(language) == "ja" else ".")
+    return t
+
+
+def pick_trigger(text: str, wanted: str) -> str:
+    words = re.findall(r"[^\W_]+(?:['’-][^\W_]+)*", text)
+    if not words:
+        return ""
+    w = re.sub(r"[^\w'’-]", "", wanted or "").lower()
+    for word in words:
+        if word.lower() == w:
+            return word
+    stop = {"the", "and", "that", "this", "with", "from", "into", "their", "there", "they", "what", "when", "your", "about", "because"}
+    cands = [x for x in words if x.lower() not in stop] or words
+    return max(cands, key=len)
+
+
+def validate_story(data: dict, n: int, minimum: int, language: str, voice_id: str) -> dict | None:
+    raw = data.get("beats") if isinstance(data, dict) else None
+    if not isinstance(raw, list):
+        return None
+    mode = normalize_content_mode(data.get("content_mode"))
+    sl = data.get("storyline") if isinstance(data.get("storyline"), dict) else {}
+    storyline = {k: _s(sl.get(k)) for k in ("logline", "hook", "stakes", "turn", "payoff", "tone")}
+    auto = (voice_id or "").strip().lower() in {"", "ai_auto", "auto"}
+    menu = [v["id"] for v in voice_menu(language)]
+    default = resolve_deepgram_voice_id(voice_id, language)
+    narrator = _s(data.get("narrator_voice"), 60) if auto else default
+    if auto and narrator not in menu:
+        narrator = default if default in menu else menu[0]
+
+    chars: dict[str, dict] = {}
+    used = {narrator}
+    for c in (data.get("characters") if isinstance(data.get("characters"), list) else [])[:3]:
+        if not isinstance(c, dict):
+            continue
+        cid = _id(c.get("id") or c.get("name"))
+        if not cid or cid == "narrator" or cid in chars:
+            continue
+        vid = _s(c.get("voice_id"), 60)
+        if not auto:
+            vid = default
+        elif vid not in menu or vid in used:
+            free = [m for m in menu if m not in used]
+            want = VOICE_BY_ID.get(vid, {}).get("gender")
+            vid = next((m for m in free if want and VOICE_BY_ID[m]["gender"] == want), free[0] if free else narrator)
+        used.add(vid)
+        chars[cid] = {"id": cid, "name": _s(c.get("name"), 40) or cid, "who": _s(c.get("who")), "voice_id": vid}
+
+    names = tuple(x for c in chars.values() for x in (c["id"], c["name"]))
+    beats = []
+    for b in raw[:12]:
+        if not isinstance(b, dict):
+            continue
+        text = speakable(_s(b.get("text"), 600), language, names)
+        if not text:
+            continue
+        sp = _id(b.get("speaker")) or "narrator"
+        if sp not in chars:
+            sp = next((c["id"] for c in chars.values() if _id(c["name"]) == sp), "narrator")
+        energy = _s(b.get("energy"), 20).lower()
+        beats.append({
+            "role": _s(b.get("role"), 20).lower(),
+            "speaker": sp,
+            "voice_id": chars[sp]["voice_id"] if sp in chars else narrator,
+            "energy": energy if energy in ENERGIES else "curious",
+            "text": text,
+            "trigger_word": pick_trigger(text, _s(b.get("trigger_word"), 40)),
+            "shows": _s(b.get("shows")),
+        })
+    if len(beats) < minimum:
+        return None
+    arc = arc_for(mode, len(beats))
+    for i, b in enumerate(beats):
+        if b["role"] not in ROLES or i == 0 or i == len(beats) - 1:
+            b["role"] = arc[i]
+    return {
+        "title": _s(data.get("title"), 76),
+        "content_mode": mode,
+        "storyline": storyline,
+        "characters": list(chars.values()),
+        "narrator_voice": narrator,
+        "beats": beats,
+    }
+
+
+def script_issues(story: dict, n: int, lo: int, hi: int) -> list[str]:
+    issues = []
+    beats = story["beats"]
+    total = sum(count_words(b["text"]) for b in beats)
+    if total > hi * 1.08:
+        issues.append(f"The script has {total} words; shorten it to {lo}-{hi}.")
+    elif total < lo * 0.85:
+        issues.append(f"The script has {total} words; expand it to {lo}-{hi}.")
+    per = hi / max(1, len(beats))
+    for i, b in enumerate(beats):
+        w = count_words(b["text"])
+        if w > per * 1.8:
+            issues.append(f"Line {i + 1} is too long ({w} words).")
+        if i and b["text"].lower() == beats[i - 1]["text"].lower():
+            issues.append(f"Line {i + 1} repeats the previous line.")
+    if re.match(r"(?i)(welcome|hello|hi |hey guys|in this video|today we|did you know)", beats[0]["text"]):
+        issues.append("The opening line is a generic introduction; start in the action.")
+    if re.search(r"(?i)like and subscribe|smash that|hit the bell", beats[-1]["text"]):
+        issues.append("The ending is a generic call to subscribe.")
+    return issues
+
+
+def apply_edit(story: dict, data: dict, language: str, n: int, lo: int, hi: int) -> dict:
+    lines = data.get("beats") if isinstance(data, dict) else None
+    if not isinstance(lines, list) or len(lines) != len(story["beats"]):
+        return story
+    new = []
+    for b, ln in zip(story["beats"], lines):
+        ln = ln if isinstance(ln, dict) else {"text": ln}
+        text = speakable(_s(ln.get("text"), 600), language)
+        if not text:
+            return story
+        new.append({**b, "text": text, "trigger_word": pick_trigger(text, _s(ln.get("trigger_word"), 40) or b["trigger_word"])})
+    edited = {**story, "beats": new}
+    before, after = script_issues(story, n, lo, hi), script_issues(edited, n, lo, hi)
+    if len(after) != len(before):
+        return edited if len(after) < len(before) else story
+    mid = (lo + hi) / 2
+    gap = lambda st: abs(sum(count_words(b["text"]) for b in st["beats"]) - mid)
+    return edited if gap(edited) <= gap(story) else story
+
+
+def lock_script(data: dict, story: dict) -> dict:
+    """Put the approved script into the creative director's output."""
+    raw = data.get("beats") if isinstance(data.get("beats"), list) else []
+    out = []
+    for i, sb in enumerate(story["beats"]):
+        cb = dict(raw[i]) if i < len(raw) and isinstance(raw[i], dict) else {}
+        cb.update({
+            "index": i, "speaker": sb["speaker"], "voice_id": sb["voice_id"], "energy": sb["energy"],
+            "text": sb["text"], "trigger_word": sb["trigger_word"], "story_role": sb["role"],
+        })
+        if not cb.get("visual_proof"):
+            cb["visual_proof"] = sb["shows"]
+        out.append(cb)
+    data = dict(data)
+    data["beats"] = out
+    data["content_mode"] = story["content_mode"]
+    data["title"] = story["title"] or data.get("title")
+    data["core_premise"] = story["storyline"].get("logline") or data.get("core_premise")
+    data["voice_cast"] = [{"speaker": "narrator", "voice_id": story["narrator_voice"], "role": "narrator"}] + [
+        {"speaker": c["id"], "voice_id": c["voice_id"], "role": "character"} for c in story["characters"]]
+    return data
+
+
+PAUSE_MS = {"hook": 220, "turn": 260, "payoff": 240, "escalation": 120}
+
+
+def delivery(beats: list[dict], duration: int) -> list[dict]:
+    """Group consecutive lines by the same speaker so the voice keeps its flow."""
+    total = sum(count_words(b["text"]) for b in beats) or 1
+    # Speed up slightly when the script would run past the end of the film.
+    speed = max(1.0, min(1.15, (total / 2.5) / max(1.0, duration - 0.6)))
+    groups: list[dict] = []
+    for i, b in enumerate(beats):
+        role = b.get("story_role") or ""
+        pause = PAUSE_MS.get(role, 160)
+        if i + 1 < len(beats) and beats[i + 1].get("story_role") in ("turn", "payoff"):
+            pause = max(pause, 280)
+        last = groups[-1] if groups else None
+        if (last and last["speaker"] == b["speaker"] and last["voice_id"] == b["voice_id"]
+                and role not in ("turn", "payoff") and beats[i - 1].get("story_role") != "hook"
+                and len(last["text"]) + len(b["text"]) < 1800):
+            last["text"] += " " + b["text"]
+            last["beats"].append({"index": b["index"], "words": count_words(b["text"])})
+            last["pause_after_ms"] = pause
+            continue
+        groups.append({
+            "beat_index": b["index"], "speaker": b["speaker"], "voice_id": b["voice_id"], "text": b["text"],
+            "speed": round(speed, 2), "pause_after_ms": pause,
+            "beats": [{"index": b["index"], "words": count_words(b["text"])}],
+        })
+    if groups:
+        groups[-1]["pause_after_ms"] = 0
+    return groups
