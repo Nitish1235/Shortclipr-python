@@ -6,8 +6,8 @@ A data-driven 2.5D animation engine. Projects with `clip_type` set to `Parallax 
 
 1. **Concept**: three ideas are proposed and one is chosen.
 2. **Director**: writes the cast, sets, props, palette and a beat-by-beat script.
-3. **Editor**: grades and rewrites the narration.
-4. **Voice and props**: narration is recorded with the shared Deepgram voices while custom props are designed as named parts. AI Auto casts a narrator and a distinct voice for each speaking character; a chosen voice reads every line.
+3. **Editor**: rewrites the narration and scores the lines it returns. A weak hook, a missing turn, or an ending that does not answer the opening is sent back.
+4. **Voice and props**: narration is recorded one beat at a time with the shared Deepgram voices, with a pause before the turn and the payoff, while custom props are designed as named parts. AI Auto casts a narrator and a distinct voice for each speaking character; a chosen voice reads every line.
 5. **Choreographer**: plans blocking, camera coverage and actions anchored to spoken words.
 6. **Compiler**: resolves timing, layout, world state, camera, captions and sound cues, then runs rule checks.
 7. **Renderer**: draws the film with a depth camera in headless Chromium and encodes it with FFmpeg.

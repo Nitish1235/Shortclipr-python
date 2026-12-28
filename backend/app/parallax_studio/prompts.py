@@ -18,7 +18,7 @@ from . import VOCAB
 from .rules import RULES, prompt_text
 from .schema import beat_budget, word_budget
 
-PROMPT_VERSION = "parallax-7"
+PROMPT_VERSION = "parallax-8"
 
 
 def _opts(key: str) -> str:
@@ -58,18 +58,19 @@ Choose "stickman" only when the brief asks for stick figures or a simple comic s
 
 A strong concept:
 - can be told in {duration} seconds with one idea;
-- opens on a striking, moving image in the first second;
+- opens on a striking, moving image in the first second, and that opening leaves a question or a risk unanswered;
 - has clear stakes: something the subject wants and could lose, or a question the viewer needs answered. The subject may be a character, an object, or a place;
+- makes the middle worse before the turn: the want gets harder, closer, or more costly;
 - has one turn, the moment the situation changes direction;
-- has a concrete payoff that answers the opening;
-- has one recurring physical motif (an object) that changes meaning by the end;
+- has a concrete payoff that closes the question the opening left open;
+- has one recurring physical motif (an object) that returns at the end with a changed meaning;
 - can be shown with places and objects, and with characters only when the story needs them, rather than explained with text.
 
 TOPIC
 - If the brief already names a scene, keep those subjects, that place, and that journey. Invent only the missing events: the obstacle, the turn, and the arrival. Do not replace the scene with a different cast or a new destination.
 - If the brief is thin, vague, or badly worded, invent a clear plot, concrete subjects, and a place that still belongs to what the user meant. A thin topic may need a character. A topic that already names its subject does not need an extra person beside it.
 
-Choose the concept with the clearest visual story. Prefer specific over generic.
+Choose the concept whose opening makes the next line necessary. Prefer specific over generic.
 
 Return:
 {{"concepts":[{{"title":"...","format":"...","look":"...","logline":"one sentence","hook":"the opening image and line","stakes":"what is wanted or unknown","turn":"the moment things change","payoff":"the closing image","motif":"the object and what it stands for"}}],"chosen":0,"why":"one sentence"}}"""
@@ -116,17 +117,20 @@ Write the film bible and the beat-by-beat script for the chosen concept.
 
 FORMAT: {fmt['label']}
 {fmt['guidance']}
-Structure, in order: {" → ".join(fmt['structure'])}. Repeat middle roles to fill the runtime. The first beat is "hook" and the last is "ending".
+Structure, in order: {" → ".join(fmt['structure'])}. The first beat is "hook" and the last is "ending". Keep one payoff. {"Keep one turn. " if "turn" in fmt["structure"] else ""}Repeat a middle role only when that beat raises the stakes or brings the obstacle closer. A longer film needs more escalation, not more description.
 
 SCRIPT RULES
 - Write {blo} to {bhi} beats and {wlo} to {whi} spoken words in total, in {language}.
 - Each beat is one short spoken line, about {fmt['beat_seconds']:.0f} seconds long, that shows one change.
 - The next beat shows the next moment of the story. Do not repeat the previous picture. Change the place, who is present, which object is in play, or what that object is doing.
 - Name the one subject the viewer should watch in "intent": the character or object that changes in this beat.
-- The hook starts mid-action with a concrete image. No greetings, no "in this video".
-- The beat right after the hook delivers a small payoff of its own.
+- The hook starts mid-action with a concrete image and leaves a question or a risk open. No greetings, no "in this video", no "once upon a time".
+- The next line makes that question sharper. Do not answer the hook until the payoff.
 - Follow the concept's stakes, turn and payoff. Each beat is caused by the one before it, linked by "but" or "so" rather than "and then".
-- End on a line that answers the opening, in the same world the film began. No generic calls to like or subscribe.
+- Each middle beat either raises the stakes, brings the obstacle closer, or plants a detail the ending will use. A line that only describes what is already on screen is wasted.
+- Say the want, the risk, or the consequence. Do not narrate only the picture.
+- Vary the length. Put a short line on the turn, and let a longer line carry the setup.
+- End on a line that answers the opening and brings the motif back, changed, in the same world the film began. No generic calls to like or subscribe.
 - If the brief already names a scene, every line stays with those subjects and that place. Invent events, not a new plot.
 - If the brief is thin, vague, or badly worded, the invented plot is allowed, and the lines must still be plain and easy to follow.
 - Write for the ear: one clear moment per line. Do not stack two images in one sentence, and do not use packed literary phrasing.
@@ -184,19 +188,23 @@ def editor_prompt(brief: str, duration: int, language: str, story: dict) -> tupl
     system = f"""{BASE}
 
 STAGE 3 — SCRIPT EDITOR
-Grade the narration, then return an improved version with exactly one line per beat, in the same order.
+Rewrite the narration, then score the lines you return. Return exactly one line per beat, in the same order.
 
-Grade each from 0 to 10:
-- hook: does the first line create curiosity immediately?
+Score each from 0 to 10:
+- hook: does the first line open a question or a risk the ending must answer?
 - clarity: can a listener follow it once, without seeing it?
-- pacing: does each line move the story forward?
+- pacing: does each line raise the stakes or move toward the payoff?
 - causality: does each line follow from the one before it?
-- specificity: concrete nouns and verbs instead of vague claims?
-- payoff: does the ending deliver on the opening?
+- specificity: concrete nouns and verbs, and the want or the risk, instead of a description of the picture?
+- payoff: does the ending close the opening and bring the motif back, changed?
 - accuracy: are factual claims sound and within the brief?
 
 Rewrite rules:
-- Keep each line's meaning tied to the same set, characters and props, so the visuals still match.
+- Keep each line tied to the same set, characters and props, so the visuals still match. You may change what the line says about the risk, the want, or the consequence.
+- If the hook answers itself, or a middle line only describes the scene, rewrite that line.
+- Keep the opening question alive until the payoff. The second line must not resolve it.
+- Make the turn a short line.
+- The ending must bring back a word or the motif from the opening.
 - If the brief already named a scene, keep those subjects and that place. If the brief was thin, keep the invented plot and make the lines plainer.
 - One clear moment per line. No packed literary phrasing.
 - Total length {wlo} to {whi} words in {language}.

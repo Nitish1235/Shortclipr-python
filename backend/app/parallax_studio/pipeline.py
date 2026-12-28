@@ -43,7 +43,8 @@ class LunaClient:
         last: Exception | None = None
         for _ in range(3):
             if self.reasoning:
-                kwargs["reasoning_effort"] = "low"
+                story_stage = stage.split(".")[0] in {"concept", "director", "editor"}
+                kwargs["reasoning_effort"] = "medium" if story_stage else "low"
             else:
                 kwargs.pop("reasoning_effort", None)
             try:
