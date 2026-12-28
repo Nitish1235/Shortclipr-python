@@ -25,7 +25,7 @@ MUSIC_FOR_MODE = {
 # Longer phrases first so "paper boat" does not become a generic pop.
 ACTION_SOUNDS: tuple[tuple[str, str], ...] = (
     ("splash", r"splash|wave|ocean|sea|rain|water|boat"),
-    ("crash", r"crash|break|shatter|explod|smash|collapse"),
+    ("crash", r"crash|break|shatter|explode|smash|collapse"),
     ("thud", r"land|drop|fall|hit|slam|step|foot"),
     ("whoosh", r"whoosh|whip|fly|throw|rush|glide|travel|zoom|pass"),
     ("paper", r"paper|letter|page|book|note"),
@@ -89,11 +89,45 @@ def _text(*parts: Any) -> str:
     return " ".join(str(part or "") for part in parts).lower()
 
 
+def _syllables(word: str) -> int:
+    return len(re.findall(r"[aeiouy]+", word))
+
+
+def _inflections(stem: str) -> set[str]:
+    """Regular forms of one action word, including a dropped e and a doubled consonant."""
+    forms = {stem, stem + "s"}
+    if stem.endswith(("s", "x", "z", "ch", "sh")):
+        forms.add(stem + "es")
+    if stem.endswith("e"):
+        forms.update({stem + "d", stem[:-1] + "ing"})
+    else:
+        forms.update({stem + "ed", stem + "ing", stem + "d"})
+        if (
+            len(stem) >= 3
+            and _syllables(stem) == 1
+            and stem[-1] not in "aeiouwxy"
+            and stem[-2] in "aeiou"
+            and stem[-3] not in "aeiou"
+        ):
+            forms.update({stem + stem[-1] + "ed", stem + stem[-1] + "ing"})
+    if stem.endswith("y") and len(stem) > 1 and stem[-2] not in "aeiou":
+        forms.update({stem[:-1] + "ies", stem[:-1] + "ied"})
+    return forms
+
+
+def _action_pattern(pattern: str) -> re.Pattern[str]:
+    words = sorted({form for stem in pattern.split("|") for form in _inflections(stem)}, key=len, reverse=True)
+    return re.compile(r"\b(?:" + "|".join(re.escape(word) for word in words) + r")\b")
+
+
+_ACTION_PATTERNS = tuple((name, _action_pattern(pattern)) for name, pattern in ACTION_SOUNDS)
+
+
 def sound_for_action(text: str, peak: bool = False) -> str:
     blob = text.lower()
-    for name, pattern in ACTION_SOUNDS:
-        # Whole words, plus a short inflection, so "sea" does not match "searching".
-        if re.search(rf"\b(?:{pattern})(?:e|es|ed|ing|s|d)?\b", blob):
+    for name, matcher in _ACTION_PATTERNS:
+        # Whole inflected words, so "sea" does not match "searching".
+        if matcher.search(blob):
             return name
     return "crash" if peak else "pop"
 

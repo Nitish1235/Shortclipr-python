@@ -61,6 +61,11 @@ def test_action_sounds_follow_the_visible_change():
     assert sound_for_action("The lens is searching the cards") == "pop"
     assert sound_for_action("A keyboard sits on the desk") == "pop"
     assert sound_for_action("The door explodes") == "crash"
+    assert sound_for_action("The curtain is closing") == "fall"
+    assert sound_for_action("The color is fading") == "fall"
+    assert sound_for_action("The figure dropped") == "thud"
+    assert sound_for_action("The gate slammed shut") == "thud"
+    assert sound_for_action("The figure is gliding") == "whoosh"
 
 
 def test_soundtrack_cues_land_on_the_trigger_and_the_transition():
