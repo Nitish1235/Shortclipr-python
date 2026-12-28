@@ -1,0 +1,80 @@
+.parallax-stages {
+  list-style: none;
+  margin: 0 0 24px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+.parallax-stages li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px;
+  border: 1px solid var(--sc-border);
+  border-radius: 12px;
+  background: var(--sc-surface);
+}
+.parallax-stages span { color: var(--sc-blue-light); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; }
+.parallax-stages b { color: var(--sc-text); font-size: 14px; }
+.parallax-stages small { color: var(--sc-muted); font-size: 12px; line-height: 1.45; }
+
+.parallax-fields { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.studio-shell .parallax-field {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.studio-shell .parallax-field legend {
+  color: #e4e4e7;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  margin-bottom: 10px;
+  padding: 0;
+}
+.parallax-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+.parallax-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 14px;
+  text-align: left;
+  border-radius: 12px;
+  border: 1px solid var(--sc-border-strong);
+  background: rgba(255, 255, 255, 0.04);
+  color: #e4e4e7;
+  cursor: pointer;
+  font: inherit;
+}
+.parallax-card:hover { border-color: rgba(96, 165, 250, 0.55); background: rgba(37, 99, 235, 0.12); }
+.parallax-card.active {
+  border-color: #3b82f6;
+  background: rgba(37, 99, 235, 0.22);
+  box-shadow: 0 0 0 1px #3b82f6 inset;
+  color: #fff;
+}
+.parallax-card:focus-visible { outline: 2px solid var(--sc-blue-light); outline-offset: 2px; }
+.parallax-card b { font-size: 14px; font-weight: 600; }
+.parallax-card small { color: var(--sc-muted); font-size: 12px; line-height: 1.4; }
+.parallax-card.active small { color: #dbeafe; }
+.parallax-swatch { display: flex; width: 100%; height: 28px; border-radius: 6px; overflow: hidden; }
+.parallax-swatch em { flex: 1; }
+
+@media (max-width: 1100px) {
+  .parallax-stages { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .parallax-stages { grid-template-columns: 1fr; }
+  .parallax-stages li { padding: 10px 12px; }
+}
+
+@media (max-width: 900px) {
+  .numbered-panel > .parallax-fields { grid-column: 2; }
+}

@@ -1,0 +1,862 @@
+"""Film compiler: turns the story and choreography into a renderable timeline.
+
+The compiler owns everything the model should not: real timing from word
+timestamps, layout, world-state continuity, camera framing, captions and sound
+cues. It is deterministic for a given input and seed.
+"""
+from __future__ import annotations
+
+import hashlib
+import random
+import re
+from typing import Any
+
+from . import ENGINE, VOCAB
+from .schema import norm_word, tokenize
+
+SIZES = {"9:16": (1080, 1920), "1:1": (1080, 1080), "16:9": (1920, 1080)}
+FPS = 30
+CHAR_H = 400
+DEPTH = {"front": (80, 1.08), "middle": (0, 1.0), "back": (-95, 0.8)}
+IRIS = ["#5a3a22", "#3a6a9a", "#4a7a4a", "#2a2020", "#7a5a2a", "#6a4a7a"]
+FLOATING = {"sun", "moon", "cloud", "planet", "satellite", "plane", "bird", "question", "lightbulb", "heart", "star", "atom", "dna", "cell", "virus", "lightning", "arrow", "check", "eye", "brain"}
+SFX = {
+    "appear": "pop", "disappear": "pop", "grow": "rise", "shrink": "fall", "spin": "whoosh", "shake": "rattle",
+    "bounce": "boing", "float": "rise", "fall": "thud", "glow": "chime", "activate": "click", "deactivate": "click",
+    "break": "crash", "fill": "rise", "pulse": "blip", "wobble": "boing", "move": "whoosh",
+    "pick_up": "pop", "put_down": "thud", "give": "pop", "throw": "whoosh", "use": "click", "sit_on": "thud",
+    "jump": "boing", "clap": "clap", "cheer": "chime",
+    "sparkle": "chime", "burst": "pop", "smoke": "puff", "rings": "blip", "flow": "rise", "connect": "blip",
+    "highlight": "blip", "confetti": "chime", "question": "blip", "exclaim": "blip", "hearts": "chime",
+    "idea": "chime", "impact": "crash", "speed": "whoosh", "spotlight": "click", "sweat": "blip", "zzz": "blip",
+}
+
+
+def seed_for(text: str) -> int:
+    return int(hashlib.sha256(text.encode()).hexdigest()[:8], 16)
+
+
+def world_for(aspect: str) -> dict:
+    w, h = SIZES[aspect]
+    half = {"9:16": 330, "1:1": 480, "16:9": 720}[aspect]
+    base = w / (2 * half)
+    anchor = h * {"9:16": 0.68, "1:1": 0.72, "16:9": 0.74}[aspect]
+    return {"halfWidth": half, "base": round(base, 4), "anchorY": round(anchor, 1), "panRange": round(half * 0.9), "tiltRange": 420}
+
+
+def align_words(beats: list[dict], timestamps: list[dict], duration: float, audio_seconds: float | None = None) -> tuple[list[list[dict]], float]:
+    """Attach real start and end times to every script word.
+
+    Returns per-beat word lists and the tempo factor needed to fit the narration.
+    """
+    tokens = [(bi, tok) for bi, b in enumerate(beats) for tok in tokenize(b["narration"])]
+    ts = []
+    for t in timestamps or []:
+        try:
+            s, e = float(t["start"]), float(t["end"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if e >= s:
+            ts.append((norm_word(str(t.get("word", ""))), s, e))
+    n = len(tokens)
+    times: list[tuple[float, float] | None] = [None] * n
+    if ts:
+        if len(ts) == n:
+            times = [(s, e) for _, s, e in ts]
+        else:
+            j = 0
+            for i, (_, tok) in enumerate(tokens):
+                key = norm_word(tok)
+                for k in range(j, min(len(ts), j + 6)):
+                    if ts[k][0] == key and key:
+                        times[i] = (ts[k][1], ts[k][2])
+                        j = k + 1
+                        break
+            matched = sum(t is not None for t in times)
+            if matched < n * 0.5:
+                times = []
+                for i in range(n):
+                    a = ts[min(len(ts) - 1, int(i * len(ts) / n))]
+                    b = ts[min(len(ts) - 1, max(int(i * len(ts) / n), int((i + 1) * len(ts) / n) - 1))]
+                    times.append((a[1], max(a[2], b[2])))
+            else:
+                end = ts[-1][2]
+                i = 0
+                while i < n:
+                    if times[i] is None:
+                        k = i
+                        while k < n and times[k] is None:
+                            k += 1
+                        lo = times[i - 1][1] if i else ts[0][1]
+                        hi = times[k][0] if k < n else end
+                        hi = max(hi, lo + 0.05 * (k - i))
+                        step = (hi - lo) / (k - i)
+                        for m in range(i, k):
+                            times[m] = (lo + step * (m - i), lo + step * (m - i + 1))
+                        i = k
+                    else:
+                        i += 1
+    else:
+        span = audio_seconds if audio_seconds and audio_seconds > 1 else duration * 0.94
+        weights = [max(2, len(tok)) + 1.5 for _, tok in tokens]
+        total, cur = sum(weights), 0.0
+        times = []
+        for wgt in weights:
+            d = span * wgt / total
+            times.append((cur, cur + d * 0.92))
+            cur += d
+
+    last = times[-1][1] if times else 0
+    limit = duration - 0.4
+    tempo = 1.0
+    if last > limit:
+        tempo = min(1.35, last / limit)
+    out: list[list[dict]] = [[] for _ in beats]
+    prev = 0.0
+    for (bi, tok), (s, e) in zip(tokens, times):
+        s = max(prev, s / tempo)
+        e = max(s + 0.04, e / tempo)
+        s, e = min(s, duration - 0.1), min(e, duration - 0.05)
+        prev = s
+        out[bi].append({"w": tok, "s": round(s, 3), "e": round(e, 3)})
+    return out, round(tempo, 4)
+
+
+def beat_spans(words: list[list[dict]], duration: float) -> list[tuple[float, float]]:
+    starts = [0.0]
+    for i in range(1, len(words)):
+        gap_mid = (words[i - 1][-1]["e"] + words[i][0]["s"]) / 2
+        starts.append(max(starts[-1] + 0.5, min(gap_mid, words[i][0]["s"])))
+    # Keep every beat at least a little long if the narration ran out of room.
+    for i in range(len(starts) - 1, 0, -1):
+        starts[i] = min(starts[i], (starts[i + 1] if i + 1 < len(starts) else duration) - 0.4)
+    return [(round(starts[i], 3), round(starts[i + 1] if i + 1 < len(starts) else duration, 3)) for i in range(len(starts))]
+
+
+def build_cast(story: dict, rng: random.Random) -> list[dict]:
+    out = []
+    for m in story["cast"]:
+        scale = {"child": 0.82, "teen": 0.94, "adult": 1.0, "elder": 0.96}[m["age"]] if m["kind"] == "human" else 1.0
+        if m["kind"] == "animal" and m["species"] in ("mouse", "bird"):
+            scale = 0.8
+        out.append({
+            "id": m["id"], "name": m["name"], "kind": m["kind"], "species": m["species"], "age": m["age"], "build": m["build"],
+            "skin": m["skin"], "hair": m["hair"], "hairStyle": m["hair_style"], "outfit": m["outfit"], "shirt": m["shirt"],
+            "pants": m["pants"], "accent": m["accent"], "accessory": m["accessory"], "faceShape": m["face_shape"], "eyes": m["eyes"],
+            "shoes": rng.choice(["#2a2030", "#5a3a2a", "#f0f0f0", "#c44a3a", "#3a5a8a"]),
+            "iris": rng.choice(IRIS),
+            "phase": round(rng.uniform(0, 6.28), 3),
+            "scale": round(scale * rng.uniform(0.95, 1.05), 3),
+            "face": {
+                "eyeGap": round(rng.uniform(0.3, 0.4), 3),
+                "eyeSize": round(rng.uniform(0.14, 0.2), 3),
+                "brow": round(rng.uniform(0.05, 0.1), 3),
+                "nose": round(rng.random(), 3),
+                "mouth": round(rng.uniform(0.16, 0.26), 3),
+                "part": round(rng.uniform(-0.8, 0.8), 3),
+            },
+        })
+    return out
+
+
+def build_props(story: dict) -> list[dict]:
+    out = []
+    for p in story["props"]:
+        kind = p["kind"]
+        if kind == "custom" and not p.get("parts"):
+            kind = "box"
+        size = CHAR_H * VOCAB["prop_sizes"][p["size"]]
+        if kind in ("house", "factory", "mountain", "volcano", "tower", "tree", "wind_turbine"):
+            size *= 1.05
+        out.append({"id": p["id"], "kind": kind, "color": p["color"], "accent": p["accent"], "size": round(size, 1),
+                    "cls": p["size"], "parts": p.get("parts") or []})
+    return out
+
+
+class Compiler:
+    def __init__(self, story: dict, choreo: list[dict], words: list[list[dict]], duration: float, aspect: str, seed: int, options: dict):
+        self.story, self.choreo, self.words = story, choreo, words
+        self.duration, self.aspect, self.seed, self.options = duration, aspect, seed, options
+        self.rng = random.Random(seed)
+        self.W, self.H = SIZES[aspect]
+        self.world = world_for(aspect)
+        self.cast = build_cast(story, self.rng)
+        self.props = build_props(story)
+        self.C = {c["id"]: c for c in self.cast}
+        self.P = {p["id"]: p for p in self.props}
+        self.actors: dict[str, dict] = {}
+        self.objects: dict[str, dict] = {}
+        self.state: dict[str, dict] = {}
+        self.shots: list[dict] = []
+        self.effects: list[dict] = []
+        self.labels: list[dict] = []
+        self.cues: list[dict] = []
+        self.fixes: list[str] = []
+        self.problems: list[str] = []
+
+    # ---- layout ----
+    def spot(self, mark: str, depth: str) -> tuple[float, float, float]:
+        y, s = DEPTH[depth]
+        return round(VOCAB["marks"][mark] * self.world["halfWidth"] * 0.82, 1), y, s
+
+    def width_of(self, eid: str) -> float:
+        if eid in self.C:
+            return 190 * self.C[eid]["scale"]
+        return self.P[eid]["size"] * 0.9
+
+    def height_of(self, eid: str) -> float:
+        st = self.state[eid]
+        if eid in self.C:
+            c = self.C[eid]
+            h = 280 if c["kind"] in ("creature", "animal") else 420
+            return h * c["scale"] * st["s"]
+        return self.P[eid]["size"] * st["s"] * st.get("scale", 1)
+
+    def focus_point(self, eid: str, size: str) -> tuple[float, float]:
+        st = self.state[eid]
+        if eid in self.P and st.get("holder"):
+            hs = self.state[st["holder"]]
+            return hs["x"] + hs["facing"] * 50 * hs["s"], hs["y"] - 200 * hs["s"]
+        h = self.height_of(eid)
+        base = st["y"] - st.get("lift", 0) * st["s"]
+        frac = {"wide": 0.5, "full": 0.5, "medium": 0.62, "close": 0.8, "insert": 0.5}[size] if eid in self.C else 0.5
+        return st["x"], base - h * frac
+
+    # ---- tracks ----
+    def ev(self, eid: str, t: float, k: str, **kw: Any) -> None:
+        track = self.actors[eid] if eid in self.C else self.objects[eid]
+        evs = track["events"]
+        if evs and t < evs[-1]["t"]:
+            t = evs[-1]["t"]
+        evs.append({"t": round(t, 3), "k": k, **{a: (round(b, 3) if isinstance(b, float) else b) for a, b in kw.items()}})
+
+    def cue(self, t: float, name: str | None, gain: float = 1.0) -> None:
+        if name and 0 <= t < self.duration - 0.1:
+            if self.cues and any(abs(c["t"] - t) < 0.12 for c in self.cues[-4:]):
+                return
+            self.cues.append({"t": round(t, 3), "sfx": name, "gain": gain})
+
+    def place(self, eid: str, t: float, x: float, y: float, s: float, set_id: str, hidden: bool = False, lift: float = 0) -> None:
+        x, lift = round(x, 1), round(lift, 1)
+        facing = 1 if x <= 0 else -1
+        st = self.state.get(eid)
+        if st is None:
+            st = self.state[eid] = {"x": x, "y": y, "s": s, "set": set_id, "facing": facing, "visible": not hidden,
+                                    "held": None, "holder": None, "lift": lift, "on": 0, "scale": 1.0, "pose": "idle", "emotion": "neutral"}
+            if eid in self.C:
+                self.actors[eid] = {"x": x, "y": y, "s": s, "facing": facing, "visible": not hidden, "pose": "idle", "emotion": "neutral", "events": []}
+            else:
+                self.objects[eid] = {"x": x, "y": y, "s": s, "visible": not hidden, "lift": lift, "on": 0, "fill": 0.3,
+                                     "order": -1 if self.P[eid]["cls"] in ("furniture", "large") else 1, "events": []}
+            return
+        st.update(x=x, y=y, s=s, set=set_id, lift=lift)
+        if eid in self.C:
+            st["facing"] = facing
+            self.ev(eid, t, "place", x=x, y=y, s=s, facing=facing)
+            self.ev(eid, t, "show", on=not hidden, d=0.001)
+        else:
+            self.ev(eid, t, "place", x=x, y=y, s=s, lift=lift)
+            self.ev(eid, t, "disappear" if hidden else "appear", d=0.001)
+        st["visible"] = not hidden
+
+    def stage(self, bi: int, beat: dict, ch: dict, t0: float) -> None:
+        set_id = beat["set"]
+        ids = beat["cast"] + beat["props"]
+        blocking = ch["blocking"]
+        entering = {e["actor"] for e in ch["events"] if e["do"] in ("enter", "appear")}
+        fresh = []
+        for eid in ids:
+            st = self.state.get(eid)
+            if st and eid in self.P and st.get("holder") and st["holder"] not in beat["cast"]:
+                h = self.state[st["holder"]]
+                self.drop(st["holder"], t0, h["x"] + 80, h["y"] + 1, h["s"])
+            if st and st["set"] == set_id and eid not in blocking:
+                if not st["visible"] and eid not in entering and not st.get("holder"):
+                    self.ev(eid, t0, "show" if eid in self.C else "appear", **({"on": True} if eid in self.C else {}), d=0.001)
+                    st["visible"] = True
+                continue
+            if st and eid in self.P and st.get("holder"):
+                continue
+            fresh.append(eid)
+
+        # Surfaces first so things resting on them can follow.
+        fresh.sort(key=lambda e: (e in self.P and self.P[e]["cls"] in ("handheld", "small"), e in self.P))
+        taken = [(self.state[e]["x"], self.state[e]["y"], self.width_of(e)) for e in ids if e not in fresh and e in self.state]
+        cast_new = [e for e in fresh if e in self.C]
+        default_marks = {1: ["center"], 2: ["left", "right"], 3: ["left", "center", "right"]}.get(len(cast_new), ["center"])
+        prop_marks = ["right", "left", "far_right", "far_left", "center"]
+        pi = 0
+        for eid in fresh:
+            b = blocking.get(eid)
+            if b:
+                mark, depth = b["mark"], b["depth"]
+            elif eid in self.C:
+                mark, depth = default_marks[cast_new.index(eid)], "middle"
+            else:
+                cls = self.P[eid]["cls"]
+                mark = prop_marks[pi % len(prop_marks)]
+                pi += 1
+                depth = "back" if cls == "large" else "front" if cls in ("handheld", "small") else "middle"
+            x, y, s = self.spot(mark, depth)
+            hidden = bool(b and b["hidden"]) or (eid in entering and (eid not in self.state or self.state[eid]["set"] != set_id))
+            lift = 0.0
+            if eid in self.P:
+                on = b.get("on") if b else None
+                if not on and self.P[eid]["cls"] in ("handheld", "small"):
+                    surfaces = [o for o in beat["props"] if o != eid and o in self.state and self.state[o]["set"] == set_id
+                                and self.P[o]["kind"] in ("table", "desk", "counter") and (not b or abs(self.state[o]["x"] - x) < 160)]
+                    on = surfaces[0] if surfaces else None
+                if on and on in self.state and self.state[on]["set"] == set_id:
+                    o = self.state[on]
+                    x, y, s = o["x"] + (self.rng.uniform(-0.2, 0.2) * self.P[on]["size"] * o["s"]), o["y"] + 0.5, o["s"]
+                    lift = self.P[on]["size"] * VOCAB["surfaces"][self.P[on]["kind"]]
+                elif self.P[eid]["kind"] in FLOATING and not (b and b["depth"] == "front"):
+                    lift = 220.0 if self.P[eid]["cls"] != "medium" else 260.0
+            if not lift or (eid in self.P and self.P[eid]["kind"] in FLOATING):
+                x = self.free_x(eid, x, y, taken)
+                taken.append((x, y, self.width_of(eid)))
+            self.place(eid, t0, x, y, s, set_id, hidden, lift)
+
+        # Held props travel with their holder.
+        for cid in beat["cast"]:
+            held = self.state[cid].get("held")
+            if held:
+                self.state[held]["set"] = set_id
+        # Face each other when two characters share a set.
+        present = [c for c in beat["cast"] if self.state[c]["visible"]]
+        if len(present) >= 2 and any(c in fresh for c in present):
+            cx = sum(self.state[c]["x"] for c in present) / len(present)
+            for c in present:
+                st = self.state[c]
+                f = 1 if st["x"] < cx else -1
+                if f != st["facing"]:
+                    st["facing"] = f
+                    self.ev(c, t0, "face", facing=f)
+
+    def free_x(self, eid: str, x: float, y: float, taken: list) -> float:
+        lim = self.world["halfWidth"] * 0.78
+        w = self.width_of(eid)
+        for step in range(16):
+            cand = x + ((step + 1) // 2) * 70 * (1 if step % 2 else -1)
+            if abs(cand) > lim and step:
+                continue
+            if all(abs(cand - tx) >= (w + tw) * 0.5 or abs(y - ty) > 60 for tx, ty, tw in taken):
+                return round(cand, 1)
+        return x
+
+    def separate(self, cast: list[str], t0: float, t1: float) -> None:
+        """Step apart any two characters left standing on top of each other."""
+        live = sorted((c for c in cast if self.state[c]["visible"]), key=lambda c: self.state[c]["x"])
+        for a, b in zip(live, live[1:]):
+            sa, sb = self.state[a], self.state[b]
+            need = (self.width_of(a) + self.width_of(b)) * 0.45
+            if sb["x"] - sa["x"] >= need or abs(sa["y"] - sb["y"]) > 60:
+                continue
+            mover = b if sb["pose"] not in ("sit", "kneel") else a
+            m = self.state[mover]
+            evs = self.actors[mover]["events"]
+            start = max(t0, evs[-1]["t"] + evs[-1].get("d", 0) if evs else t0)
+            if start > t1 - 0.3:
+                continue
+            facing = m["facing"]
+            nx = (sa["x"] + need) if mover == b else (sb["x"] - need)
+            lim = self.world["halfWidth"] * 0.85
+            nx = max(-lim, min(lim, nx))
+            end = self.walk(mover, start, nx, end=t1)
+            m["facing"] = facing
+            self.ev(mover, end, "face", facing=facing)
+
+    # ---- actions ----
+    def walk(self, cid: str, t: float, x: float, y: float | None = None, s: float | None = None, run: bool = False, end: float = 1e9) -> float:
+        st = self.state[cid]
+        dist = abs(x - st["x"])
+        if dist < 8 and (y is None or abs(y - st["y"]) < 4):
+            return t
+        speed = 620 if run else 340
+        d = max(0.35, min(1.6, dist / speed))
+        d = max(0.25, min(d, end - t - 0.1))
+        y = st["y"] if y is None else y
+        s = st["s"] if s is None else s
+        if st["pose"] in ("sit", "kneel", "crouch"):
+            self.pose(cid, t, "idle")
+        self.ev(cid, t, "move", x=x, y=y, s=s, d=d, run=run)
+        for k in range(int(d / 0.3)):
+            self.cue(t + k * 0.3, "step", 0.5)
+        if dist >= 8:
+            st["facing"] = 1 if x > st["x"] else -1
+        st.update(x=x, y=y, s=s)
+        return t + d
+
+    def pose(self, cid: str, t: float, name: str) -> None:
+        self.state[cid]["pose"] = name
+        self.ev(cid, t, "pose", pose=name)
+
+    def face(self, cid: str, t: float, target: str) -> None:
+        st, o = self.state[cid], self.state[target]
+        ox = self.state[o["holder"]]["x"] if o.get("holder") else o["x"]
+        if abs(ox - st["x"]) > 5:
+            st["facing"] = 1 if ox > st["x"] else -1
+            self.ev(cid, t, "face", facing=st["facing"])
+
+    def approach(self, cid: str, target: str, t: float, end: float, gap: float = 95) -> float:
+        st, o = self.state[cid], self.state[target]
+        side = -1 if st["x"] <= o["x"] else 1
+        off = (gap + self.width_of(target) * 0.3) * o["s"]
+        others = [v["x"] for k, v in self.state.items() if k in self.C and k not in (cid, target) and v["set"] == st["set"] and v["visible"]]
+        if any(abs(o["x"] + side * off - ox) < 150 for ox in others) and not any(abs(o["x"] - side * off - ox) < 150 for ox in others):
+            side = -side
+        tx = o["x"] + side * off
+        ty = o["y"] + 2
+        t = self.walk(cid, t, tx, ty, o["s"], end=end)
+        self.face(cid, t, target)
+        return t
+
+    def grab(self, cid: str, pid: str, t: float) -> None:
+        self.state[cid]["held"] = pid
+        self.state[pid]["holder"] = cid
+        self.ev(cid, t, "hold", prop=pid)
+        self.ev(pid, t, "held", on=True)
+
+    def drop(self, cid: str, t: float, x: float, y: float, s: float, lift: float = 0) -> str:
+        pid = self.state[cid]["held"]
+        self.state[cid]["held"] = None
+        o = self.state[pid]
+        o.update(holder=None, x=x, y=y, s=s, lift=lift, visible=True, set=self.state[cid]["set"])
+        self.ev(cid, t, "release")
+        self.ev(pid, t, "held", on=False, x=x, y=y, s=s, lift=lift)
+        return pid
+
+    def act(self, e: dict, t: float, end: float, set_id: str, bi: int) -> None:
+        a, do, tg = e["actor"], e["do"], e.get("target")
+        if do == "effect":
+            d = 0.6 if e["value"] in ("impact", "burst") else min(1.6, max(0.8, end - t))
+            self.effects.append({"t": round(t, 3), "d": round(d, 3), "kind": e["value"], "target": tg,
+                                 "from": a if a in self.state and a != tg else None, "set": set_id})
+            self.cue(t, SFX.get(e["value"]), 0.7)
+            return
+        if do == "label":
+            if any(l["t"] <= t < l["t"] + l["d"] for l in self.labels):
+                return
+            self.labels.append({"t": round(t, 3), "d": round(max(1.0, min(2.2, end - t)), 3), "text": e["value"], "target": tg, "set": set_id})
+            self.cue(t, "blip", 0.4)
+            return
+        st = self.state[a]
+        if a in self.P:
+            self.prop_act(a, e, t, end)
+            return
+        if not st["visible"] and do != "enter":
+            self.ev(a, t, "show", on=True, d=0.2)
+            st["visible"] = True
+        if do in ("move", "run"):
+            if tg:
+                self.approach(a, tg, t, end)
+            else:
+                x, _, _ = self.spot(e["to"], "middle")
+                others = [(o["x"], o["y"], self.width_of(k)) for k, o in self.state.items()
+                          if k != a and k in self.C and o["set"] == set_id and o["visible"]]
+                x = self.free_x(a, x, st["y"], others)
+                self.walk(a, t, x, run=do == "run", end=end)
+        elif do == "enter":
+            x, y, s = self.spot(e["to"] or "center", "middle") if e["to"] else (st["x"], st["y"], st["s"])
+            edge = -1 if x <= 0 else 1
+            self.ev(a, t, "place", x=edge * (self.world["halfWidth"] + 220), y=y, s=s, facing=-edge)
+            self.ev(a, t, "show", on=True, d=0.001)
+            st.update(x=edge * (self.world["halfWidth"] + 220), y=y, s=s, visible=True)
+            self.walk(a, t, x, run=True, end=end)
+        elif do == "exit":
+            edge = -1 if st["x"] <= 0 else 1
+            t2 = self.walk(a, t, edge * (self.world["halfWidth"] + 260), run=True, end=end)
+            self.ev(a, t2, "show", on=False, d=0.001)
+            st["visible"] = False
+        elif do == "pose":
+            if tg:
+                self.face(a, t, tg)
+            self.pose(a, t, e["value"])
+            self.cue(t, SFX.get(e["value"]), 0.6)
+        elif do == "feel":
+            st["emotion"] = e["value"]
+            self.ev(a, t, "emotion", emotion=e["value"])
+        elif do == "face":
+            self.face(a, t, tg)
+        elif do == "pick_up":
+            o = self.state[tg]
+            if o.get("holder") == a:
+                return
+            if o.get("holder"):
+                self.fixes.append(f"beat {bi}: {tg} was held by {o['holder']}; handed over")
+                self.give(o["holder"], a, t, end)
+                return
+            if st.get("held"):
+                self.drop(a, t, st["x"] - st["facing"] * 60, st["y"] + 1, st["s"])
+            if not o["visible"]:
+                self.ev(tg, t, "appear", d=0.2)
+                o["visible"] = True
+            t = self.approach(a, tg, t, end, gap=60)
+            self.pose(a, t, "crouch" if o["lift"] < 40 else "reach")
+            t2 = min(end - 0.05, t + 0.3)
+            self.grab(a, tg, t2)
+            self.pose(a, t2, "hold")
+            self.cue(t2, "pop")
+        elif do == "put_down":
+            if not st.get("held"):
+                self.problems.append(f"beat {bi}: {a} has nothing to put down")
+                return
+            if tg in self.P and self.P[tg]["kind"] in VOCAB["surfaces"]:
+                t = self.approach(a, tg, t, end, gap=40)
+                o = self.state[tg]
+                self.drop(a, t, o["x"], o["y"] + 0.5, o["s"], self.P[tg]["size"] * VOCAB["surfaces"][self.P[tg]["kind"]])
+            else:
+                self.drop(a, t, st["x"] + st["facing"] * 90 * st["s"], st["y"] + 1, st["s"])
+            self.pose(a, t, "idle")
+            self.cue(t, "thud", 0.6)
+        elif do == "give":
+            if not st.get("held"):
+                self.problems.append(f"beat {bi}: {a} has nothing to give")
+                return
+            self.give(a, tg, t, end)
+        elif do == "throw":
+            if not st.get("held"):
+                self.pose(a, t, "throw")
+                self.problems.append(f"beat {bi}: {a} has nothing to throw")
+                return
+            if tg:
+                self.face(a, t, tg)
+                o = self.state[tg]
+                tx, ty, ts_ = o["x"], o["y"] + 1, o["s"]
+            else:
+                tx = self.spot(e["to"], "middle")[0] if e["to"] else st["x"] + st["facing"] * 300
+                ty, ts_ = st["y"] + 1, st["s"]
+                st["facing"] = 1 if tx > st["x"] else -1
+                self.ev(a, t, "face", facing=st["facing"])
+            self.pose(a, t, "throw")
+            t2 = t + 0.2
+            pid = self.drop(a, t2, st["x"] + st["facing"] * 60, st["y"] + 1, st["s"], 0)
+            self.ev(pid, t2, "move", x=tx, y=ty, s=ts_, d=0.6, arc=180)
+            self.state[pid].update(x=tx, y=ty, s=ts_)
+            self.cue(t2, "whoosh")
+            self.cue(t2 + 0.6, "thud", 0.7)
+        elif do == "sit_on":
+            o = self.state[tg]
+            t = self.walk(a, t, o["x"], o["y"] + 2, o["s"], end=end)
+            self.pose(a, t, "sit")
+            self.cue(t, "thud", 0.4)
+        elif do == "use":
+            o = self.state[tg]
+            if o.get("holder") != a:
+                if o.get("holder"):
+                    self.face(a, t, tg)
+                else:
+                    t = self.approach(a, tg, t, end, gap=70)
+                self.pose(a, t, "reach")
+            self.ev(tg, t + 0.2, "activate", d=0.4)
+            o["on"] = 1
+            self.cue(t + 0.2, "click")
+
+    def give(self, a: str, b: str, t: float, end: float) -> None:
+        pid = self.state[a]["held"]
+        t = self.approach(a, b, t, end, gap=90)
+        self.face(b, t, a)
+        if self.state[b].get("held"):
+            sb = self.state[b]
+            self.drop(b, t, sb["x"] - sb["facing"] * 60, sb["y"] + 1, sb["s"])
+        self.pose(a, t, "reach")
+        t2 = min(end - 0.05, t + 0.3)
+        self.state[a]["held"] = None
+        self.ev(a, t2, "release")
+        self.grab(b, pid, t2)
+        self.pose(b, t2, "hold")
+        self.pose(a, t2 + 0.2, "idle")
+        self.cue(t2, "pop")
+
+    def prop_act(self, pid: str, e: dict, t: float, end: float) -> None:
+        st, do = self.state[pid], e["do"]
+        if st.get("holder") and do in ("move", "fall", "float", "disappear", "appear"):
+            self.problems.append(f"beat: {pid} cannot {do} while held by {st['holder']}")
+            return
+        if do == "move":
+            if e.get("target"):
+                o = self.state[e["target"]]
+                x = o["x"] + (90 if st["x"] > o["x"] else -90)
+            else:
+                x = self.spot(e["to"], "middle")[0]
+            d = max(0.4, min(1.2, abs(x - st["x"]) / 500, end - t))
+            self.ev(pid, t, "move", x=x, d=d)
+            st["x"] = x
+        else:
+            d = {"fill": 1.2, "spin": 0.9, "bounce": 0.9, "float": 0.8}.get(do, 0.5)
+            kw: dict[str, Any] = {"d": d}
+            if do == "float":
+                kw["lift"] = max(180.0, st["lift"])
+                st["lift"] = kw["lift"]
+            if do == "fall":
+                if st["lift"] <= 0:
+                    self.ev(pid, t, "float", lift=160.0, d=0.001)
+                st["lift"] = 0
+            self.ev(pid, t, do, **kw)
+            if do == "appear": st["visible"] = True
+            if do == "disappear": st["visible"] = False
+            if do == "activate": st["on"] = 1
+            if do == "deactivate": st["on"] = 0
+            if do == "grow": st["scale"] *= 1.45
+            if do == "shrink": st["scale"] *= 0.65
+        self.cue(t, SFX.get(do), 0.8)
+
+    # ---- camera ----
+    def frame(self, focus: str, size: str, ids: list[str]) -> dict:
+        zoom = VOCAB["shot_sizes"][size]
+        base, anchor = self.world["base"], self.world["anchorY"]
+        visible = [i for i in ids if self.state[i]["visible"] and not self.state[i].get("holder")] or ids
+        if focus == "all" or size == "wide":
+            xs = [self.state[i]["x"] for i in visible]
+            cx = (min(xs) + max(xs)) / 2 if xs else 0
+            span = (max(xs) - min(xs) + 300) if xs else 300
+            zoom = min(zoom, max(1.0, (self.W / base) / span)) if focus == "all" else zoom
+            return {"x": cx * 0.6, "y": 0.0, "zoom": zoom}
+        if focus in self.P:
+            h = self.height_of(focus)
+            # Fit the prop to a sensible share of the frame.
+            want = {"full": 0.3, "medium": 0.4, "close": 0.5, "insert": 0.6}[size]
+            zoom = max(1.0, min(2.6, (min(self.W, self.H) * want) / max(1, h * base)))
+        fx, fy = self.focus_point(focus, size)
+        target_y = self.H * (0.42 if self.aspect == "9:16" else 0.45)
+        cy = fy - (target_y - anchor) / (base * zoom)
+        return {"x": fx, "y": cy, "zoom": zoom}
+
+    def clamp_cam(self, c: dict) -> dict:
+        pr, tr = self.world["panRange"], self.world["tiltRange"]
+        zoom = max(1.0, min(2.8, c["zoom"]))
+        # Wide shots stay near the resting framing so the floor line holds.
+        reach = min(1.0, 0.25 + (zoom - 1.0))
+        return {"x": round(max(-pr, min(pr, c["x"])), 1), "y": round(max(-tr * reach, min(tr * 0.5 * reach, c["y"])), 1),
+                "zoom": round(zoom, 3)}
+
+    def camera(self, shot: dict, ids: list[str]) -> dict:
+        f = self.frame(shot["focus"], shot["size"], ids)
+        mv = shot["move"]
+        a, b = dict(f), dict(f)
+        ease, follow = "smooth", None
+        pan = self.world["halfWidth"] * 0.22 / max(1.0, f["zoom"] * 0.8)
+        if mv == "push_in":
+            a["zoom"] *= 0.94; b["zoom"] *= 1.14
+        elif mv == "pull_out":
+            a["zoom"] *= 1.18; b["zoom"] *= 0.95
+        elif mv == "pan_left":
+            a["x"] += pan; b["x"] -= pan
+        elif mv == "pan_right":
+            a["x"] -= pan; b["x"] += pan
+        elif mv == "rise":
+            a["y"] += 70; b["y"] -= 70
+        elif mv == "descend":
+            a["y"] -= 70; b["y"] += 70
+        elif mv == "orbit":
+            a["x"] -= pan * 0.8; b["x"] += pan * 0.8; a["zoom"] *= 1.05; b["zoom"] *= 1.1
+        elif mv == "snap_zoom":
+            a["zoom"] = max(1.0, f["zoom"] * 0.75); ease = "snap"
+        elif mv == "follow" and shot["focus"] != "all":
+            follow = shot["focus"]
+            if follow in self.P and self.state[follow].get("holder"):
+                follow = self.state[follow]["holder"]
+        elif mv == "hold":
+            b["zoom"] *= 1.02
+        else:
+            d = 1 if self.rng.random() > 0.5 else -1
+            a["x"] -= d * pan * 0.35; b["x"] += d * pan * 0.35; b["zoom"] *= 1.04
+        cam = {"from": self.clamp_cam(a), "to": self.clamp_cam(b), "ease": ease, "move": mv}
+        if follow:
+            cam["follow"] = follow
+        return cam
+
+    # ---- main ----
+    def compile(self) -> dict:
+        spans = beat_spans(self.words, self.duration)
+        prev_set = None
+        prev_shot = None
+        for bi, (beat, ch) in enumerate(zip(self.story["beats"], self.choreo)):
+            t0, t1 = spans[bi]
+            words = self.words[bi]
+            set_id = beat["set"]
+            self.stage(bi, beat, ch, t0)
+            ids = list(beat["cast"]) + list(beat["props"])
+            for c in beat["cast"]:
+                h = self.state[c].get("held")
+                if h and h not in ids:
+                    ids.append(h)
+
+            events = list(ch["events"])
+            if not events:
+                events = self.fallback_events(beat)
+                self.fixes.append(f"beat {bi}: added a default action")
+            if bi == 0 and events and events[0]["at"] > 1:
+                events.insert(0, {**self.fallback_events(beat)[0], "at": 0})
+                self.fixes.append("beat 0: added an opening action")
+
+            # Speakers gesture while talking unless told otherwise.
+            sp = beat.get("speaker")
+            if sp and not any(e["actor"] == sp and e["do"] in ("pose", "sit_on", "pick_up", "use") for e in events):
+                if self.state[sp]["pose"] not in ("sit", "kneel", "crouch", "hold"):
+                    self.pose(sp, t0, "talk")
+            for c in beat["cast"]:
+                if c != sp and self.state[c]["pose"] == "talk":
+                    self.pose(c, t0, "idle")
+
+            # Shot boundaries inside the beat.
+            cuts = [(t0, ch["shots"][0])]
+            for s in ch["shots"][1:]:
+                ct = words[min(s["at"], len(words) - 1)]["s"]
+                if ct - cuts[-1][0] >= 1.2 and t1 - ct >= 1.2:
+                    cuts.append((ct, s))
+
+            pending = []
+            for e in events:
+                et = words[min(e["at"], len(words) - 1)]["s"]
+                et = max(t0, min(et - 0.08, t1 - 0.4))
+                pending.append((et, e))
+
+            for si, (cs, s) in enumerate(cuts):
+                ce = cuts[si + 1][0] if si + 1 < len(cuts) else t1
+                s = dict(s)
+                if prev_shot and prev_set == set_id and s["size"] == prev_shot["size"] and s["focus"] == prev_shot["focus"]:
+                    s["size"] = {"wide": "medium", "full": "medium", "medium": "close", "close": "full", "insert": "medium"}[s["size"]]
+                    self.fixes.append(f"beat {bi}: varied a repeated framing")
+                if not self.shots and s["move"] == "hold":
+                    s["move"] = "push_in"
+                tr = s["transition"]
+                if si > 0 or (prev_set == set_id and tr not in ("flash", "zoom")):
+                    tr = "cut"
+                if prev_set is not None and prev_set != set_id and tr == "cut" and si == 0:
+                    tr = "whip" if self.story["format"] in ("promo", "explainer") else "fade"
+                if not self.shots:
+                    tr = "cut"
+                # Apply this shot's events before framing, so the camera sees where things end up.
+                for et, e in [p for p in pending if cs <= p[0] < ce or (si == 0 and p[0] < cs)]:
+                    self.act(e, et, t1, set_id, bi)
+                pending = [p for p in pending if p[0] >= ce]
+                self.separate(beat["cast"], cs, ce)
+                if s["focus"] != "all" and not self.state[s["focus"]]["visible"] and not self.state[s["focus"]].get("holder"):
+                    alt = [i for i in ids if self.state[i]["visible"]]
+                    s["focus"] = alt[0] if alt else "all"
+                cam = self.camera(s, ids)
+                if tr in ("whip", "slide", "zoom"):
+                    self.cue(cs, "whoosh", 0.8)
+                self.shots.append({"start": round(cs, 3), "end": round(ce, 3), "set": set_id, "beat": bi, "role": beat["role"],
+                                   "cast": list(beat["cast"]), "props": [i for i in ids if i in self.P],
+                                   "speaker": sp, "camera": cam, "transition": tr, "size": s["size"], "focus": s["focus"]})
+                prev_shot, prev_set = s, set_id
+
+            for x in ch.get("expect", []):
+                st = self.state[x["id"]]
+                want = x["state"]
+                ok = True
+                if want.startswith("held_by:"):
+                    ok = st.get("holder") == want.split(":", 1)[1].strip()
+                elif want == "visible":
+                    ok = st["visible"]
+                elif want == "hidden":
+                    ok = not st["visible"]
+                elif want == "on":
+                    ok = bool(st.get("on"))
+                if not ok:
+                    self.problems.append(f"beat {bi}: expected {x['id']} to be {want}")
+
+        # A prop dropped during a beat stays drawable for the rest of that beat.
+        for sh in self.shots:
+            for other in self.shots:
+                if other["beat"] == sh["beat"]:
+                    for pid in other["props"]:
+                        if pid not in sh["props"]:
+                            sh["props"].append(pid)
+
+        all_words = [w for ws in self.words for w in ws]
+        captions = self.captions() if self.options.get("captions", True) else []
+        film = {
+            "engine": ENGINE, "version": 1, "title": self.story["title"], "format": self.story["format"],
+            "width": self.W, "height": self.H, "fps": FPS, "duration": self.duration, "seed": self.seed,
+            "look": self.story["look"], "palette": self.story["palette"], "world": self.world,
+            "sets": [{k: s[k] for k in ("id", "kind", "time", "weather", "tint")} for s in self.story["sets"]],
+            "cast": self.cast, "props": self.props, "actors": self.actors, "objects": self.objects,
+            "shots": self.shots, "effects": self.effects, "labels": self.labels,
+            "words": all_words, "captions": captions,
+            "captionY": 0.82 if self.aspect == "9:16" else 0.9,
+            "sound": {"enabled": self.options.get("sound", True), "music": self.story["music"], "cues": sorted(self.cues, key=lambda c: c["t"]),
+                      "sections": [{"t": sh["start"], "role": sh["role"]} for i, sh in enumerate(self.shots) if i == 0 or sh["beat"] != self.shots[i - 1]["beat"]]},
+        }
+        film["checks"] = check_film(film, self.problems, self.fixes)
+        return film
+
+    def fallback_events(self, beat: dict) -> list[dict]:
+        if beat["cast"]:
+            c = beat.get("speaker") or beat["cast"][0]
+            pose = {"hook": "surprised", "payoff": "cheer", "ending": "wave", "turn": "think"}.get(beat["role"], "present")
+            return [{"at": 0, "actor": c, "do": "pose", "value": pose, "target": beat["props"][0] if beat["props"] else None, "to": None}]
+        return [{"at": 0, "actor": beat["props"][0], "do": "pulse", "value": "", "target": None, "to": None}]
+
+    def captions(self) -> list[dict]:
+        out = []
+        max_words = 4 if self.aspect == "9:16" else 6
+        for sh in self.shots:
+            ws = [w for w in self.words[sh["beat"]] if sh["start"] - 0.01 <= w["s"] < sh["end"]]
+            group: list[dict] = []
+            for i, w in enumerate(ws):
+                group.append(w)
+                nxt = ws[i + 1] if i + 1 < len(ws) else None
+                brk = (nxt is None or len(group) >= max_words or re.search(r"[.!?,;:।。、！？]$", w["w"])
+                       or nxt["s"] - w["e"] > 0.35 or sum(len(g["w"]) + 1 for g in group) > 26)
+                if brk:
+                    end = min(sh["end"], nxt["s"] if nxt else w["e"] + 0.4)
+                    out.append({"s": group[0]["s"], "e": round(max(end, w["e"] if w["e"] <= sh["end"] else sh["end"]), 3), "words": group})
+                    group = []
+        for a, b in zip(out, out[1:]):
+            a["e"] = min(a["e"], b["s"])
+        return out
+
+
+def check_film(film: dict, problems: list[str], fixes: list[str]) -> dict:
+    """Rule checks over the compiled timeline."""
+    issues = list(problems)
+    shots = film["shots"]
+    if not shots or shots[0]["start"] != 0 or abs(shots[-1]["end"] - film["duration"]) > 0.01:
+        issues.append("timeline does not cover the full duration")
+    for a, b in zip(shots, shots[1:]):
+        if abs(a["end"] - b["start"]) > 0.01:
+            issues.append(f"gap between shots at {a['end']}")
+    event_times = sorted([e["t"] for tr in list(film["actors"].values()) + list(film["objects"].values()) for e in tr["events"]
+                          if e["k"] not in ("place", "show", "face")] + [f["t"] for f in film["effects"]] + [s["start"] for s in shots])
+    if not any(t < 1.0 for t in event_times if t > 0) and not any(t == 0 for t in event_times[1:]):
+        issues.append("no action in the first second")
+    gaps = [b - a for a, b in zip(event_times, event_times[1:] + [film["duration"]])]
+    if gaps and max(gaps) > 5.0:
+        issues.append(f"a {max(gaps):.1f}s stretch has no action or cut")
+    for sh in shots:
+        if sh["end"] - sh["start"] > 6:
+            issues.append(f"shot at {sh['start']}s lasts {sh['end'] - sh['start']:.1f}s")
+    # Subjects must be inside the frame at the end of each shot.
+    world = film["world"]
+    for sh in shots:
+        f = sh["focus"]
+        if f == "all":
+            continue
+        tr = film["actors"].get(f) or film["objects"].get(f)
+        x = tr["x"]
+        holder = None
+        for e in tr["events"]:
+            if e["t"] >= sh["end"]:
+                break
+            if e["k"] in ("move", "place") or (e["k"] == "held" and "x" in e):
+                x = e["x"]
+            if e["k"] == "held":
+                holder = e["on"]
+        if holder or sh["camera"].get("follow"):
+            continue
+        c = sh["camera"]["to"]
+        sx = film["width"] / 2 + (x - c["x"]) * world["base"] * c["zoom"]
+        if not 0.05 * film["width"] <= sx <= 0.95 * film["width"]:
+            issues.append(f"focus {f} leaves the frame at {sh['start']}s")
+    return {"issues": issues, "fixes": fixes, "score": max(0, 100 - 8 * len(issues))}
+
+
+def compile_film(story: dict, choreo: list[dict], timestamps: list[dict], duration: float, aspect: str,
+                 seed: int, options: dict, audio_seconds: float | None = None) -> dict:
+    words, tempo = align_words(story["beats"], timestamps, duration, audio_seconds)
+    film = Compiler(story, choreo, words, duration, aspect, seed, options).compile()
+    film["sound"]["tempo"] = tempo
+    return film

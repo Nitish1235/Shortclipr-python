@@ -565,146 +565,161 @@ async def run_planning(
         async def _update_planning_progress(pct: int) -> None:
             await set_planning_progress(pool, project_id, attempt_id, lease_token, pct)
 
-        try:
-            async with timed(logger, "planning.deepseek_story") as ctx:
-                plan_value = artifacts.get("story_plan")
-                if isinstance(plan_value, str):
-                    plan = json.loads(plan_value)
-                elif isinstance(plan_value, dict):
-                    plan = plan_value
-                else:
-                    plan = await planner.plan(
-                        dict(project),
-                        format_overrides=format_overrides,
-                        on_narration_ready=_kickoff_early_tts,
-                        on_stage_progress=_update_planning_progress,
-                    )
+        from ..parallax_studio import is_parallax
+        if is_parallax(dict(project)):
+            from ..parallax_studio.jobs import plan_job
+
+            async def _save_parallax(**values: str) -> None:
+                await save_pipeline_artifacts(pool, project_id, attempt_id, lease_token, **values)
+
+            async with timed(logger, "planning.parallax_studio") as ctx:
+                plan, compiled_film, compiled_scenes, audio_object, timestamps_object = await plan_job(
+                    dict(project), artifacts, storage, _synthesize_and_upload_narration,
+                    _save_parallax, _update_planning_progress, speech,
+                )
+                ctx["shot_count"] = compiled_film.get("shot_count")
+                ctx["quality_review"] = compiled_film.get("quality_review", {})
+        else:
+            try:
+                async with timed(logger, "planning.deepseek_story") as ctx:
+                    plan_value = artifacts.get("story_plan")
+                    if isinstance(plan_value, str):
+                        plan = json.loads(plan_value)
+                    elif isinstance(plan_value, dict):
+                        plan = plan_value
+                    else:
+                        plan = await planner.plan(
+                            dict(project),
+                            format_overrides=format_overrides,
+                            on_narration_ready=_kickoff_early_tts,
+                            on_stage_progress=_update_planning_progress,
+                        )
+                        await save_pipeline_artifacts(
+                            pool, project_id, attempt_id, lease_token,
+                            story_plan=json.dumps(plan),
+                        )
+                        logger.info("planning.artifact_saved", extra={"artifact":"story_plan"})
+                    await _update_planning_progress(31)
+                    ctx["scene_count"] = len(plan["scenes"])
+                    ctx["narration_chars"] = len(plan.get("narration", ""))
+                    ctx["title"] = plan.get("title", "")[:60]
+                    ctx["cache_hit"] = bool(artifacts.get("story_plan"))
+                    ctx["early_tts_started"] = early_tts_task is not None
+            except BaseException:
+                if early_tts_task is not None and not early_tts_task.done():
+                    early_tts_task.cancel()
+                    await asyncio.gather(early_tts_task, return_exceptions=True)
+                raise
+
+            # ── Stage 2: audio-first narration TTS + pure prompt-to-code animation codegen ──
+            async with timed(logger, "planning.deepseek_animation_and_tts") as ctx:
+                async def synthesize_narration() -> tuple[str, str, bytes]:
+                    if early_tts_task is not None:
+                        return await early_tts_task
+                    cached_audio = artifacts.get("audio_object")
+                    cached_timestamps = artifacts.get("timestamps_object")
+                    if cached_audio and cached_timestamps:
+                        logger.info("planning.artifact_reused", extra={"artifact":"narration_audio"})
+                        cached_ts_bytes = b"[]"
+                        if not artifacts.get("animation_program") and hasattr(storage, "download_private"):
+                            ts_tmp = Path(tempfile.mkdtemp(prefix="shortclipr-plan-ts-")) / "timestamps.json"
+                            try:
+                                await storage.download_private(cached_timestamps, ts_tmp)
+                                if ts_tmp.is_file():
+                                    cached_ts_bytes = ts_tmp.read_bytes()
+                            except Exception:
+                                cached_ts_bytes = b"[]"
+                            finally:
+                                shutil.rmtree(ts_tmp.parent, ignore_errors=True)
+                        return cached_audio, cached_timestamps, cached_ts_bytes
+                    return await _synthesize_and_upload_narration(plan)
+
+                async def compile_animation():
+                    cached = artifacts.get("animation_program")
+                    if isinstance(cached, str):
+                        cached = json.loads(cached)
+                    if isinstance(cached, dict) and isinstance(cached.get("scene_js"), str):
+                        try:
+                            compiler.validate_compiled_program(cached)
+                        except (TypeError, ValueError, KeyError, IndexError) as validation_error:
+                            logger.warning(
+                                "planning.cached_animation_invalidated",
+                                extra={
+                                    "artifact": "animation_program",
+                                    "reason": str(validation_error)[:500],
+                                },
+                            )
+                        else:
+                            logger.info(
+                                "planning.artifact_reused",
+                                extra={
+                                    "artifact": "animation_program",
+                                    "scene_js_sha256": hashlib.sha256(cached["scene_js"].encode("utf-8")).hexdigest(),
+                                    "repair_bundle_schema_version": (cached.get("repair_bundle") or {}).get("schema_version"),
+                                },
+                            )
+                            return cached
+                    async with timed(logger, "planning.deepseek_animation") as stage:
+                        result = await compiler.compile(
+                            dict(project),
+                            plan,
+                            format_overrides=format_overrides,
+                        )
+                        await assert_worker_lease(pool, project_id, attempt_id, lease_token, "api")
+                        stage["shot_count"] = result.get("shot_count")
+                        stage["image_shot_count"] = 0
+                        stage["source_chars"] = len(result.get("scene_js", ""))
                     await save_pipeline_artifacts(
                         pool, project_id, attempt_id, lease_token,
-                        story_plan=json.dumps(plan),
+                        animation_program=json.dumps(result),
                     )
-                    logger.info("planning.artifact_saved", extra={"artifact":"story_plan"})
-                await _update_planning_progress(31)
+                    logger.info(
+                        "planning.artifact_saved",
+                        extra={
+                            "artifact": "animation_program",
+                            "scene_js_sha256": hashlib.sha256(result["scene_js"].encode("utf-8")).hexdigest(),
+                            "repair_bundle_schema_version": (result.get("repair_bundle") or {}).get("schema_version"),
+                            "shot_count": result.get("shot_count"),
+                            "image_shot_count": 0,
+                        },
+                    )
+                    return result
+
+                audio_object, timestamps_object, timestamp_bytes = await synthesize_narration()
+                await _update_planning_progress(39)
+                audio_aligned = align_plan_scenes_to_timestamps(
+                    plan, timestamp_bytes, int(project["duration_seconds"]),
+                )
+                ctx["audio_aligned_shots"] = audio_aligned
+                ctx["image_shot_count"] = 0
+                compiled_film = await compile_animation()
+                await _update_planning_progress(46)
+                total_frames = int(project["duration_seconds"]) * 30
+                compiled_scenes = [{
+                    "index": 0, "start_frame": 0, "end_frame": total_frames,
+                    "complexity": "heavy", "assigned_model": compiler.model,
+                    "compiler_version": compiled_film.get("compiler_version"),
+                    "runtime_contract_version": compiled_film.get("runtime_contract_version"),
+                    "scene_js": compiled_film["scene_js"], "style": compiled_film["style"],
+                    "visual_language": compiled_film.get("visual_language") or plan.get("visual_language"),
+                    "shot_assets": {},
+                    "quality_review": compiled_film.get("quality_review", {}),
+                    "shot_manifest": compiled_film.get("shot_manifest", []),
+                    "motion_diagnostics": compiled_film.get("motion_diagnostics", []),
+                    "visual_qa_context": compiled_film.get("visual_qa_context", {}),
+                    "repair_bundle": compiled_film.get("repair_bundle"),
+                }]
                 ctx["scene_count"] = len(plan["scenes"])
-                ctx["narration_chars"] = len(plan.get("narration", ""))
-                ctx["title"] = plan.get("title", "")[:60]
-                ctx["cache_hit"] = bool(artifacts.get("story_plan"))
-                ctx["early_tts_started"] = early_tts_task is not None
-        except BaseException:
-            if early_tts_task is not None and not early_tts_task.done():
-                early_tts_task.cancel()
-                await asyncio.gather(early_tts_task, return_exceptions=True)
-            raise
-
-        # ── Stage 2: audio-first narration TTS + pure prompt-to-code animation codegen ──
-        async with timed(logger, "planning.deepseek_animation_and_tts") as ctx:
-            async def synthesize_narration() -> tuple[str, str, bytes]:
-                if early_tts_task is not None:
-                    return await early_tts_task
-                cached_audio = artifacts.get("audio_object")
-                cached_timestamps = artifacts.get("timestamps_object")
-                if cached_audio and cached_timestamps:
-                    logger.info("planning.artifact_reused", extra={"artifact":"narration_audio"})
-                    cached_ts_bytes = b"[]"
-                    if not artifacts.get("animation_program") and hasattr(storage, "download_private"):
-                        ts_tmp = Path(tempfile.mkdtemp(prefix="shortclipr-plan-ts-")) / "timestamps.json"
-                        try:
-                            await storage.download_private(cached_timestamps, ts_tmp)
-                            if ts_tmp.is_file():
-                                cached_ts_bytes = ts_tmp.read_bytes()
-                        except Exception:
-                            cached_ts_bytes = b"[]"
-                        finally:
-                            shutil.rmtree(ts_tmp.parent, ignore_errors=True)
-                    return cached_audio, cached_timestamps, cached_ts_bytes
-                return await _synthesize_and_upload_narration(plan)
-
-            async def compile_animation():
-                cached = artifacts.get("animation_program")
-                if isinstance(cached, str):
-                    cached = json.loads(cached)
-                if isinstance(cached, dict) and isinstance(cached.get("scene_js"), str):
-                    try:
-                        compiler.validate_compiled_program(cached)
-                    except (TypeError, ValueError, KeyError, IndexError) as validation_error:
-                        logger.warning(
-                            "planning.cached_animation_invalidated",
-                            extra={
-                                "artifact": "animation_program",
-                                "reason": str(validation_error)[:500],
-                            },
-                        )
-                    else:
-                        logger.info(
-                            "planning.artifact_reused",
-                            extra={
-                                "artifact": "animation_program",
-                                "scene_js_sha256": hashlib.sha256(cached["scene_js"].encode("utf-8")).hexdigest(),
-                                "repair_bundle_schema_version": (cached.get("repair_bundle") or {}).get("schema_version"),
-                            },
-                        )
-                        return cached
-                async with timed(logger, "planning.deepseek_animation") as stage:
-                    result = await compiler.compile(
-                        dict(project),
-                        plan,
-                        format_overrides=format_overrides,
-                    )
-                    await assert_worker_lease(pool, project_id, attempt_id, lease_token, "api")
-                    stage["shot_count"] = result.get("shot_count")
-                    stage["image_shot_count"] = 0
-                    stage["source_chars"] = len(result.get("scene_js", ""))
-                await save_pipeline_artifacts(
-                    pool, project_id, attempt_id, lease_token,
-                    animation_program=json.dumps(result),
-                )
-                logger.info(
-                    "planning.artifact_saved",
-                    extra={
-                        "artifact": "animation_program",
-                        "scene_js_sha256": hashlib.sha256(result["scene_js"].encode("utf-8")).hexdigest(),
-                        "repair_bundle_schema_version": (result.get("repair_bundle") or {}).get("schema_version"),
-                        "shot_count": result.get("shot_count"),
-                        "image_shot_count": 0,
-                    },
-                )
-                return result
-
-            audio_object, timestamps_object, timestamp_bytes = await synthesize_narration()
-            await _update_planning_progress(39)
-            audio_aligned = align_plan_scenes_to_timestamps(
-                plan, timestamp_bytes, int(project["duration_seconds"]),
-            )
-            ctx["audio_aligned_shots"] = audio_aligned
-            ctx["image_shot_count"] = 0
-            compiled_film = await compile_animation()
-            await _update_planning_progress(46)
-            total_frames = int(project["duration_seconds"]) * 30
-            compiled_scenes = [{
-                "index": 0, "start_frame": 0, "end_frame": total_frames,
-                "complexity": "heavy", "assigned_model": compiler.model,
-                "compiler_version": compiled_film.get("compiler_version"),
-                "runtime_contract_version": compiled_film.get("runtime_contract_version"),
-                "scene_js": compiled_film["scene_js"], "style": compiled_film["style"],
-                "visual_language": compiled_film.get("visual_language") or plan.get("visual_language"),
-                "shot_assets": {},
-                "quality_review": compiled_film.get("quality_review", {}),
-                "shot_manifest": compiled_film.get("shot_manifest", []),
-                "motion_diagnostics": compiled_film.get("motion_diagnostics", []),
-                "visual_qa_context": compiled_film.get("visual_qa_context", {}),
-                "repair_bundle": compiled_film.get("repair_bundle"),
-            }]
-            ctx["scene_count"] = len(plan["scenes"])
-            ctx["render_programs"] = 1
-            ctx["animation_model"] = compiler.model
-            ctx["animation_source_chars"] = len(compiled_film["scene_js"])
-            ctx["compiled_shot_count"] = compiled_film.get("shot_count", len(plan["scenes"]))
-            ctx["visual_style"] = compiled_film.get("style", "unknown")
-            ctx["visual_language"] = compiled_film.get("visual_language") or plan.get("visual_language", "cosmos")
-            ctx["quality_review"] = compiled_film.get("quality_review", {})
-            ctx["audio_object"] = audio_object
-            ctx["timestamps_object"] = timestamps_object
-            ctx["audio_cached"] = bool(artifacts.get("audio_object"))
+                ctx["render_programs"] = 1
+                ctx["animation_model"] = compiler.model
+                ctx["animation_source_chars"] = len(compiled_film["scene_js"])
+                ctx["compiled_shot_count"] = compiled_film.get("shot_count", len(plan["scenes"]))
+                ctx["visual_style"] = compiled_film.get("style", "unknown")
+                ctx["visual_language"] = compiled_film.get("visual_language") or plan.get("visual_language", "cosmos")
+                ctx["quality_review"] = compiled_film.get("quality_review", {})
+                ctx["audio_object"] = audio_object
+                ctx["timestamps_object"] = timestamps_object
+                ctx["audio_cached"] = bool(artifacts.get("audio_object"))
 
         # ── Persist scene plans + queue render job ─────────────────────────
         async with pool.acquire() as connection:
@@ -993,112 +1008,122 @@ async def run_render(
         )
 
         program = decode_json_object(scenes[0]["program"])
-        scene_js = program.get("scene_js")
-        if not isinstance(scene_js, str) or not scene_js:
-            raise NonRetryableRenderError("Persisted Drawn-by-Code animation program is missing scene_js")
+        parallax_renderer = None
+        if program.get("engine") == "parallax-studio":
+            from ..parallax_studio.renderer import ParallaxRenderer, validate_film
+            film = program.get("film")
+            validate_film(film, project["aspect_ratio"], int(project["duration_seconds"]))
+            parallax_renderer = ParallaxRenderer()
+            renderer = parallax_renderer
+            plan = {"projectId": str(project_id), "parallax_film": film, "aspectRatio": project["aspect_ratio"],
+                    "durationSeconds": project["duration_seconds"], "repair_bundle": None}
+        else:
+            scene_js = program.get("scene_js")
+            if not isinstance(scene_js, str) or not scene_js:
+                raise NonRetryableRenderError("Persisted Drawn-by-Code animation program is missing scene_js")
 
-        # Revalidate the exact JSONB artifact read by the render worker. This
-        # closes the API -> scene_plans -> FFmpeg handoff instead of trusting
-        # that the compiler's in-memory object is byte-for-byte what was stored.
-        repair_bundle = program.get("repair_bundle")
-        try:
-            DeepSeekAnimationCompiler.validate_compiled_program(program)
-        except (TypeError, ValueError, KeyError, IndexError) as validation_error:
-            raise NonRetryableRenderError(
-                "Persisted animation program failed render-boundary integrity validation: "
-                + str(validation_error)[:700]
-            ) from validation_error
-
-        logger.info(
-            "render.animation_program_validated",
-            extra={
-                "scene_js_sha256": hashlib.sha256(scene_js.encode("utf-8")).hexdigest(),
-                "repair_bundle_schema_version": (
-                    repair_bundle.get("schema_version") if isinstance(repair_bundle, dict) else None
-                ),
-                "shot_count": (
-                    len(repair_bundle.get("shots", []))
-                    if isinstance(repair_bundle, dict) and isinstance(repair_bundle.get("shots"), list)
-                    else None
-                ),
-                "compiler_version": program.get("compiler_version"),
-                "runtime_contract_version": program.get("runtime_contract_version"),
-                "required_helper_count": len(
-                    program.get("helper_manifest", {}).get("functions", [])
-                    if isinstance(program.get("helper_manifest"), dict) else []
-                ),
-            },
-        )
-        plan = {
-            "projectId": str(project_id), "title": project["title"],
-            "narration": project["narration_script"] or "",
-            "aspectRatio": project["aspect_ratio"], "fps": 30,
-            "durationSeconds": project["duration_seconds"],
-            "scene_js": scene_js, "style": program.get("style", "paper-cutout"),
-            "shot_manifest": program.get("shot_manifest", []),
-            "helper_manifest": program.get(
-                "helper_manifest",
-                repair_bundle.get("helper_manifest", {}) if isinstance(repair_bundle, dict) else {},
-            ),
-            "motion_diagnostics": program.get("motion_diagnostics", []),
-            "visual_qa_context": program.get("visual_qa_context", {}),
-            "repair_bundle": program.get("repair_bundle"),
-        }
-
-        # ── Download narration & optional word timestamps for captions ───
-        from ..services.style_registry import extract_caption_style
-        caption_style = extract_caption_style(
-            program.get("caption_style") or project.get("visual_style") or ""
-        )
-        plan["caption_style"] = caption_style
-        captions_data: list[dict[str, Any]] = []
-        if caption_style != "off" and project.get("timestamps_object"):
-            ts_path = Path(tempfile.mkdtemp(prefix="shortclipr-ts-")) / "timestamps.json"
+            # Revalidate the exact JSONB artifact read by the render worker. This
+            # closes the API -> scene_plans -> FFmpeg handoff instead of trusting
+            # that the compiler's in-memory object is byte-for-byte what was stored.
+            repair_bundle = program.get("repair_bundle")
             try:
-                await storage.download_private(project["timestamps_object"], ts_path)
-                parsed_ts = json.loads(ts_path.read_text(encoding="utf-8"))
-                if isinstance(parsed_ts, list):
-                    captions_data = parsed_ts
-                elif isinstance(parsed_ts, dict):
-                    raw_words = parsed_ts.get("words") or parsed_ts.get("timestamps")
-                    if isinstance(raw_words, list):
-                        captions_data = raw_words
-            except Exception as ts_err:
-                logger.warning("render.timestamps_load_failed", extra={"error": str(ts_err)[:300]})
-            finally:
-                shutil.rmtree(ts_path.parent, ignore_errors=True)
-        plan["captions"] = captions_data
+                DeepSeekAnimationCompiler.validate_compiled_program(program)
+            except (TypeError, ValueError, KeyError, IndexError) as validation_error:
+                raise NonRetryableRenderError(
+                    "Persisted animation program failed render-boundary integrity validation: "
+                    + str(validation_error)[:700]
+                ) from validation_error
 
-        # ── Download generated Runware shot image assets if present ──────
-        raw_shot_assets = program.get("shot_assets") or (
-            repair_bundle.get("shot_assets") if isinstance(repair_bundle, dict) else None
-        )
-        shot_asset_files: dict[str, Path] = {}
-        if isinstance(raw_shot_assets, dict) and raw_shot_assets:
-            assets_tmp_dir = Path(tempfile.mkdtemp(prefix="shortclipr-shot-assets-"))
-            render_temp_dirs.append(assets_tmp_dir)
-            async with timed(logger, "render.download_shot_assets") as ctx:
-                async def _download_asset(idx_key: str, meta: dict[str, Any]) -> tuple[str, Path] | None:
-                    obj = meta.get("object_name")
-                    if not isinstance(obj, str) or not obj:
-                        return None
-                    ext = str(meta.get("extension") or ".jpg").lower()
-                    if ext not in {".jpg", ".jpeg", ".png", ".webp"}:
-                        ext = ".jpg"
-                    dest = assets_tmp_dir / f"shot_{idx_key}{ext}"
-                    await storage.download_private(obj, dest)
-                    return (idx_key, dest) if dest.is_file() else None
+            logger.info(
+                "render.animation_program_validated",
+                extra={
+                    "scene_js_sha256": hashlib.sha256(scene_js.encode("utf-8")).hexdigest(),
+                    "repair_bundle_schema_version": (
+                        repair_bundle.get("schema_version") if isinstance(repair_bundle, dict) else None
+                    ),
+                    "shot_count": (
+                        len(repair_bundle.get("shots", []))
+                        if isinstance(repair_bundle, dict) and isinstance(repair_bundle.get("shots"), list)
+                        else None
+                    ),
+                    "compiler_version": program.get("compiler_version"),
+                    "runtime_contract_version": program.get("runtime_contract_version"),
+                    "required_helper_count": len(
+                        program.get("helper_manifest", {}).get("functions", [])
+                        if isinstance(program.get("helper_manifest"), dict) else []
+                    ),
+                },
+            )
+            plan = {
+                "projectId": str(project_id), "title": project["title"],
+                "narration": project["narration_script"] or "",
+                "aspectRatio": project["aspect_ratio"], "fps": 30,
+                "durationSeconds": project["duration_seconds"],
+                "scene_js": scene_js, "style": program.get("style", "paper-cutout"),
+                "shot_manifest": program.get("shot_manifest", []),
+                "helper_manifest": program.get(
+                    "helper_manifest",
+                    repair_bundle.get("helper_manifest", {}) if isinstance(repair_bundle, dict) else {},
+                ),
+                "motion_diagnostics": program.get("motion_diagnostics", []),
+                "visual_qa_context": program.get("visual_qa_context", {}),
+                "repair_bundle": program.get("repair_bundle"),
+            }
 
-                downloaded = await asyncio.gather(*(
-                    _download_asset(str(k), v)
-                    for k, v in raw_shot_assets.items()
-                    if isinstance(v, dict)
-                ))
-                for item in downloaded:
-                    if item is not None:
-                        shot_asset_files[item[0]] = item[1]
-                ctx["asset_count"] = len(shot_asset_files)
-        plan["shot_asset_files"] = shot_asset_files
+            # ── Download narration & optional word timestamps for captions ───
+            from ..services.style_registry import extract_caption_style
+            caption_style = extract_caption_style(
+                program.get("caption_style") or project.get("visual_style") or ""
+            )
+            plan["caption_style"] = caption_style
+            captions_data: list[dict[str, Any]] = []
+            if caption_style != "off" and project.get("timestamps_object"):
+                ts_path = Path(tempfile.mkdtemp(prefix="shortclipr-ts-")) / "timestamps.json"
+                try:
+                    await storage.download_private(project["timestamps_object"], ts_path)
+                    parsed_ts = json.loads(ts_path.read_text(encoding="utf-8"))
+                    if isinstance(parsed_ts, list):
+                        captions_data = parsed_ts
+                    elif isinstance(parsed_ts, dict):
+                        raw_words = parsed_ts.get("words") or parsed_ts.get("timestamps")
+                        if isinstance(raw_words, list):
+                            captions_data = raw_words
+                except Exception as ts_err:
+                    logger.warning("render.timestamps_load_failed", extra={"error": str(ts_err)[:300]})
+                finally:
+                    shutil.rmtree(ts_path.parent, ignore_errors=True)
+            plan["captions"] = captions_data
+
+            # ── Download generated Runware shot image assets if present ──────
+            raw_shot_assets = program.get("shot_assets") or (
+                repair_bundle.get("shot_assets") if isinstance(repair_bundle, dict) else None
+            )
+            shot_asset_files: dict[str, Path] = {}
+            if isinstance(raw_shot_assets, dict) and raw_shot_assets:
+                assets_tmp_dir = Path(tempfile.mkdtemp(prefix="shortclipr-shot-assets-"))
+                render_temp_dirs.append(assets_tmp_dir)
+                async with timed(logger, "render.download_shot_assets") as ctx:
+                    async def _download_asset(idx_key: str, meta: dict[str, Any]) -> tuple[str, Path] | None:
+                        obj = meta.get("object_name")
+                        if not isinstance(obj, str) or not obj:
+                            return None
+                        ext = str(meta.get("extension") or ".jpg").lower()
+                        if ext not in {".jpg", ".jpeg", ".png", ".webp"}:
+                            ext = ".jpg"
+                        dest = assets_tmp_dir / f"shot_{idx_key}{ext}"
+                        await storage.download_private(obj, dest)
+                        return (idx_key, dest) if dest.is_file() else None
+
+                    downloaded = await asyncio.gather(*(
+                        _download_asset(str(k), v)
+                        for k, v in raw_shot_assets.items()
+                        if isinstance(v, dict)
+                    ))
+                    for item in downloaded:
+                        if item is not None:
+                            shot_asset_files[item[0]] = item[1]
+                    ctx["asset_count"] = len(shot_asset_files)
+            plan["shot_asset_files"] = shot_asset_files
 
         if project["audio_object"]:
             async with timed(logger, "render.download_audio") as ctx:
@@ -1161,7 +1186,11 @@ async def run_render(
 
         # ── Mux narration after visuals ──────────────────────────────────
         async with timed(logger, "render.mux_audio") as ctx:
-            ctx.update(await mux_narration(output_path, audio_path, project["duration_seconds"]))
+            if parallax_renderer is not None:
+                mixed = await parallax_renderer.mix_audio(plan["parallax_film"], audio_path, output_path.parent / "mix.wav")
+                ctx.update(await mux_narration(output_path, mixed, project["duration_seconds"]))
+            else:
+                ctx.update(await mux_narration(output_path, audio_path, project["duration_seconds"]))
         await set_render_progress(pool, project_id, attempt_id, lease_token, 92)
 
         # ── Quality validation ────────────────────────────────────────────
