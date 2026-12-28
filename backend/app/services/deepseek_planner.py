@@ -659,7 +659,7 @@ class DeepSeekStoryPlanner:
             "   - FULL FRAME: `visual_description` must say what occupies the far plane, what sits behind or beside the hero, and what frames the near edge. "
             "Keep `start_state` to who is where and the condition of each object on the first frame. "
             "The hero is large and highest in contrast. Detail lives at the edges. The center stays readable. Do not stage one small object in the middle of an empty field. "
-            "A `close_up` or `extreme_closeup` fills the frame with the subject; do not pull back to show the whole place.\n"
+            "A `close_up`, `extreme_closeup`, or `macro` fills the frame with the subject; do not pull back to show the whole place.\n"
             "   - ENGAGEMENT: The opening shot starts mid-action on the most striking image. Every shot contains one clearly visible change that a muted viewer would notice. "
             "Vary `shot_scale` so the film does not sit at one distance, and make the payoff shot the largest, closest, or most dramatic moment.\n"
             "   - Describe real objects with their authentic silhouette, proportions, materials, and moving parts. "

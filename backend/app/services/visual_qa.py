@@ -407,7 +407,7 @@ called by the shot.
 
 REVIEW DIMENSIONS
 1. Story clarity: can a viewer understand the intended idea from the visuals?
-2. Composition: focal hierarchy, subject scale, framing, negative space and balance. Flag a lone subject on a blank field, and flag clutter that hides the hero. A readable place with a quiet center is correct. A close-up that fills the frame with its subject is correct even when little scenery remains.
+2. Composition: focal hierarchy, subject scale, framing, negative space and balance. Flag a lone subject on a blank field, and flag clutter that hides the hero. A readable place with a quiet center is correct. A close-up, extreme close-up, or macro that fills the frame with its subject is correct even when little scenery remains.
 3. Depth and spatial logic: meaningful foreground/midground/background, overlap,
    occlusion, scale references and coherent perspective.
 4. Art direction: consistent style, palette, shape language, material treatment,
