@@ -166,3 +166,16 @@ export interface FormatPromptsResponse {
   formats: FormatPromptItem[]
   placeholders: FormatPromptPlaceholder[]
 }
+
+export interface ParallaxPreviewFilm {
+  width: number
+  height: number
+  look: string
+}
+
+export interface ParallaxPreviews {
+  at: number
+  vocabulary: object
+  formats: Record<string, ParallaxPreviewFilm>
+  looks: Record<string, ParallaxPreviewFilm>
+}

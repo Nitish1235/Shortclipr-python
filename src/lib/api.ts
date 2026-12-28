@@ -1,5 +1,5 @@
 import { demoStore } from './demo-store'
-import type { AdminJob, BillingCheckoutStatus, CreateProjectInput, CreditBalance, FormatPromptItem, FormatPromptsResponse, LandingMedia, LandingMediaRevision, Project, ShowcaseClip, User, Voice, VoiceLibraryGeneration, WorkerFleetStatus } from '../types'
+import type { AdminJob, BillingCheckoutStatus, CreateProjectInput, CreditBalance, FormatPromptItem, FormatPromptsResponse, LandingMedia, LandingMediaRevision, ParallaxPreviews, Project, ShowcaseClip, User, Voice, VoiceLibraryGeneration, WorkerFleetStatus } from '../types'
 
 const configuredBase = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '')
 export const apiConfigured = Boolean(configuredBase)
@@ -65,6 +65,7 @@ class ApiClient {
   }
   async credits(): Promise<CreditBalance> { return demoMode ? demoStore.credits() : this.request('/v1/account/credits') }
   async voices(): Promise<Voice[]> { return demoMode ? demoStore.voices() : this.request('/v1/catalog/voices') }
+  async parallaxPreviews(): Promise<ParallaxPreviews | null> { return demoMode ? null : this.request('/v1/catalog/parallax-previews') }
   async adminVoices(): Promise<Voice[]> { return demoMode ? demoStore.voices() : this.request('/v1/admin/voices') }
   async adminWorkerStatus(): Promise<WorkerFleetStatus> {
     if(!demoMode)return this.request('/v1/admin/workers/status')

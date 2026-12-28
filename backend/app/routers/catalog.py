@@ -1,12 +1,13 @@
 import asyncio
 
 import asyncpg
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
 from ..core.config import Settings, get_settings
 from ..db import get_pool
 from ..dependencies import CurrentUser, admin_user
 from ..models.schemas import VoiceLibraryGenerationResponse, VoiceResponse
+from ..parallax_studio.previews import preview_payload
 from ..services.storage import ObjectStorage
 from ..services.voices import DEEPGRAM_VOICES, DeepgramTTS, VOICE_BY_ID, VoiceCatalogue
 
@@ -42,6 +43,12 @@ async def voices(request: Request, pool: asyncpg.Pool = Depends(get_pool)):
         return _merge_voice_metadata([dict(row) for row in rows])
     catalogue: VoiceCatalogue = request.app.state.voices
     return await catalogue.list()
+
+
+@router.get("/parallax-previews")
+def parallax_previews(response: Response):
+    response.headers["Cache-Control"] = "public, max-age=3600"
+    return preview_payload()
 
 
 @admin_router.get("", response_model=list[VoiceResponse])

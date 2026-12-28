@@ -1,5 +1,6 @@
 import { useEffect, useState, type ComponentType, type FormEvent } from 'react'
 import { api } from './lib/api'
+import { useParallaxPreviews } from './lib/parallax-previews'
 import { estimateCredits } from './data/catalog'
 import { formatRenderTime } from './data/plans'
 import { track } from './lib/tracking'
@@ -47,6 +48,15 @@ export function describeParallaxStyle(raw: string) {
   return `${format} format · ${look} look`
 }
 
+function OptionPreview({ id, images, mix }: { id: string; images: Record<string, string>; mix: string[] }) {
+  const shown = id === 'auto' ? mix : [id]
+  return (
+    <span className={`parallax-preview ${shown.length > 1 ? 'mix' : ''}`} aria-hidden="true">
+      {shown.map(key => images[key] ? <img key={key} src={images[key]} alt="" draggable={false} /> : <i key={key} />)}
+    </span>
+  )
+}
+
 type Props = {
   voices: Voice[]
   credits: CreditBalance
@@ -69,6 +79,7 @@ export function ParallaxStudioPage({ voices, credits, user, onCreated, navigate,
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
+  const previews = useParallaxPreviews(look)
   const style = buildParallaxStyle(format, look, captions, sound)
   const cost = estimateCredits(PARALLAX_CLIP_TYPE, duration, style)
   const isFreePlan = user.plan.toLowerCase() === 'free'
@@ -140,6 +151,7 @@ export function ParallaxStudioPage({ voices, credits, user, onCreated, navigate,
             <div className="parallax-grid">
               {formats.map(f => (
                 <button type="button" key={f.id} aria-pressed={format === f.id} className={`parallax-card ${format === f.id ? 'active' : ''}`} onClick={() => setFormat(f.id)}>
+                  {previews.available && <OptionPreview id={f.id} images={previews.formats} mix={['story', 'explainer', 'history', 'promo']} />}
                   <b>{f.name}</b><small>{f.note}</small>
                 </button>
               ))}
@@ -150,7 +162,9 @@ export function ParallaxStudioPage({ voices, credits, user, onCreated, navigate,
             <div className="parallax-grid">
               {looks.map(l => (
                 <button type="button" key={l.id} aria-pressed={look === l.id} className={`parallax-card ${look === l.id ? 'active' : ''}`} onClick={() => setLook(l.id)}>
-                  <i className="parallax-swatch" aria-hidden="true">{l.swatch.map(c => <em key={c} style={{ background: c }} />)}</i>
+                  {previews.available
+                    ? <OptionPreview id={l.id} images={previews.looks} mix={['storybook', 'bold_comic', 'noir', 'stickman']} />
+                    : <i className="parallax-swatch" aria-hidden="true">{l.swatch.map(c => <em key={c} style={{ background: c }} />)}</i>}
                   <b>{l.name}</b>
                 </button>
               ))}

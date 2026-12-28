@@ -13,3 +13,13 @@ interface ImportMetaEnv {
   readonly VITE_REDDIT_PIXEL_ID?: string
   readonly VITE_TIKTOK_PIXEL_ID?: string
 }
+
+declare module 'virtual:parallax-runtime' {
+  const runtime: {
+    film: {
+      prepare(film: object, vocabulary: object): object
+      render(film: object, g: CanvasRenderingContext2D, t: number): void
+    }
+  }
+  export default runtime
+}

@@ -33,6 +33,7 @@ check(frontendDocker.includes('/usr/share/nginx/html/animation-maker/'), 'Fronte
 for (const asset of ['product.css', 'hero-background.css', 'live-reel.css', 'reference.css', 'reference.js', 'story-machine/assets/']) {
   check(frontendDocker.includes(asset), `Frontend container does not copy ${asset}`);
 }
+check(frontendDocker.includes('backend/app/parallax_studio/runtime/'), 'Frontend container does not copy the Parallax Studio preview runtime');
 const nginx = await read('nginx.conf');
 check(nginx.includes('location = / { return 301 /animation-maker/; }'), 'Root must redirect to /animation-maker/');
 check(nginx.includes('location = /story-machine/ { return 301 /animation-maker/; }'), 'Legacy landing route must redirect to /animation-maker/');

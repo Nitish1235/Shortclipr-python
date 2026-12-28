@@ -1,9 +1,10 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { landingDevRoutingPlugin } from './scripts/vite-landing-plugin.mjs'
+import { parallaxRuntimePlugin } from './scripts/vite-parallax-runtime-plugin.mjs'
 
 export default defineConfig({
-  plugins: [react(), landingDevRoutingPlugin()],
+  plugins: [react(), landingDevRoutingPlugin(), parallaxRuntimePlugin()],
   server: {
     port: 4173,
     strictPort: true,
