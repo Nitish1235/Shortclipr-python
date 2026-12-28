@@ -20,6 +20,7 @@ from ..dependencies import internal_request
 from ..models.schemas import InternalRunRequest
 from ..services.deepseek_planner import DeepSeekStoryPlanner
 from ..services.image_analyzer import ShotImageAnalyzer
+from ..services.film_sound import mix_under_narration, soundtrack_for_plan, soundtrack_from_program
 from ..services.quality import mux_narration, validate_audio_input, validate_final
 from ..services.drawn_by_code_renderer import DrawnByCodeRenderer, NonRetryableRenderError
 from ..services.deepseek_animation import DeepSeekAnimationCompiler
@@ -622,7 +623,7 @@ async def run_planning(
                     if cached_audio and cached_timestamps:
                         logger.info("planning.artifact_reused", extra={"artifact":"narration_audio"})
                         cached_ts_bytes = b"[]"
-                        if not artifacts.get("animation_program") and hasattr(storage, "download_private"):
+                        if hasattr(storage, "download_private"):
                             ts_tmp = Path(tempfile.mkdtemp(prefix="shortclipr-plan-ts-")) / "timestamps.json"
                             try:
                                 await storage.download_private(cached_timestamps, ts_tmp)
@@ -694,6 +695,20 @@ async def run_planning(
                 ctx["audio_aligned_shots"] = audio_aligned
                 ctx["image_shot_count"] = 0
                 compiled_film = await compile_animation()
+                compiled_film["music"] = plan.get("music")
+                compiled_film["music_shift"] = plan.get("music_shift")
+                compiled_film["content_mode"] = plan.get("content_mode")
+                # Time the soundtrack to the compiled shots. A retry can reuse that
+                # animation while the saved story plan is still unaligned.
+                bundle = compiled_film.get("repair_bundle") if isinstance(compiled_film.get("repair_bundle"), dict) else {}
+                sound_plan = dict(plan)
+                if isinstance(bundle.get("scenes"), list) and bundle["scenes"]:
+                    sound_plan["scenes"] = bundle["scenes"]
+                    if isinstance(bundle.get("visual_bible"), dict):
+                        sound_plan["visual_bible"] = bundle["visual_bible"]
+                compiled_film["soundtrack"] = soundtrack_for_plan(
+                    sound_plan, float(project["duration_seconds"]), f"{project_id}:{plan.get('title') or ''}",
+                )
                 await _update_planning_progress(46)
                 total_frames = int(project["duration_seconds"]) * 30
                 compiled_scenes = [{
@@ -709,6 +724,10 @@ async def run_planning(
                     "motion_diagnostics": compiled_film.get("motion_diagnostics", []),
                     "visual_qa_context": compiled_film.get("visual_qa_context", {}),
                     "repair_bundle": compiled_film.get("repair_bundle"),
+                    "music": compiled_film.get("music"),
+                    "music_shift": compiled_film.get("music_shift"),
+                    "content_mode": compiled_film.get("content_mode"),
+                    "soundtrack": compiled_film.get("soundtrack"),
                 }]
                 ctx["scene_count"] = len(plan["scenes"])
                 ctx["render_programs"] = 1
@@ -1191,7 +1210,17 @@ async def run_render(
                 mixed = await parallax_renderer.mix_audio(plan["parallax_film"], audio_path, output_path.parent / "mix.wav")
                 ctx.update(await mux_narration(output_path, mixed, project["duration_seconds"]))
             else:
-                ctx.update(await mux_narration(output_path, audio_path, project["duration_seconds"]))
+                soundtrack = soundtrack_from_program(program, float(project["duration_seconds"]), str(project_id))
+                mixed_path = audio_path
+                if soundtrack and (soundtrack.get("sound") or {}).get("enabled", True):
+                    try:
+                        mixed_path = await mix_under_narration(soundtrack, audio_path, output_path.parent / "mix.wav")
+                        ctx["soundtrack"] = "mixed"
+                    except Exception as sound_error:
+                        logger.warning("render.soundtrack_mix_failed", extra={"error": str(sound_error)[:500]})
+                        ctx["soundtrack"] = "narration_only"
+                        mixed_path = audio_path
+                ctx.update(await mux_narration(output_path, mixed_path, project["duration_seconds"]))
         await set_render_progress(pool, project_id, attempt_id, lease_token, 92)
 
         # ── Quality validation ────────────────────────────────────────────
