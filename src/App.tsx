@@ -1134,7 +1134,7 @@ function AdminPage({
   const visibleJobs=jobs.filter(job=>{
     const matchesText=`${job.title} ${job.ownerEmail} ${job.ownerName} ${job.clipType}`.toLowerCase().includes(jobFilter.toLowerCase())
     if(!matchesText)return false
-    const isPlaced=Boolean(clips.find(c=>c.sourceProjectId===job.id&&c.landingVisible)||landingAssets.some(a=>a.title===job.title.slice(0,100).trim()))
+    const isPlaced=Boolean(clips.find(c=>c.sourceProjectId===job.id&&c.landingVisible)||landingAssets.some(a=>a.title.trim()===job.title.slice(0,100).trim()))
     if(jobScope==='vertical')return job.aspectRatio==='9:16'
     if(jobScope==='placed')return isPlaced
     if(jobScope==='unplaced')return !isPlaced
@@ -1227,7 +1227,7 @@ function AdminPage({
             <div className="admin-job-cards">
               {visibleJobs.map(job=>{
                 const currentClip=clips.find(clip=>clip.sourceProjectId===job.id)
-                const assignedSlots=landingAssets.filter(asset=>asset.title===job.title.slice(0,100).trim()).map(asset=>asset.slot)
+                const assignedSlots=landingAssets.filter(asset=>asset.title.trim()===job.title.slice(0,100).trim()).map(asset=>asset.slot)
                 return <AdminJobVideoCard key={job.id} job={job} showcaseClip={currentClip} assignedSlots={assignedSlots} busy={busy} onPlace={placeJob}/>
               })}
             </div>
