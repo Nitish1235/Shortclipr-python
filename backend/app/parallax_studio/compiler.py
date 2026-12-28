@@ -921,6 +921,10 @@ class Compiler:
                 if s["focus"] != "all" and not self.state[s["focus"]]["visible"] and not self.state[s["focus"]].get("holder"):
                     alt = [i for i in ids if self.state[i]["visible"]]
                     s["focus"] = alt[0] if alt else "all"
+                # Focus can land back on the previous framing; vary again after that rewrite.
+                if prev_shot and prev_set == set_id and s["size"] == prev_shot["size"] and s["focus"] == prev_shot["focus"]:
+                    s["size"] = {"wide": "medium", "full": "medium", "medium": "close", "close": "full", "insert": "medium"}.get(s["size"], "medium")
+                    self.fixes.append(f"beat {bi}: varied a repeated framing")
                 focus = s["focus"]
                 moving = focus in self.C and any(e["actor"] == focus and e["do"] in ("move", "run") for _, e in now)
                 emotion = self.state[focus]["emotion"] if focus in self.C else None
@@ -1017,32 +1021,39 @@ class Compiler:
         for i, (cs, shot) in enumerate(cuts):
             end = cuts[i + 1][0] if i + 1 < len(cuts) else t1
             out.append((cs, shot))
-            while end - out[-1][0] > 4.5:
+            while end - out[-1][0] > 5.0:
+                length = end - out[-1][0]
                 split_at = out[-1][0] + 4.0
                 if end - split_at < 1.2:
-                    break
-                nxt = dict(shot)
-                nxt["size"] = {"wide": "medium", "full": "medium", "medium": "close", "close": "full", "insert": "medium"}.get(shot["size"], "medium")
+                    split_at = out[-1][0] + length / 2
+                nxt = dict(out[-1][1])
+                nxt["size"] = {"wide": "medium", "full": "medium", "medium": "close", "close": "full", "insert": "medium"}.get(out[-1][1]["size"], "medium")
                 nxt["transition"] = "cut"
                 out.append((split_at, nxt))
         return out
+
+    def _away(self, eid: str) -> str:
+        return "right" if (self.state.get(eid) or {}).get("x", 0) < 0 else "left"
 
     def fallback_events(self, beat: dict) -> list[dict]:
         props = list(beat.get("props") or [])
         if beat["cast"]:
             actor = beat.get("speaker") or beat["cast"][0]
             held = (self.state.get(actor) or {}).get("held")
-            small = [p for p in props if p in self.P and self.P[p]["size"] in ("handheld", "small")]
+            small = [p for p in props if p in self.P and self.P[p]["cls"] in ("handheld", "small")
+                     and not (self.state.get(p) or {}).get("holder")]
             if small and not held:
                 return [{"at": 0, "actor": actor, "do": "pick_up", "target": small[0], "value": "", "to": None}]
             if held:
                 return [{"at": 0, "actor": actor, "do": "put_down", "target": None, "value": "", "to": None}]
-            if props:
-                return [{"at": 0, "actor": props[0], "do": "move", "target": None, "value": "", "to": "left" if props[0] else "center"}]
-            mark = "right" if (self.state.get(actor) or {}).get("x", 0) < 0 else "left"
-            return [{"at": 0, "actor": actor, "do": "move", "target": None, "value": "", "to": mark}]
+            free = next((p for p in props if p in self.P and not (self.state.get(p) or {}).get("holder")), None)
+            if free:
+                return [{"at": 0, "actor": free, "do": "move", "target": None, "value": "", "to": self._away(free)}]
+            return [{"at": 0, "actor": actor, "do": "move", "target": None, "value": "", "to": self._away(actor)}]
         prop = props[0]
-        return [{"at": 0, "actor": prop, "do": "move", "target": None, "value": "", "to": "center"}]
+        if (self.state.get(prop) or {}).get("holder"):
+            return [{"at": 0, "actor": prop, "do": "pulse", "value": "", "target": None, "to": None}]
+        return [{"at": 0, "actor": prop, "do": "move", "target": None, "value": "", "to": self._away(prop)}]
 
     def captions(self) -> list[dict]:
         out = []
