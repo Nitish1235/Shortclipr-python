@@ -64,6 +64,31 @@ const pageRoutes = new Set(pages.map(routeFor));
 const indexableRoutes = new Set();
 const seenTitles = new Map();
 const seenDescriptions = new Map();
+const inboundLinks = new Map([...pageRoutes].map(route => [route, new Set()]));
+
+function decodeEntities(value) {
+  return value
+    .replace(/&quot;/g, '"')
+    .replace(/&#x27;|&#39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
+function structuredNodes(value) {
+  if (Array.isArray(value)) return value.flatMap(structuredNodes);
+  if (!value || typeof value !== 'object') return [];
+  return [value, ...Object.values(value).flatMap(structuredNodes)];
+}
+
+const retiredClaims = [
+  /fastest (?:and|&|&amp;) cheapest/i,
+  /cheapest in the industry/i,
+  /lowest cost (?:per video )?in the industry/i,
+  /free 15[- ]?s/i,
+  /one free 15/i,
+  /animation model/i,
+];
 
 for (const file of pages) {
   const html = await readFile(file, 'utf8');
@@ -98,6 +123,26 @@ for (const file of pages) {
   check(twitterTitle === title, `${label}: twitter:title does not match the page title`);
   check(twitterDescription === description, `${label}: twitter:description does not match the page description`);
   check(Boolean(tagWith(html, 'link', 'rel', 'icon')), `${label}: missing favicon`);
+
+  const plainTitle = decodeEntities(title);
+  const plainDescription = decodeEntities(description);
+  check(plainTitle.length <= 60, `${label}: title is ${plainTitle.length} characters; keep it within 60`);
+  check(plainDescription.length >= 70 && plainDescription.length <= 160, `${label}: meta description is ${plainDescription.length} characters; keep it between 70 and 160`);
+
+  const ogImage = attribute(tagWith(html, 'meta', 'property', 'og:image'), 'content');
+  const twitterImage = attribute(tagWith(html, 'meta', 'name', 'twitter:image'), 'content');
+  check(ogImage.startsWith(`${domain}/`), `${label}: missing absolute og:image`);
+  check(twitterImage === ogImage, `${label}: twitter:image does not match og:image`);
+  if (ogImage.startsWith(`${domain}/`)) {
+    const imagePath = ogImage.slice(domain.length);
+    const localImage = imagePath.startsWith('/animation-maker/')
+      ? join(root, 'story-machine', imagePath.slice('/animation-maker/'.length))
+      : join(root, 'public', imagePath);
+    check(await exists(localImage), `${label}: og:image file is missing: ${imagePath}`);
+  }
+
+  for (const claim of retiredClaims) check(!claim.test(html), `${label}: contains retired marketing claim ${claim}`);
+  check(!/<a\b[^>]*href=["']\/[^"']*["'][^>]*rel=["'][^"']*nofollow/i.test(html), `${label}: internal link is marked nofollow`);
   check((html.match(/<h1\b/gi) ?? []).length === 1, `${label}: must contain exactly one h1`);
 
   if (seenTitles.has(title)) problems.push(`${label}: duplicates title from ${seenTitles.get(title)}`);
@@ -108,8 +153,22 @@ for (const file of pages) {
   const jsonLdBlocks = [...html.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];
   check(jsonLdBlocks.length > 0, `${label}: missing JSON-LD structured data`);
   for (const [, json] of jsonLdBlocks) {
-    try { JSON.parse(json); }
-    catch { problems.push(`${label}: contains invalid JSON-LD`); }
+    let data;
+    try { data = JSON.parse(json); }
+    catch { problems.push(`${label}: contains invalid JSON-LD`); continue; }
+    const nodes = structuredNodes(data);
+    const page = nodes.find(node => ['WebPage', 'CollectionPage', 'ContactPage'].includes(node['@type']));
+    check(Boolean(page), `${label}: JSON-LD is missing a WebPage entry`);
+    if (page) {
+      check(page.name === plainTitle, `${label}: JSON-LD page name does not match the page title`);
+      check(page.description === plainDescription, `${label}: JSON-LD page description does not match the meta description`);
+    }
+    const questions = nodes.filter(node => node['@type'] === 'Question').length;
+    const visibleQuestions = (html.match(/<details(?: open)?>/gi) ?? []).length;
+    check(questions === visibleQuestions, `${label}: JSON-LD lists ${questions} FAQs but the page shows ${visibleQuestions}`);
+    for (const offer of nodes.filter(node => node['@type'] === 'Offer')) {
+      check(Number(offer.price) > 0, `${label}: JSON-LD offer must use a paid plan price`);
+    }
   }
 
   const hrefs = [...html.matchAll(/\bhref=["']([^"']+)["']/gi)].map(match => match[1]);
@@ -117,8 +176,25 @@ for (const file of pages) {
     if (!href.startsWith('/') || href.startsWith('//')) continue;
     const pathname = new URL(href, domain).pathname;
     if (!await resolvesInternalPath(pathname)) problems.push(`${label}: broken internal link ${href}`);
+    if (pathname !== route) inboundLinks.get(pathname)?.add(route);
   }
 }
+
+for (const [route, sources] of inboundLinks) {
+  check(sources.size > 0, `${route}: no other page links to this page`);
+}
+
+const nginx = await readFile(join(root, 'nginx.conf'), 'utf8');
+for (const [, from, to] of nginx.matchAll(/location (?:\^~|=) (\S+) \{ return 301 (\/[^;\s]*); \}/g)) {
+  check(!pageRoutes.has(from), `nginx.conf: ${from} is redirected but still has a page`);
+  if (to.endsWith('/')) check(pageRoutes.has(to), `nginx.conf: ${from} redirects to missing page ${to}`);
+}
+
+const llms = await readFile(join(root, 'public', 'llms.txt'), 'utf8');
+for (const [, path] of llms.matchAll(/https:\/\/shortclipr\.com(\/[^)\s]*)/g)) {
+  check(pageRoutes.has(path), `llms.txt: links to missing page ${path}`);
+}
+for (const claim of retiredClaims) check(!claim.test(llms), `llms.txt: contains retired marketing claim ${claim}`);
 
 const sitemap = await readFile(join(root, 'public', 'sitemap.xml'), 'utf8');
 const sitemapEntries = [...sitemap.matchAll(/<url>\s*<loc>([^<]+)<\/loc>\s*<lastmod>([^<]+)<\/lastmod>\s*<\/url>/g)];
@@ -143,6 +219,12 @@ check(/User-agent: GPTBot\r?\nAllow: \//.test(robots), 'robots.txt: GPTBot is no
 check(/User-agent: ClaudeBot\r?\nAllow: \//.test(robots), 'robots.txt: ClaudeBot is not allowed to crawl public pages');
 check(/User-agent: Google-Extended\r?\nAllow: \//.test(robots), 'robots.txt: Google-Extended is not allowed to crawl public pages');
 check(robots.includes(`Sitemap: ${domain}/sitemap.xml`), 'robots.txt: missing absolute sitemap declaration');
+for (const group of robots.split(/\r?\n\s*\r?\n/).filter(block => block.includes('User-agent:'))) {
+  const agent = group.match(/User-agent:\s*(\S+)/)?.[1];
+  for (const path of ['/studio/', '/admin/', '/api/']) {
+    check(group.includes(`Disallow: ${path}`), `robots.txt: ${agent} is not blocked from ${path}`);
+  }
+}
 
 for (const [file, label] of [
   [join(root, 'index.html'), 'SPA shell'],

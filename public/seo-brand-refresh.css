@@ -1194,3 +1194,48 @@ body.has-sticky-cta footer {
     padding: 44px 5%;
   }
 }
+
+/* Related links inside an article share the article's width. */
+.article-copy .related {
+  padding: 48px 0 0;
+  border-bottom: 0;
+}
+.article-copy .related .cards {
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+}
+.listing .cards + .section-head {
+  margin-top: 72px;
+}
+.listing .section-head + .cards {
+  margin-top: 0;
+}
+
+@media (max-width: 760px) {
+  .nav {
+    position: static;
+  }
+  .nav nav {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    gap: 2px 4px;
+  }
+  .nav nav a {
+    white-space: nowrap;
+    padding: 4px 8px;
+  }
+  .sc-sticky-cta-copy strong {
+    white-space: normal;
+  }
+  .article-layout > * {
+    min-width: 0;
+  }
+  table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  th,
+  td {
+    padding: 10px 12px;
+  }
+}

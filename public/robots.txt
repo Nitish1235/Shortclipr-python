@@ -1,27 +1,58 @@
 User-agent: OAI-SearchBot
 Allow: /
+Disallow: /studio/
+Disallow: /admin/
+Disallow: /api/
+Disallow: /login
 
 User-agent: GPTBot
 Allow: /
+Disallow: /studio/
+Disallow: /admin/
+Disallow: /api/
+Disallow: /login
 
-# Keep AI search and retrieval crawlers aligned with the public Google crawl policy.
 User-agent: PerplexityBot
 Allow: /
+Disallow: /studio/
+Disallow: /admin/
+Disallow: /api/
+Disallow: /login
 
 User-agent: ClaudeBot
 Allow: /
+Disallow: /studio/
+Disallow: /admin/
+Disallow: /api/
+Disallow: /login
 
 User-agent: anthropic-ai
 Allow: /
+Disallow: /studio/
+Disallow: /admin/
+Disallow: /api/
+Disallow: /login
 
 User-agent: Google-Extended
 Allow: /
+Disallow: /studio/
+Disallow: /admin/
+Disallow: /api/
+Disallow: /login
 
 User-agent: Googlebot
 Allow: /
+Disallow: /studio/
+Disallow: /admin/
+Disallow: /api/
+Disallow: /login
 
 User-agent: Bingbot
 Allow: /
+Disallow: /studio/
+Disallow: /admin/
+Disallow: /api/
+Disallow: /login
 
 User-agent: *
 Allow: /
