@@ -108,7 +108,7 @@ STORYLINE
 - Every beat changes the situation. Link beats with "but" and "so", never "and then". A beat that only restates the last one is wasted.
 - Use concrete pictures instead of abstractions: name the real object, place, creature, or action, and give one vivid detail per beat.
 - Plant one concrete detail early and pay it off near the end.
-- CHARACTERS ARE OPTIONAL. Add characters only when the topic is a story or is about people, or a person genuinely makes the idea clearer. Explainers, data, and how-things-work topics usually need no characters at all: follow the subject itself. Never add a generic presenter, host, or mascot. Use `"characters": []` when there are none.
+- CHARACTERS ARE OPTIONAL. Add characters only when the topic names a person or creature, is about people, or a person genuinely makes the idea clearer. A story about an object, a place, or a creature does not need an invented person beside it. Explainers, data, and how-things-work topics usually need no characters at all: follow the subject itself. Never add a generic presenter, host, or mascot. Use `"characters": []` when there are none.
 - Stay faithful to the user's topic. If the user supplied a script or specific events, keep them.
 - For facts, use only well-established information. Never invent statistics, prices or quotes.
 
