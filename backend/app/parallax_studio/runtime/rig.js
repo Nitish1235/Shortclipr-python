@@ -400,52 +400,52 @@
             if (!hatted) {
             g.fillStyle = hair;
             g.beginPath();
-            g.arc(38, -116, 34, 0, Math.PI * 2);
+            g.arc(30, -112, 26, 0, Math.PI * 2);
             g.fill();
             // Cel shadow on lower half of bun
             g.fillStyle = hairDark;
             g.beginPath();
-            g.arc(41, -110, 27, 0.1, Math.PI * 1.1);
+            g.arc(32, -107, 20, 0.1, Math.PI * 1.1);
             g.fill();
             g.beginPath();
-            g.arc(38, -116, 34, 0, Math.PI * 2);
+            g.arc(30, -112, 26, 0, Math.PI * 2);
             g.stroke();
             }
             // Back hair base behind ears
             g.fillStyle = hairDark;
             g.beginPath();
-            g.moveTo(-64, -74);
-            g.bezierCurveTo(-72, -30, -64, 8, -46, 18);
-            g.lineTo(48, 18);
-            g.bezierCurveTo(66, 8, 72, -30, 64, -74);
-            g.bezierCurveTo(60, -130, -60, -130, -64, -74);
+            g.moveTo(-60, -80);
+            g.bezierCurveTo(-66, -40, -60, -4, -44, 8);
+            g.lineTo(44, 8);
+            g.bezierCurveTo(60, -4, 66, -40, 60, -80);
+            g.bezierCurveTo(61, -132, -61, -132, -60, -80);
             g.closePath();
             g.fill();
             g.stroke();
         } else if (style === 'long_wavy') {
             g.beginPath();
-            g.moveTo(-68, -78);
-            g.bezierCurveTo(-84, -20, -78, 36, -62, 68);
-            g.quadraticCurveTo(-30, 56, 0, 68);
-            g.quadraticCurveTo(32, 56, 64, 68);
-            g.bezierCurveTo(80, 36, 84, -20, 68, -78);
-            g.bezierCurveTo(64, -140, -64, -140, -68, -78);
+            g.moveTo(-60, -80);
+            g.bezierCurveTo(-76, -20, -74, 36, -60, 66);
+            g.quadraticCurveTo(-30, 56, 0, 66);
+            g.quadraticCurveTo(30, 56, 60, 66);
+            g.bezierCurveTo(74, 36, 76, -20, 60, -80);
+            g.bezierCurveTo(61, -132, -61, -132, -60, -80);
             g.closePath();
             g.fill();
             g.stroke();
         } else if (style === 'bob') {
             g.beginPath();
-            g.moveTo(-68, -76);
-            g.bezierCurveTo(-78, -28, -74, 14, -54, 24);
-            g.lineTo(54, 24);
-            g.bezierCurveTo(74, 14, 78, -28, 68, -76);
-            g.bezierCurveTo(64, -136, -64, -136, -68, -76);
+            g.moveTo(-60, -80);
+            g.bezierCurveTo(-72, -30, -70, 12, -52, 22);
+            g.lineTo(52, 22);
+            g.bezierCurveTo(70, 12, 72, -30, 60, -80);
+            g.bezierCurveTo(61, -132, -61, -132, -60, -80);
             g.closePath();
             g.fill();
             g.stroke();
-        } else if (style === 'curly' || style === 'afro') {
+        } else if (style === 'curly') {
             g.fillStyle = hair;
-            const puffs = [[-56, -78, 28], [-64, -46, 26], [-58, -12, 24], [56, -78, 28], [64, -46, 26], [58, -12, 24], [0, -104, 34], [-34, -96, 30], [34, -96, 30]];
+            const puffs = [[-52, -80, 22], [-58, -52, 20], [-54, -24, 18], [52, -80, 22], [58, -52, 20], [54, -24, 18], [0, -104, 26], [-30, -98, 24], [30, -98, 24]];
             for (const [px, py, pr] of puffs) {
                 if (hatted && py < -70) continue;
                 g.beginPath();
@@ -455,59 +455,80 @@
             }
         } else if (style === 'long_straight') {
             g.beginPath();
-            g.moveTo(-66, -78);
-            g.lineTo(-70, 84);
-            g.quadraticCurveTo(0, 96, 70, 84);
-            g.lineTo(66, -78);
-            g.bezierCurveTo(64, -140, -64, -140, -66, -78);
+            g.moveTo(-60, -80);
+            g.quadraticCurveTo(-66, 0, -66, 80);
+            g.quadraticCurveTo(0, 92, 66, 80);
+            g.quadraticCurveTo(66, 0, 60, -80);
+            g.bezierCurveTo(61, -132, -61, -132, -60, -80);
             g.closePath(); g.fill(); g.stroke();
         } else if (style === 'afro') {
             g.fillStyle = hair;
             const n = 14;
             for (let i = 0; i < n; i++) {
                 const a = (i / n) * Math.PI * 2;
-                const px = Math.cos(a) * 66, py = -72 + Math.sin(a) * 58;
+                const px = Math.cos(a) * 60, py = -76 + Math.sin(a) * 50;
                 if (hatted && py < -80) continue;
                 g.beginPath(); g.arc(px, py, 30, 0, Math.PI * 2); g.fill(); g.stroke();
             }
-            g.beginPath(); g.ellipse(0, -72, 70, 62, 0, 0, Math.PI * 2); g.fill();
+            g.beginPath(); g.ellipse(0, -76, 64, 54, 0, 0, Math.PI * 2); g.fill();
         } else if (style === 'braids') {
+            // Back of the head, then two woven braids hanging from behind the ears.
+            g.beginPath();
+            g.moveTo(-60, -80);
+            g.bezierCurveTo(-66, -50, -62, -30, -50, -20);
+            g.lineTo(50, -20);
+            g.bezierCurveTo(62, -30, 66, -50, 60, -80);
+            g.bezierCurveTo(61, -132, -61, -132, -60, -80);
+            g.closePath(); g.fill(); g.stroke();
             g.fillStyle = hair;
             for (const side of [-1, 1]) {
+                const bx = side * 50;
+                g.beginPath();
+                g.moveTo(bx - 12, -30);
+                g.quadraticCurveTo(bx - 14 + side * 4, 20, bx - 6 + side * 8, 62);
+                g.lineTo(bx + 6 + side * 8, 62);
+                g.quadraticCurveTo(bx + 14 + side * 4, 20, bx + 12, -30);
+                g.closePath(); g.fill(); g.stroke();
+                g.strokeStyle = hairDark; g.lineWidth = inkW * 0.55;
+                g.beginPath();
                 for (let i = 0; i < 5; i++) {
-                    g.beginPath(); g.ellipse(side * (58 + i * 2), -36 + i * 24, 14 - i, 15, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+                    const yy = -14 + i * 15, xx = bx + side * (i + 1) * 1.4;
+                    g.moveTo(xx - 9, yy - 5); g.lineTo(xx, yy + 3); g.lineTo(xx + 9, yy - 5);
                 }
+                g.stroke();
+                g.strokeStyle = ink; g.lineWidth = inkW;
+                g.beginPath(); g.moveTo(bx + side * 8 - 7, 62); g.quadraticCurveTo(bx + side * 8, 84, bx + side * 8 + 7, 62); g.closePath(); g.fill(); g.stroke();
             }
         } else if (style === 'ponytail') {
             g.scale(-1, 1);
             g.fillStyle = hair;
             g.beginPath();
-            g.moveTo(40, -100);
-            g.bezierCurveTo(110, -120, 108, -30, 86, 30);
-            g.bezierCurveTo(80, 44, 70, 40, 70, 26);
-            g.bezierCurveTo(78, -20, 70, -60, 40, -70);
+            g.moveTo(36, -100);
+            g.bezierCurveTo(100, -112, 100, -30, 80, 28);
+            g.bezierCurveTo(74, 42, 64, 38, 64, 24);
+            g.bezierCurveTo(72, -20, 64, -60, 36, -70);
             g.closePath();
             g.fill();
             g.stroke();
             g.fillStyle = hairDark;
             g.beginPath();
-            g.ellipse(62, -92, 10, 13, 0.5, 0, Math.PI * 2);
+            g.ellipse(56, -94, 9, 12, 0.5, 0, Math.PI * 2);
             g.fill();
             g.stroke();
         } else if (style === 'spiky' && !hatted) {
             g.fillStyle = hair;
             g.beginPath();
-            g.moveTo(-66, -54);
-            g.lineTo(-86, -86);
-            g.lineTo(-56, -92);
-            g.lineTo(-64, -128);
-            g.lineTo(-28, -112);
-            g.lineTo(0, -142);
-            g.lineTo(26, -112);
-            g.lineTo(66, -130);
-            g.lineTo(56, -90);
-            g.lineTo(86, -82);
-            g.lineTo(64, -52);
+            g.moveTo(-58, -70);
+            g.lineTo(-72, -92);
+            g.lineTo(-52, -96);
+            g.lineTo(-56, -124);
+            g.lineTo(-26, -110);
+            g.lineTo(0, -136);
+            g.lineTo(24, -110);
+            g.lineTo(56, -124);
+            g.lineTo(52, -96);
+            g.lineTo(72, -92);
+            g.lineTo(58, -70);
             g.closePath();
             g.fill();
             g.stroke();
@@ -522,128 +543,85 @@
         g.lineWidth = inkW;
         g.lineCap = 'round';
         g.lineJoin = 'round';
+        // The cap follows the skull (temples at ±58, -82; crown at -113.5) with a little volume.
+        const cap = (lift = 0, side = 0) => {
+            g.beginPath();
+            g.moveTo(-60 - side, -78);
+            g.bezierCurveTo(-61 - side, -132 - lift, 61 + side, -132 - lift, 60 + side, -78);
+        };
+        const part = (x0, y0, x1, y1) => {
+            g.strokeStyle = hairDark;
+            g.lineWidth = inkW * 0.5;
+            g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo((x0 + x1) / 2 - 2, (y0 + y1) / 2, x1, y1); g.stroke();
+        };
 
         if (style === 'bun_bangs' || style === 'bob' || style === 'long_wavy' || style === 'long_straight') {
-            // Chunky expressive cartoon bangs sitting cleanly ABOVE the eyes & brows + side framing locks
-            g.beginPath();
-            g.moveTo(-64, -76);
-            g.bezierCurveTo(-68, -118, -32, -138, 0, -138);
-            g.bezierCurveTo(36, -138, 68, -118, 64, -76);
-            // Right side framing lock
-            g.quadraticCurveTo(64, -42, 56, -24);
-            g.quadraticCurveTo(50, -48, 50, -82);
-            // Chunky notched bangs cleanly across upper forehead (y = -98..-84)
-            g.lineTo(36, -98);
-            g.lineTo(28, -84);
-            g.lineTo(14, -98);
-            g.lineTo(4, -84);
-            g.lineTo(-14, -98);
-            g.lineTo(-24, -84);
-            g.lineTo(-38, -98);
-            g.lineTo(-50, -82);
-            // Left side framing lock
-            g.quadraticCurveTo(-50, -48, -56, -24);
-            g.quadraticCurveTo(-64, -42, -64, -76);
-            g.closePath();
-            g.fill();
-            g.stroke();
-            // Stray expressive cowlick tufts on top
-            if (!hatted) {
-                g.beginPath();
-                g.moveTo(-26, -132);
-                g.quadraticCurveTo(-36, -148, -16, -140);
-                g.moveTo(14, -134);
-                g.quadraticCurveTo(22, -150, 34, -136);
-                g.stroke();
+            cap();
+            g.quadraticCurveTo(62, -46, 56, -28);
+            g.quadraticCurveTo(52, -52, 50, -86);
+            for (let i = 0; i < 5; i++) {
+                const x = 50 - i * 20;
+                g.quadraticCurveTo(x - 4, -100, x - 10, -100);
+                g.lineTo(x - 20, -88);
             }
+            g.quadraticCurveTo(-52, -52, -56, -28);
+            g.quadraticCurveTo(-62, -46, -60, -78);
+            g.closePath(); g.fill(); g.stroke();
         } else if (style === 'bun' || style === 'ponytail' || style === 'braids') {
-            g.beginPath();
-            g.moveTo(-64, -74);
-            g.bezierCurveTo(-68, -118, -32, -134, 0, -134);
-            g.bezierCurveTo(34, -134, 68, -118, 64, -74);
-            g.quadraticCurveTo(56, -84, 50, -92);
-            g.quadraticCurveTo(24, -104, 0, -100);
-            g.quadraticCurveTo(-24, -104, -50, -92);
-            g.quadraticCurveTo(-56, -84, -64, -74);
-            g.closePath();
-            g.fill();
-            g.stroke();
-            g.strokeStyle = hairDark;
-            g.lineWidth = inkW * 0.5;
-            g.beginPath();
-            g.moveTo(0, -100);
-            g.quadraticCurveTo(4, -116, 10, -130);
-            g.stroke();
+            cap();
+            g.quadraticCurveTo(56, -86, 50, -92);
+            g.quadraticCurveTo(26, -104, 0, -100);
+            g.quadraticCurveTo(-26, -104, -50, -92);
+            g.quadraticCurveTo(-56, -86, -60, -78);
+            g.closePath(); g.fill(); g.stroke();
+            part(0, -100, 6, -116);
         } else if (style === 'swept') {
-            g.beginPath();
-            g.moveTo(-64, -76);
-            g.bezierCurveTo(-70, -120, -30, -142, 8, -138);
-            g.bezierCurveTo(46, -134, 72, -114, 64, -74);
-            g.quadraticCurveTo(58, -86, 44, -88);
-            g.quadraticCurveTo(10, -84, -24, -106);
-            g.quadraticCurveTo(-44, -96, -54, -84);
-            g.closePath();
-            g.fill();
-            g.stroke();
-            g.strokeStyle = hairDark;
-            g.lineWidth = inkW * 0.5;
-            g.beginPath();
-            g.moveTo(-24, -106);
-            g.quadraticCurveTo(-20, -122, -10, -132);
-            g.stroke();
+            cap(4);
+            g.quadraticCurveTo(56, -88, 44, -90);
+            g.quadraticCurveTo(10, -88, -22, -104);
+            g.quadraticCurveTo(-44, -98, -54, -86);
+            g.closePath(); g.fill(); g.stroke();
+            part(-22, -104, -12, -118);
         } else if (style === 'spiky') {
-            g.beginPath();
-            g.moveTo(-64, -78);
-            g.bezierCurveTo(-60, -118, -24, -134, 0, -134);
-            g.bezierCurveTo(28, -134, 62, -118, 64, -78);
-            g.lineTo(48, -76);
+            cap();
+            g.lineTo(48, -82);
             g.lineTo(36, -98);
-            g.lineTo(16, -80);
+            g.lineTo(16, -86);
             g.lineTo(0, -100);
-            g.lineTo(-18, -80);
+            g.lineTo(-18, -86);
             g.lineTo(-36, -98);
-            g.lineTo(-48, -76);
-            g.closePath();
-            g.fill();
-            g.stroke();
+            g.lineTo(-48, -82);
+            g.closePath(); g.fill(); g.stroke();
         } else if (style === 'pompadour') {
             g.beginPath();
-            g.moveTo(-62, -78);
-            g.bezierCurveTo(-74, -120, -40, -156, 16, -150);
-            g.bezierCurveTo(68, -144, 82, -110, 62, -78);
-            g.quadraticCurveTo(26, -96, -16, -90);
-            g.quadraticCurveTo(-44, -86, -62, -78);
-            g.closePath();
-            g.fill();
-            g.stroke();
-        } else if (style === 'curly') {
-            const frontPuffs = [[-40, -102, 22], [-14, -108, 24], [14, -108, 24], [40, -102, 22]];
-            for (const [px, py, pr] of frontPuffs) {
-                g.beginPath();
-                g.arc(px, py, pr, 0, Math.PI * 2);
-                g.fill();
-                g.stroke();
+            g.moveTo(-60, -78);
+            g.bezierCurveTo(-66, -124, -30, -146, 14, -140);
+            g.bezierCurveTo(58, -134, 70, -108, 60, -78);
+            g.quadraticCurveTo(26, -98, -16, -94);
+            g.quadraticCurveTo(-44, -90, -60, -78);
+            g.closePath(); g.fill(); g.stroke();
+        } else if (style === 'curly' || style === 'afro') {
+            cap(2);
+            g.quadraticCurveTo(30, -100, 0, -98);
+            g.quadraticCurveTo(-30, -100, -60, -78);
+            g.closePath(); g.fill(); g.stroke();
+            for (const [px, py, pr] of [[-42, -98, 14], [-22, -106, 15], [0, -109, 15], [22, -106, 15], [42, -98, 14]]) {
+                g.beginPath(); g.arc(px, py, pr, 0, Math.PI * 2); g.fill(); g.stroke();
             }
+            g.beginPath(); g.ellipse(0, -106, 44, 8, 0, 0, Math.PI * 2); g.fill();
         } else {
-            // 'short_messy' default
-            g.beginPath();
-            g.moveTo(-64, -78);
-            g.bezierCurveTo(-66, -118, -30, -138, 4, -136);
-            g.bezierCurveTo(38, -134, 68, -116, 64, -78);
-            g.quadraticCurveTo(44, -98, 24, -84);
-            g.quadraticCurveTo(8, -98, -12, -84);
-            g.quadraticCurveTo(-34, -98, -50, -82);
-            g.closePath();
-            g.fill();
-            g.stroke();
+            cap();
+            g.quadraticCurveTo(44, -98, 24, -90);
+            g.quadraticCurveTo(8, -100, -12, -90);
+            g.quadraticCurveTo(-34, -100, -50, -88);
+            g.closePath(); g.fill(); g.stroke();
         }
 
-        // Specular cartoon hair highlight ribbon
-        g.strokeStyle = rgbaHex(hairLight, 0.55);
-        g.lineWidth = 6.5;
+        g.strokeStyle = rgbaHex(hairLight, 0.5);
+        g.lineWidth = 4.5;
         g.beginPath();
-        g.moveTo(-34, -112);
-        g.quadraticCurveTo(0, -124, 32, -110);
+        g.moveTo(-28, -107);
+        g.quadraticCurveTo(0, -115, 26, -107);
         g.stroke();
         g.restore();
     }
@@ -746,7 +724,7 @@
         const templeY = -82 * dna.headHeight;
         g.save();
         g.translate(0, templeY);
-        g.scale(dna.headWidth * lerp(1, dna.cheekFullness, 0.35), dna.headHeight);
+        g.scale(dna.headWidth, dna.headHeight);
         g.translate(0, 82);
         fn();
         g.restore();
@@ -1491,7 +1469,7 @@
         if (hairStyle !== 'bald' && dna.hat !== 'hood' && dna.hat !== 'helmet') {
             const frontStyle = hatted && (hairStyle === 'pompadour' || hairStyle === 'curly' || hairStyle === 'afro' || hairStyle === 'spiky') ? 'short_messy' : hairStyle;
             withHairFit(g, dna, () => {
-                if (hatted) { g.translate(0, -80); g.scale(0.94, 0.62); g.translate(0, 80); }
+                if (hatted) { g.translate(0, -80); g.scale(0.98, 0.8); g.translate(0, 80); }
                 drawHairFront(g, frontStyle, hair, hairDark, hairLight, lineInk, inkW, hatted);
             });
         }

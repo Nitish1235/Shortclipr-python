@@ -130,10 +130,14 @@
     };
     r.drawOverlay = (g, A) => {
       const hw = A.headWidth / 2;
-      if (acc === 'headband') rect(g, -hw - 6, A.crown[1] + 2, hw * 2 + 12, 12, 6, spec.accent);
+      if (acc === 'headband') {
+        const y0 = A.crown[1] + 14;
+        P.shape(g, (k) => { k.moveTo(-hw - 1, y0 + 12); k.quadraticCurveTo(0, y0 - 14, hw + 1, y0 + 12); k.lineTo(hw + 1, y0 + 2); k.quadraticCurveTo(0, y0 - 26, -hw - 1, y0 + 2); k.closePath(); }, spec.accent);
+      }
       if (acc === 'headphones') {
         g.strokeStyle = '#2a2e38'; g.lineWidth = 8; g.lineCap = 'round';
-        g.beginPath(); g.moveTo(A.earL[0] - 4, A.earL[1]); g.bezierCurveTo(A.earL[0] - 24, A.crown[1] - 80, A.earR[0] + 24, A.crown[1] - 80, A.earR[0] + 4, A.earR[1]); g.stroke();
+        const top = A.crown[1] - 10, temple = -82 * (spec.dna && spec.dna.headHeight || 1), ctrl = temple + (top - temple) / 0.75;
+        g.beginPath(); g.moveTo(A.earL[0] - 4, A.earL[1]); g.lineTo(-hw - 8, temple); g.bezierCurveTo(-hw - 8, ctrl, hw + 8, ctrl, hw + 8, temple); g.lineTo(A.earR[0] + 4, A.earR[1]); g.stroke();
         for (const e of [A.earL, A.earR]) rect(g, e[0] - 10, e[1] - 18, 20, 36, 9, spec.accent);
       }
       if (spec.dna && spec.dna.mole) P.disc(g, A.mouthCenter[0] + 24, A.mouthCenter[1] - 6, 2.6, P.shade(spec.skin, -0.55));
