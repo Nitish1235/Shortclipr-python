@@ -73,8 +73,8 @@ export function ParallaxStudioPage({ voices, credits, user, onCreated, navigate,
   const isFreePlan = user.plan.toLowerCase() === 'free'
   const needsUpgrade = isFreePlan || (user.subscriptionStatus !== undefined && user.subscriptionStatus !== 'active') || credits.remaining < cost
   const languages = [...new Set(voices.map(v => v.language).filter(l => l !== 'All'))]
-  const visibleVoices = voices.filter(v => v.id === 'ai_auto' || v.language === language)
-    .map(v => v.id === 'ai_auto' ? { ...v, name: 'Default narrator', description: 'The standard narrator voice for the chosen language.' } : v)
+  const family = (l: string) => l.split(' (')[0]
+  const visibleVoices = voices.filter(v => v.id === 'ai_auto' || family(v.language) === family(language))
   const department: Department = format === 'explainer' || format === 'history' ? 'learn' : format === 'promo' || format === 'motivation' ? 'engage' : 'story'
 
   useEffect(() => {

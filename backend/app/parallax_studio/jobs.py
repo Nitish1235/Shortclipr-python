@@ -39,8 +39,8 @@ async def plan_job(project: dict, artifacts: dict, storage, synthesize_and_uploa
     else:
         audio: dict[str, str] = {}
 
-        async def synthesize(text: str):
-            audio["a"], audio["t"], raw = await synthesize_and_upload(text)
+        async def synthesize(payload: dict):
+            audio["a"], audio["t"], raw = await synthesize_and_upload(payload)
             stamps = parse_timestamps(raw)
             seconds = None
             if not stamps:

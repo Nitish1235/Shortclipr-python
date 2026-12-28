@@ -17,7 +17,7 @@ import json
 from . import VOCAB
 from .schema import beat_budget, word_budget
 
-PROMPT_VERSION = "parallax-1"
+PROMPT_VERSION = "parallax-2"
 
 
 def _opts(key: str) -> str:
@@ -69,7 +69,8 @@ Return:
     return system, user
 
 
-def director_prompt(brief: str, duration: int, aspect: str, language: str, concept: dict) -> tuple[str, str]:
+def director_prompt(brief: str, duration: int, aspect: str, language: str, concept: dict,
+                    voices: list[dict] | None = None, variety: str = "") -> tuple[str, str]:
     fmt = VOCAB["formats"][concept["format"]]
     wlo, whi = word_budget(duration, concept["format"])
     blo, bhi = beat_budget(duration, concept["format"])
@@ -80,6 +81,18 @@ def director_prompt(brief: str, duration: int, aspect: str, language: str, conce
     prop_text = "\n".join(f"- {s}: {', '.join(ks)}" for s, ks in props_by_size.items())
     outdoor = ", ".join(k for k, v in VOCAB["sets"].items() if v == "outdoor")
     indoor = ", ".join(k for k, v in VOCAB["sets"].items() if v == "indoor")
+    if voices:
+        menu = "\n".join(f"- {v['id']}: {v['name']}, {v['gender']}, {v['age_group']}, {v['accent']}. {v['description']}" for v in voices)
+        voice_text = f"""
+VOICE CASTING
+Choose "narrator_voice" and each character's "voice" from this list. Give every character who speaks a different voice from the narrator and from each other, matched to their age, gender and personality.
+Let characters speak some lines themselves when dialogue suits the film; in a story, give the main characters at least one spoken line each.
+{menu}
+"""
+        voice_field, narrator_field = '"voice":"voice_id",', '"narrator_voice":"voice_id",'
+    else:
+        voice_text, voice_field, narrator_field = "", "", ""
+    variety_text = f"\n- Fresh casting for this film: unless the brief says otherwise, lean toward {variety}." if variety else ""
     system = f"""{BASE}
 
 STAGE 2 — DIRECTOR
@@ -97,17 +110,17 @@ SCRIPT RULES
 - Every important noun in a beat is a character, a set or a prop listed in that beat.
 - Write for the ear: short sentences, active verbs, no parentheses, no emoji, no stage directions.
 - Spell out symbols and abbreviations the way they should be spoken.
-- Set "speaker" to a character id only when that character says the line aloud; otherwise null for the narrator.
+- Set "speaker" to a character id only when that character says the line aloud; otherwise null for the narrator. A spoken line is that character's own words, with no name prefix or quotation marks.
 
 WORLD RULES
 - Ids are short lowercase words with underscores and are unique across cast and props.
-- Cast: 1 to 4 characters, at most 3 in one beat. Design each one for this topic; vary age, build, face, hair and clothing.
+- Cast: 1 to 4 characters, at most 3 in one beat. Design each one for this topic; vary age, build, face, hair and clothing.{variety_text}
 - Sets: 1 to 4 places. Reuse sets; moving between places should mean something.
 - Props: 2 to 12 objects. Prefer library kinds. Use kind "custom" only for an object the library lacks (at most 3), and give it a size and a precise description.
 - The motif prop appears in at least two beats, ideally near the start and the end.
 - A prop that stays in a place keeps being listed in the following beats set there.
 - Palette: three harmonious #rrggbb colours. Characters should contrast with their sets.
-
+{voice_text}
 ALLOWED VALUES
 cast.kind: {_opts('cast_kinds')}
 cast.species (animal only): {_opts('species')}
@@ -128,9 +141,9 @@ props.kind by size:
 - custom: any object; set size to one of {_opts('prop_sizes')}
 
 Return:
-{{"title":"...","palette":{{"primary":"#rrggbb","accent":"#rrggbb","secondary":"#rrggbb"}},"music":"...",
+{{"title":"...","palette":{{"primary":"#rrggbb","accent":"#rrggbb","secondary":"#rrggbb"}},"music":"...",{narrator_field}
 "motif":{{"prop":"prop_id","meaning":"..."}},
-"cast":[{{"id":"maya","name":"Maya","kind":"human","species":null,"age":"adult","build":"average","skin":"#rrggbb","hair":"#rrggbb","hair_style":"bob","outfit":"jacket","shirt":"#rrggbb","pants":"#rrggbb","accent":"#rrggbb","accessory":"none","face_shape":"oval","eyes":"round","personality":"..."}}],
+"cast":[{{"id":"maya","name":"Maya","kind":"human","species":null,"age":"adult","build":"average","skin":"#rrggbb","hair":"#rrggbb","hair_style":"bob","outfit":"jacket","shirt":"#rrggbb","pants":"#rrggbb","accent":"#rrggbb","accessory":"none","face_shape":"oval","eyes":"round",{voice_field}"personality":"..."}}],
 "sets":[{{"id":"lab","kind":"lab","time":"day","weather":"clear","tint":"#rrggbb","description":"..."}}],
 "props":[{{"id":"flask","name":"Flask","kind":"flask","size":"handheld","color":"#rrggbb","accent":"#rrggbb","description":"..."}}],
 "beats":[{{"role":"hook","narration":"...","set":"lab","cast":["maya"],"props":["flask"],"speaker":null,"intent":"what visibly changes in this beat"}}]}}"""
@@ -158,6 +171,7 @@ Rewrite rules:
 - Keep each line's meaning tied to the same set, characters and props, so the visuals still match.
 - Total length {wlo} to {whi} words in {language}.
 - {fmt['guidance']}
+- Keep each line in the same speaker's voice: a character's line stays that character speaking.
 - Keep lines that are already strong.
 
 Return: {{"scores":{{"hook":0,"clarity":0,"pacing":0,"specificity":0,"payoff":0,"accuracy":0}},"narration":["line 1","line 2"]}}"""

@@ -19,7 +19,7 @@ const { chromium } = require('playwright-core');
 
 const film = JSON.parse(fs.readFileSync(filmPath, 'utf8'));
 const vocab = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'vocabulary.json'), 'utf8'));
-const scripts = ['core.js', 'sets.js', 'props.js', 'characters.js', 'film.js'].map((f) => fs.readFileSync(path.join(HERE, f), 'utf8'));
+const scripts = ['core.js', 'sets.js', 'props.js', 'rig.js', 'characters.js', 'film.js'].map((f) => fs.readFileSync(path.join(HERE, f), 'utf8'));
 const chrome = process.env.CHROME_PATH || ['/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome'].find((p) => fs.existsSync(p));
 
 const emit = (o) => process.stdout.write(JSON.stringify(o) + '\n');
@@ -56,20 +56,33 @@ try {
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-r', String(fps), '-movflags', '+faststart', out], { stdio: ['pipe', 'ignore', 'pipe'] });
     let err = '';
     ff.stderr.on('data', (d) => { err = (err + d).slice(-2000); });
-    const done = new Promise((res, rej) => { ff.on('close', (c) => (c === 0 ? res() : rej(new Error('ffmpeg failed: ' + err)))); ff.on('error', rej); });
+    let failure = null;
+    const done = new Promise((res, rej) => {
+      ff.on('close', (c) => (c === 0 ? res() : rej(new Error('ffmpeg failed: ' + err))));
+      ff.on('error', rej);
+    });
+    // Settles only by rejecting, so any wait raced against it fails as soon as FFmpeg dies.
+    const died = done.then(() => { throw new Error('ffmpeg exited early'); });
+    died.catch((e) => { failure = e; });
     ff.stdin.on('error', () => {});
     let last = -1;
-    for (let i = 0; i < total; i += workers) {
-      const batch = [];
-      for (let k = 0; k < workers && i + k < total; k++) batch.push(frame(pages[k], (i + k) / fps));
-      for (const buf of await Promise.all(batch)) {
-        if (!ff.stdin.write(buf)) await new Promise((r) => ff.stdin.once('drain', r));
+    try {
+      for (let i = 0; i < total; i += workers) {
+        if (failure) throw failure;
+        const batch = [];
+        for (let k = 0; k < workers && i + k < total; k++) batch.push(frame(pages[k], (i + k) / fps));
+        for (const buf of await Promise.race([Promise.all(batch), died])) {
+          if (!ff.stdin.write(buf)) await Promise.race([new Promise((r) => ff.stdin.once('drain', r)), died]);
+        }
+        const pct = Math.floor(((i + workers) / total) * 100);
+        if (pct >= last + 5) { last = pct; emit({ event: 'parallax.progress', progress: Math.min(100, pct) }); }
       }
-      const pct = Math.floor(((i + workers) / total) * 100);
-      if (pct >= last + 5) { last = pct; emit({ event: 'parallax.progress', progress: Math.min(100, pct) }); }
+      ff.stdin.end();
+      await done;
+    } catch (e) {
+      if (ff.exitCode === null) ff.kill('SIGKILL');
+      throw e;
     }
-    ff.stdin.end();
-    await done;
     emit({ event: 'parallax.done', frames: total });
   }
 } finally {

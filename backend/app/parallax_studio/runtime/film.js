@@ -60,13 +60,14 @@
   }
 
   // ---- tracks ----
+  const ONE_SHOT = { jump: 0.9, throw: 0.9, reach: 1.0, bow: 1.1, give: 0.6, pick_up: 1.0, put_down: 1.0 };
   function evalActor(film, id, t) {
     const tr = film.actors[id];
     const spec = film.castById[id];
-    const st = { x: tr.x, y: tr.y, s: tr.s, facing: tr.facing, vis: tr.visible ? 1 : 0, walk: false, walkPhase: 0,
-      air: 0, squash: 0, held: null, heldSize: 0, heldOn: 0, look: 0, reach: null, headTilt: 0, headShift: 0, t, turn: 0.35 };
-    let pose = P.pose(tr.pose), prev = pose, poseT = -10, poseName = tr.pose;
-    let emo = P.emotion(tr.emotion), prevEmo = emo, emoT = -10;
+    const st = { x: tr.x, y: tr.y, s: tr.s, facing: tr.facing, vis: tr.visible ? 1 : 0, walk: false, run: false, walkMix: 0, walkPhase: 0,
+      air: 0, squash: 0, held: null, heldSize: 0, heldState: null, look: 0.35, headTilt: 0, headShift: 0, t, turn: 0.45, seat: 0, lips: null };
+    let poseName = tr.pose, poseFrom = null, poseT = -10, poseDur = 1.0;
+    let emoName = tr.emotion, emoFrom = null, emoT = -10;
     for (const e of tr.events) {
       if (e.t > t) break;
       const u = seg(t, e.t, e.t + (e.d || 0.001));
@@ -76,67 +77,53 @@
           const q = e.ease === 'linear' ? u : inOut(u);
           st.x = lerp(fx, e.x, q); st.y = lerp(fy, e.y ?? fy, q); st.s = lerp(fs, e.s ?? fs, q);
           if (Math.abs(e.x - fx) > 1) st.facing = e.x > fx ? 1 : -1;
-          if (u < 1 && !e.instant) { st.walk = true; st.walkPhase = (t - e.t) * (e.run ? 16 : 10); }
+          if (u < 1 && !e.instant) {
+            st.walk = true; st.run = !!e.run;
+            const travelled = Math.hypot(st.x - fx, st.y - fy);
+            st.walkPhase = travelled / (e.run ? 34 : 26);
+            st.walkMix = Math.min(seg(t, e.t, e.t + 0.12), 1 - seg(t, e.t + e.d - 0.12, e.t + e.d));
+          }
           break;
         }
         case 'place': st.x = e.x; st.y = e.y; st.s = e.s; st.facing = e.facing ?? st.facing; break;
         case 'face': st.facing = e.facing; break;
-        case 'pose': prev = blendPose(prev, pose, seg(e.t, poseT, poseT + 0.35)); pose = P.pose(e.pose); poseName = e.pose; poseT = e.t; break;
-        case 'emotion': prevEmo = P.blendEmotion(prevEmo, emo, seg(e.t, emoT, emoT + 0.3)); emo = P.emotion(e.emotion); emoT = e.t; break;
-        case 'hold': st.held = film.propsById[e.prop]; st.heldSize = Math.min(110, st.held.size); break;
+        case 'pose': {
+          const settled = settleOf(poseName, e.t - poseT, poseDur, st.held);
+          poseFrom = settled; poseName = e.pose; poseT = e.t; poseDur = e.dur || 1.0; st.seat = e.seat || 0;
+          break;
+        }
+        case 'emotion': emoFrom = emoName; emoName = e.emotion; emoT = e.t; break;
+        case 'hold': st.held = film.propsById[e.prop]; st.heldSize = Math.min(150, st.held.size) / spec.scale; break;
         case 'release': st.held = null; break;
         case 'show': st.vis = e.on ? out(u) : 1 - out(u); break;
       }
     }
-    const bounce = P.look.bounce || 0.7;
-    const pu = seg(t, poseT, poseT + 0.4);
-    st.pose = blendPose(prev, pose, P.spring(pu, bounce, 12));
-    st.poseName = poseName;
-    st.emo = P.blendEmotion(prevEmo, emo, smooth(seg(t, emoT, emoT + 0.3)));
-    animatePose(st, poseName, t - poseT);
-    if (st.walk) st.pose = blendPose(st.pose, P.pose('idle'), 0.7);
+    let dt = t - poseT;
+    const limit = ONE_SHOT[poseName] ? (poseName === 'pick_up' || poseName === 'put_down' ? poseDur : ONE_SHOT[poseName]) : 0;
+    if (limit && dt > limit) {
+      poseFrom = poseName; poseName = st.held ? 'hold' : 'idle'; poseT += limit; dt -= limit; poseDur = 1.0;
+    }
+    st.poseName = poseName; st.poseFrom = poseFrom; st.poseT = dt; st.poseDur = poseDur;
+    const action = poseName === 'pick_up' || poseName === 'put_down' || poseName === 'jump' || poseName === 'throw';
+    st.poseMix = poseFrom ? smooth(seg(dt, 0, action ? 0.15 : 0.35)) : 1;
+    st.emoName = emoName; st.emoFrom = emoFrom; st.emoMix = smooth(seg(t, emoT, emoT + 0.3));
+    st.emo = P.blendEmotion(P.emotion(emoFrom || emoName), P.emotion(emoName), st.emoMix);
+    if (poseName === 'cheer') st.air = Math.abs(Math.sin(t * 6)) * 8;
+    if (poseName === 'angry') st.x += Math.sin(t * 40) * 1.5;
+    if (poseName === 'scared') st.x += Math.sin(t * 50) * 2;
+    if (poseName === 'surprised' && dt < 0.3) st.air = Math.sin((dt / 0.3) * Math.PI) * 18;
+    if (poseName === 'talk') st.headTilt = Math.sin(t * 2.4) * 0.03;
+    if (poseName === 'shake_head') st.headShift = Math.sin(dt * 13) * 8 * (1 - seg(dt, 0.8, 1.3));
+    if (poseName === 'nod') st.headTilt = Math.sin(dt * 11) * 0.1 * (1 - seg(dt, 0.8, 1.3));
+    if (spec.kind === 'human') st.headTilt = poseName === 'talk' ? st.headTilt : 0;
     const bt = (t + spec.phase * 1.7) % 3.6;
     st.blink = bt < 0.14 ? Math.sin((bt / 0.14) * Math.PI) : 0;
     st.talk = 0;
-    st.look = 0.4;
     return st;
   }
-  const blendPose = (a, b, u) => a.map((v, i) => lerp(v, b[i], u));
-
-  function animatePose(st, name, dt) {
-    const p = st.pose;
-    const t = st.t;
-    switch (name) {
-      case 'wave': p[2] += Math.sin(t * 10) * 0.18; break;
-      case 'cheer': p[1] += Math.sin(t * 9) * 0.08; p[3] -= Math.sin(t * 9) * 0.08; st.air = Math.abs(Math.sin(t * 6)) * 10; break;
-      case 'talk': p[3] += Math.sin(t * 3.2) * 0.1; p[2] += Math.sin(t * 2.1) * 0.08; st.headTilt = Math.sin(t * 2.4) * 0.04; break;
-      case 'clap': { const c = Math.abs(Math.sin(t * 10)) * 0.25; p[0] -= c; p[2] += c; break; }
-      case 'laugh': st.air = Math.abs(Math.sin(t * 14)) * 5; st.headTilt = Math.sin(t * 14) * 0.04; break;
-      case 'dance': { const w = Math.sin(t * 6); p[1] = -0.2 + w * 0.5; p[3] = -0.2 - w * 0.5; p[4] = w * 0.1; st.air = Math.abs(w) * 12; break; }
-      case 'work': p[1] += Math.sin(t * 8) * 0.1; p[3] -= Math.sin(t * 8) * 0.1; break;
-      case 'push': p[4] += Math.sin(t * 5) * 0.03; break;
-      case 'nod': st.headTilt = Math.sin(dt * 10) * 0.12 * (1 - seg(dt, 0.6, 1.2)); break;
-      case 'shake_head': st.headShift = Math.sin(dt * 14) * 10 * (1 - seg(dt, 0.6, 1.2)); break;
-      case 'jump': {
-        const u = seg(dt, 0, 0.7);
-        if (u < 0.15) st.squash = 0.12 * (u / 0.15);
-        else if (u < 0.85) { st.air = Math.sin(((u - 0.15) / 0.7) * Math.PI) * 110; st.squash = -0.05; }
-        else if (u < 1) st.squash = 0.1 * (1 - (u - 0.85) / 0.15);
-        if (dt > 0.7) st.pose = blendPose(p, P.pose('idle'), seg(dt, 0.7, 1.0));
-        break;
-      }
-      case 'throw': {
-        const u = seg(dt, 0, 0.5);
-        if (u < 0.4) { p[2] = lerp(0.2, -0.3, u / 0.4); p[3] = -0.8; }
-        if (dt > 0.6) st.pose = blendPose(p, P.pose('idle'), seg(dt, 0.6, 1.0));
-        break;
-      }
-      case 'angry': st.x += Math.sin(t * 40) * 1.5; break;
-      case 'scared': st.x += Math.sin(t * 50) * 2; break;
-      case 'surprised': if (dt < 0.3) st.air = Math.sin((dt / 0.3) * Math.PI) * 20; break;
-      case 'reach': if (dt > 1.0) st.pose = blendPose(p, P.pose('idle'), seg(dt, 1.0, 1.4)); break;
-      case 'bow': if (dt > 1.0) st.pose = blendPose(p, P.pose('idle'), seg(dt, 1.0, 1.4)); break;
-    }
+  function settleOf(name, dt, dur, held) {
+    const limit = ONE_SHOT[name] ? (name === 'pick_up' || name === 'put_down' ? dur : ONE_SHOT[name]) : 0;
+    return limit && dt > limit ? (held ? 'hold' : 'idle') : name;
   }
 
   function evalProp(film, id, t) {
@@ -153,7 +140,8 @@
         case 'place': st.x = e.x; st.y = e.y; st.s = e.s; st.lift = e.lift || 0; break;
         case 'appear': st.vis = back(u); break;
         case 'disappear': st.vis = 1 - P.in(u); break;
-        case 'move': st.x = lerp(st.x, e.x, inOut(u)); st.y = lerp(st.y, e.y ?? st.y, inOut(u)); st.s = lerp(st.s, e.s ?? st.s, inOut(u)); if (e.arc) st.lift += Math.sin(u * Math.PI) * e.arc; break;
+        case 'move': st.x = lerp(st.x, e.x, inOut(u)); st.y = lerp(st.y, e.y ?? st.y, inOut(u)); st.s = lerp(st.s, e.s ?? st.s, inOut(u)); if (e.lift !== undefined) st.lift = lerp(st.lift, e.lift, P.in(u)); if (e.arc) st.lift += Math.sin(u * Math.PI) * e.arc; break;
+        case 'flip': st.flip = e.flip; break;
         case 'grow': st.scale = lerp(st.scale, st.scale * 1.45, back(u)); break;
         case 'shrink': st.scale = lerp(st.scale, st.scale * 0.65, out(u)); break;
         case 'spin': st.rot += inOut(u) * Math.PI * 2; break;
@@ -261,7 +249,10 @@
     for (const id of shot.cast) {
       const st = evalActor(film, id, t);
       if (st.vis <= 0.01) continue;
-      if (shot.speaker === id && word) st.talk = P.mouthShape(word.w, seg(t, word.s, word.e));
+      if (shot.speaker === id) {
+        st.lips = word ? P.lips(word, t) : { open: 0, width: 1 };
+        st.talk = st.lips.open;
+      }
       items.push({ y: st.y, actor: id, st });
     }
     for (const id of shot.props) {
@@ -274,13 +265,13 @@
       const st = it.st;
       if (it.actor) {
         const spec = film.castById[it.actor];
-        if (st.held) st.heldOn = evalProp(film, st.held.id, t).on;
+        if (st.held) st.heldState = evalProp(film, st.held.id, t);
         g.save();
         if (st.vis < 1) g.globalAlpha = st.vis;
         const a = P.characters.draw(g, spec, st.x, st.y, st.s * spec.scale, st);
         g.restore();
         const h = st.y - a.top;
-        anchors[it.actor] = { c: [st.x, st.y - h / 2], top: [st.x, a.top], head: a.head, hand: a.hand, h };
+        anchors[it.actor] = { c: [st.x, st.y - h / 2], top: [st.x, a.top], head: a.head, hand: a.hand, h, facing: st.facing };
         if (st.held) anchors[st.held.id] = { c: a.hand, top: [a.hand[0], a.hand[1] - 50], h: 80 };
       } else {
         const spec = film.propsById[it.prop];
@@ -292,6 +283,7 @@
         g.save();
         g.translate(st.x, by - size / 2);
         g.rotate(st.rot);
+        if (st.flip < 0) g.scale(-1, 1);
         if (st.broken > 0) {
           for (let i = 0; i < 4; i++) {
             g.save();
@@ -390,7 +382,7 @@
         for (let i = 0; i < 3; i++) { const q = (dt * 0.7 + i / 3) % 1; g.strokeText('z', above[0] + 40 + q * 50, above[1] + 40 - q * 100); g.fillText('z', above[0] + 40 + q * 50, above[1] + 40 - q * 100); }
         break;
       case 'speed':
-        for (let i = 0; i < 8; i++) { const yy = y + (P.hash(i) - 0.5) * a.h; const off = ((dt * 900 + i * 70) % 300); P.line(g, [x - 120 - off, yy, x - 220 - off, yy], 'rgba(255,255,255,0.7)', 5); }
+        for (let i = 0; i < 8; i++) { const yy = y + (P.hash(i) - 0.5) * a.h; const off = ((dt * 900 + i * 70) % 300); const fd = a.facing || 1; P.line(g, [x - fd * (120 + off), yy, x - fd * (220 + off), yy], 'rgba(255,255,255,0.7)', 5); }
         break;
     }
     g.restore();
@@ -405,7 +397,8 @@
       const k = Math.min(back(seg(t, lb.t, lb.t + 0.3)), 1 - seg(t, lb.t + lb.d - 0.2, lb.t + lb.d));
       if (k <= 0.01) continue;
       g.font = P.font(52 * unit, 800);
-      const tw = g.measureText(lb.text).width;
+      let tw = g.measureText(lb.text).width;
+      if (tw > W * 0.8) { g.font = P.font(52 * unit * (W * 0.8) / tw, 800); tw = g.measureText(lb.text).width; }
       const bw = tw + 56 * unit, bh = 82 * unit;
       let x = W / 2, y = H * 0.16;
       if (a) { x = T.ox + a.top[0] * T.k; y = T.oy + a.top[1] * T.k - 50 * unit; }
@@ -464,7 +457,7 @@
   function prepare(film, vocab) {
     P.vocab = vocab;
     const look = vocab.looks[film.look] || vocab.looks.storybook;
-    P.look = { ...look, inkColor: film.look === 'noir' ? '#0c0c12' : '#2a1f2d', paper: !!look.paper };
+    P.look = { ...look, name: film.look, inkColor: film.look === 'noir' ? '#0c0c12' : '#2a1f2d', paper: !!look.paper };
     film.castById = Object.fromEntries(film.cast.map((c) => [c.id, c]));
     film.propsById = Object.fromEntries(film.props.map((p) => [p.id, p]));
     film.setsById = Object.fromEntries(film.sets.map((s) => [s.id, s]));

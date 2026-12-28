@@ -4,12 +4,15 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import random
+import secrets
 from typing import Any, Awaitable, Callable
 
 from app.core.config import LUNA_MODEL, get_settings
 
-from . import ENGINE, parse_options, prompts
+from . import ENGINE, VOCAB, parse_options, prompts
 from .compiler import align_words, beat_spans, compile_film, seed_for
+from .voices import cast_voices, catalog, is_auto, narration_payload
 from .schema import apply_edit, validate_choreography, validate_concept, validate_parts, validate_story
 
 logger = logging.getLogger("shortclipr.parallax")
@@ -81,11 +84,11 @@ async def run_stage(llm: LLM, stage: str, prompt: tuple[str, str], validate: Cal
     return best
 
 
-async def plan_film(project: dict, synthesize: Callable[[str], Awaitable[list[dict]]],
+async def plan_film(project: dict, synthesize: Callable[[dict], Awaitable[list[dict]]],
                     progress: Callable[[int], Awaitable[None]] | None = None, llm: LLM | None = None) -> tuple[dict, dict]:
     """Produce the story document and the compiled film for a project.
 
-    `synthesize` voices the narration and returns its word timestamps.
+    `synthesize` voices the narration request and returns its word timestamps.
     """
     llm = llm or LunaClient()
     options = parse_options(project.get("visual_style"))
@@ -95,6 +98,15 @@ async def plan_film(project: dict, synthesize: Callable[[str], Awaitable[list[di
     language = str(project.get("language") or "en")
     language = {"en": "English", "es": "Spanish", "fr": "French", "de": "German", "it": "Italian", "nl": "Dutch", "ja": "Japanese"}.get(language.lower(), language)
     report: dict[str, Any] = {"prompt_version": prompts.PROMPT_VERSION}
+    # A fresh seed per film keeps faces and casting from repeating across clips.
+    seed = seed_for(f"{project.get('id', '')}:{brief}:{secrets.token_hex(8)}")
+    rng = random.Random(seed)
+    variety = ", ".join([
+        f"{rng.choice(VOCAB['face_shapes'])} faces", f"{rng.choice(VOCAB['eye_styles'])} eyes",
+        f"{rng.choice(VOCAB['hair_styles'])} hair", f"{rng.choice(VOCAB['builds'])} builds",
+    ])
+    voice_id = project.get("voice_id")
+    voices = catalog(language) if is_auto(voice_id) else None
 
     async def tick(p: int) -> None:
         if progress:
@@ -103,7 +115,7 @@ async def plan_film(project: dict, synthesize: Callable[[str], Awaitable[list[di
     concept = await run_stage(llm, "concept", prompts.concept_prompt(brief, duration, aspect, language, options),
                               lambda d: validate_concept(d, options), 3000, report)
     await tick(10)
-    story = await run_stage(llm, "director", prompts.director_prompt(brief, duration, aspect, language, concept),
+    story = await run_stage(llm, "director", prompts.director_prompt(brief, duration, aspect, language, concept, voices, variety),
                             lambda d: validate_story(d, concept, duration), 12000, report)
     if len(story["beats"]) < 2:
         raise ParallaxPlanError("The director stage returned no usable script")
@@ -127,14 +139,22 @@ async def plan_film(project: dict, synthesize: Callable[[str], Awaitable[list[di
             logger.warning("parallax.prop_failed", exc_info=True)
 
     narration = " ".join(b["narration"] for b in story["beats"])
+    casting = cast_voices(story, voice_id, language, seed)
+    story["voice_cast"] = casting
     customs = [p for p in story["props"] if p["kind"] == "custom"]
-    voiced, *_ = await asyncio.gather(synthesize(narration), *(design(p) for p in customs))
+    tasks = [asyncio.ensure_future(synthesize(narration_payload(story, casting))), *(asyncio.ensure_future(design(p)) for p in customs)]
+    try:
+        voiced, *_ = await asyncio.gather(*tasks)
+    except BaseException:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        raise
     timestamps, audio_seconds = voiced if isinstance(voiced, tuple) else (voiced, None)
     await tick(55)
 
     words, _ = align_words(story["beats"], timestamps, duration, audio_seconds)
     timings = [e - s for s, e in beat_spans(words, duration)]
-    seed = seed_for(f"{project.get('id', '')}:{brief}")
     choreo_prompt = prompts.choreographer_prompt(story, aspect, timings)
     raw = await llm("choreographer", *choreo_prompt, 16000)
     choreo, issues = validate_choreography(raw, story)

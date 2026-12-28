@@ -19,6 +19,7 @@ FPS = 30
 CHAR_H = 400
 DEPTH = {"front": (80, 1.08), "middle": (0, 1.0), "back": (-95, 0.8)}
 IRIS = ["#5a3a22", "#3a6a9a", "#4a7a4a", "#2a2020", "#7a5a2a", "#6a4a7a"]
+SEATED = ("sit", "sit_floor", "kneel", "crouch")
 FLOATING = {"sun", "moon", "cloud", "planet", "satellite", "plane", "bird", "question", "lightbulb", "heart", "star", "atom", "dna", "cell", "virus", "lightning", "arrow", "check", "eye", "brain"}
 SFX = {
     "appear": "pop", "disappear": "pop", "grow": "rise", "shrink": "fall", "spin": "whoosh", "shake": "rattle",
@@ -133,26 +134,98 @@ def beat_spans(words: list[list[dict]], duration: float) -> list[tuple[float, fl
     return [(round(starts[i], 3), round(starts[i + 1] if i + 1 < len(starts) else duration, 3)) for i in range(len(starts))]
 
 
+FACE_BASE = {
+    "round": (1.04, 0.98, 0.72, 1.1, 0.7),
+    "oval": (0.94, 1.08, 0.62, 1.0, 0.6),
+    "square": (1.02, 1.02, 0.95, 0.95, 0.85),
+    "heart": (1.02, 1.02, 0.42, 1.08, 0.25),
+    "long": (0.86, 1.16, 0.66, 0.92, 0.55),
+}
+EYE_SHAPES = {"round": ["round", "wide_oval"], "almond": ["almond", "narrow"], "dot": ["minimal_dot"], "wide": ["wide_oval", "round"]}
+NOSES = ["button", "wide_round", "straight_bridge", "hooked", "minimal_shadow", "sharp_anime"]
+HAIR_VARIANTS = {"short": ["short_messy", "swept", "pompadour"], "bun": ["bun", "bun_bangs"], "long": ["long_straight", "long_wavy"]}
+
+
+def _jitter(hex_: str, rng: random.Random, amt: int = 14) -> str:
+    v = [int(hex_[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{max(0, min(255, c + rng.randint(-amt, amt))):02x}" for c in v)
+
+
+def build_face(m: dict, rng: random.Random, used: set) -> dict:
+    """A fresh parametric face for this film; cast members never share an eye and nose pairing."""
+    hw, hh, jaw, cheek, chin = FACE_BASE.get(m["face_shape"], FACE_BASE["round"])
+    child = m["age"] == "child"
+    elder = m["age"] == "elder"
+    eyes = EYE_SHAPES.get(m["eyes"], ["round"])
+    pool = [(e, n) for e in eyes for n in NOSES if (e, n) not in used] or [(e, n) for e in eyes for n in NOSES]
+    eye, nose = rng.choice(pool)
+    used.add((eye, nose))
+    if child and nose in ("hooked", "straight_bridge"):
+        nose = rng.choice(["button", "wide_round", "minimal_shadow"])
+    u = lambda lo, hi: round(rng.uniform(lo, hi), 3)
+    dna = {
+        "headWidth": round(hw * rng.uniform(0.9, 1.1), 3),
+        "headHeight": round(hh * rng.uniform(0.92, 1.08), 3),
+        "jawWidth": round(jaw * rng.uniform(0.8, 1.15) * (0.9 if child else 1), 3),
+        "cheekFullness": round(cheek * rng.uniform(0.9, 1.1) * (1.06 if child else 1), 3),
+        "chinRoundness": round(max(0.0, min(1.0, chin + rng.uniform(-0.25, 0.25))), 3),
+        "eyeShape": eye,
+        "eyeScaleX": u(0.8, 1.2) * (1.08 if child else 1),
+        "eyeScaleY": u(0.78, 1.2) * (1.1 if child else 1),
+        "eyeTilt": u(-0.14, 0.14),
+        "eyeSpacing": u(0.84, 1.18),
+        "noseShape": nose,
+        "browWeight": u(0.55, 1.7) * (0.75 if child else 1),
+        "mouthWidth": u(0.78, 1.22),
+        "earScale": u(0.8, 1.25),
+        "wrinkles": u(0.45, 0.9) if elder else (u(0.1, 0.3) if m["age"] == "adult" and rng.random() < 0.2 else 0),
+        "freckles": rng.random() < (0.3 if child else 0.15),
+        "mole": rng.random() < 0.12,
+        "earrings": m["age"] in ("adult", "teen") and rng.random() < 0.18,
+        "glasses": rng.choice(["round", "square"]) if m["accessory"] == "glasses" or (elder and rng.random() < 0.3) else "none",
+        "beard": "none",
+        "mustache": "none",
+    }
+    if m["accessory"] == "beard":
+        dna["beard"] = rng.choice(["full", "goatee", "stubble"])
+        dna["mustache"] = rng.choice(["none", "thin", "walrus", "handlebar"])
+    elif m["age"] in ("adult", "elder") and m["hair_style"] in ("short", "bald", "spiky", "curly", "afro") and rng.random() < 0.3:
+        if rng.random() < 0.5:
+            dna["beard"] = rng.choice(["stubble", "goatee", "full"])
+        else:
+            dna["mustache"] = rng.choice(["thin", "walrus", "handlebar"])
+    return {k: round(v, 3) if isinstance(v, float) else v for k, v in dna.items()}
+
+
 def build_cast(story: dict, rng: random.Random) -> list[dict]:
     out = []
+    used: set = set()
     for m in story["cast"]:
-        scale = {"child": 0.82, "teen": 0.94, "adult": 1.0, "elder": 0.96}[m["age"]] if m["kind"] == "human" else 1.0
+        scale = {"child": 0.8, "teen": 0.93, "adult": 1.0, "elder": 0.96}[m["age"]] if m["kind"] == "human" else 1.0
         if m["kind"] == "animal" and m["species"] in ("mouse", "bird"):
             scale = 0.8
+        hair_style = m["hair_style"]
+        if hair_style in HAIR_VARIANTS:
+            hair_style = rng.choice(HAIR_VARIANTS[hair_style])
         out.append({
             "id": m["id"], "name": m["name"], "kind": m["kind"], "species": m["species"], "age": m["age"], "build": m["build"],
-            "skin": m["skin"], "hair": m["hair"], "hairStyle": m["hair_style"], "outfit": m["outfit"], "shirt": m["shirt"],
-            "pants": m["pants"], "accent": m["accent"], "accessory": m["accessory"], "faceShape": m["face_shape"], "eyes": m["eyes"],
-            "shoes": rng.choice(["#2a2030", "#5a3a2a", "#f0f0f0", "#c44a3a", "#3a5a8a"]),
+            "skin": _jitter(m["skin"], rng, 8), "hair": _jitter(m["hair"], rng, 12), "hairStyle": hair_style, "outfit": m["outfit"],
+            "shirt": m["shirt"], "pants": m["pants"], "accent": m["accent"], "accessory": m["accessory"],
+            "faceShape": m["face_shape"], "eyes": m["eyes"],
+            "shoes": rng.choice(["#2a2030", "#5a3a2a", "#f0f0f0", "#c44a3a", "#3a5a8a", "#6a8a4a"]),
             "iris": rng.choice(IRIS),
             "phase": round(rng.uniform(0, 6.28), 3),
             "scale": round(scale * rng.uniform(0.95, 1.05), 3),
+            "variant": rng.randrange(4),
+            "emblem": rng.randrange(4),
+            "metal": rng.choice(["#c8d0dc", "#d8cbb8", "#b8d0c8", "#d0c0d8"]),
+            "dna": build_face(m, rng, used),
             "face": {
-                "eyeGap": round(rng.uniform(0.3, 0.4), 3),
-                "eyeSize": round(rng.uniform(0.14, 0.2), 3),
-                "brow": round(rng.uniform(0.05, 0.1), 3),
+                "eyeGap": round(rng.uniform(0.28, 0.42), 3),
+                "eyeSize": round(rng.uniform(0.13, 0.21), 3),
+                "brow": round(rng.uniform(0.04, 0.11), 3),
                 "nose": round(rng.random(), 3),
-                "mouth": round(rng.uniform(0.16, 0.26), 3),
+                "mouth": round(rng.uniform(0.14, 0.28), 3),
                 "part": round(rng.uniform(-0.8, 0.8), 3),
             },
         })
@@ -216,7 +289,8 @@ class Compiler:
         st = self.state[eid]
         if eid in self.P and st.get("holder"):
             hs = self.state[st["holder"]]
-            return hs["x"] + hs["facing"] * 50 * hs["s"], hs["y"] - 200 * hs["s"]
+            k = hs["s"] * self.C[st["holder"]]["scale"]
+            return hs["x"] + hs["facing"] * 130 * k, hs["y"] - 190 * k
         h = self.height_of(eid)
         base = st["y"] - st.get("lift", 0) * st["s"]
         frac = {"wide": 0.5, "full": 0.5, "medium": 0.62, "close": 0.8, "insert": 0.5}[size] if eid in self.C else 0.5
@@ -352,7 +426,7 @@ class Compiler:
             need = (self.width_of(a) + self.width_of(b)) * 0.45
             if sb["x"] - sa["x"] >= need or abs(sa["y"] - sb["y"]) > 60:
                 continue
-            mover = b if sb["pose"] not in ("sit", "kneel") else a
+            mover = b if sb["pose"] not in SEATED else a
             m = self.state[mover]
             evs = self.actors[mover]["events"]
             start = max(t0, evs[-1]["t"] + evs[-1].get("d", 0) if evs else t0)
@@ -377,19 +451,20 @@ class Compiler:
         d = max(0.25, min(d, end - t - 0.1))
         y = st["y"] if y is None else y
         s = st["s"] if s is None else s
-        if st["pose"] in ("sit", "kneel", "crouch"):
+        if st["pose"] in SEATED:
             self.pose(cid, t, "idle")
         self.ev(cid, t, "move", x=x, y=y, s=s, d=d, run=run)
-        for k in range(int(d / 0.3)):
-            self.cue(t + k * 0.3, "step", 0.5)
+        stride = 0.2 if run else 0.3
+        for k in range(int(d / stride)):
+            self.cue(t + k * stride, "step", 0.5)
         if dist >= 8:
             st["facing"] = 1 if x > st["x"] else -1
         st.update(x=x, y=y, s=s)
         return t + d
 
-    def pose(self, cid: str, t: float, name: str) -> None:
+    def pose(self, cid: str, t: float, name: str, **kw: Any) -> None:
         self.state[cid]["pose"] = name
-        self.ev(cid, t, "pose", pose=name)
+        self.ev(cid, t, "pose", pose=name, **kw)
 
     def face(self, cid: str, t: float, target: str) -> None:
         st, o = self.state[cid], self.state[target]
@@ -398,7 +473,11 @@ class Compiler:
             st["facing"] = 1 if ox > st["x"] else -1
             self.ev(cid, t, "face", facing=st["facing"])
 
-    def approach(self, cid: str, target: str, t: float, end: float, gap: float = 95) -> float:
+    def approach(self, cid: str, target: str, t: float, end: float, gap: float = 95, run: bool = False) -> float:
+        holder = self.state[target].get("holder")
+        if holder == cid:
+            return t
+        target = holder or target
         st, o = self.state[cid], self.state[target]
         side = -1 if st["x"] <= o["x"] else 1
         off = (gap + self.width_of(target) * 0.3) * o["s"]
@@ -407,7 +486,8 @@ class Compiler:
             side = -side
         tx = o["x"] + side * off
         ty = o["y"] + 2
-        t = self.walk(cid, t, tx, ty, o["s"], end=end)
+        # Leave time for the interaction that follows the approach.
+        t = self.walk(cid, t, tx, ty, o["s"], run=run or abs(tx - st["x"]) > 420, end=max(t + 0.5, end - 0.8))
         self.face(cid, t, target)
         return t
 
@@ -449,7 +529,7 @@ class Compiler:
             st["visible"] = True
         if do in ("move", "run"):
             if tg:
-                self.approach(a, tg, t, end)
+                self.approach(a, tg, t, end, run=do == "run")
             else:
                 x, _, _ = self.spot(e["to"], "middle")
                 others = [(o["x"], o["y"], self.width_of(k)) for k, o in self.state.items()
@@ -457,6 +537,11 @@ class Compiler:
                 x = self.free_x(a, x, st["y"], others)
                 self.walk(a, t, x, run=do == "run", end=end)
         elif do == "enter":
+            if st["visible"]:
+                # Already on stage: walk to the mark instead of popping off screen.
+                if e["to"]:
+                    self.walk(a, t, self.spot(e["to"], "middle")[0], end=end)
+                return
             x, y, s = self.spot(e["to"] or "center", "middle") if e["to"] else (st["x"], st["y"], st["s"])
             edge = -1 if x <= 0 else 1
             self.ev(a, t, "place", x=edge * (self.world["halfWidth"] + 220), y=y, s=s, facing=-edge)
@@ -473,6 +558,8 @@ class Compiler:
                 self.face(a, t, tg)
             self.pose(a, t, e["value"])
             self.cue(t, SFX.get(e["value"]), 0.6)
+            if e["value"] in ("jump", "throw", "reach", "bow"):
+                st["pose"] = "hold" if st.get("held") else "idle"
         elif do == "feel":
             st["emotion"] = e["value"]
             self.ev(a, t, "emotion", emotion=e["value"])
@@ -491,11 +578,18 @@ class Compiler:
             if not o["visible"]:
                 self.ev(tg, t, "appear", d=0.2)
                 o["visible"] = True
-            t = self.approach(a, tg, t, end, gap=60)
-            self.pose(a, t, "crouch" if o["lift"] < 40 else "reach")
-            t2 = min(end - 0.05, t + 0.3)
-            self.grab(a, tg, t2)
-            self.pose(a, t2, "hold")
+            t = self.approach(a, tg, t, end, gap=70)
+            if o["lift"] < 40:
+                d = max(0.8, min(1.0, end - t))
+                self.pose(a, t, "pick_up", dur=d)
+                t2 = t + d / 2
+                self.grab(a, tg, t2)
+                st["pose"] = "hold"
+            else:
+                self.pose(a, t, "reach")
+                t2 = min(end - 0.05, t + 0.3)
+                self.grab(a, tg, t2)
+                self.pose(a, t2, "hold")
             self.cue(t2, "pop")
         elif do == "put_down":
             if not st.get("held"):
@@ -504,10 +598,16 @@ class Compiler:
             if tg in self.P and self.P[tg]["kind"] in VOCAB["surfaces"]:
                 t = self.approach(a, tg, t, end, gap=40)
                 o = self.state[tg]
+                self.pose(a, t, "give")
+                t += 0.25
                 self.drop(a, t, o["x"], o["y"] + 0.5, o["s"], self.P[tg]["size"] * VOCAB["surfaces"][self.P[tg]["kind"]])
+                self.pose(a, t + 0.2, "idle")
             else:
-                self.drop(a, t, st["x"] + st["facing"] * 90 * st["s"], st["y"] + 1, st["s"])
-            self.pose(a, t, "idle")
+                d = max(0.8, min(1.0, end - t))
+                self.pose(a, t, "put_down", dur=d)
+                t += d / 2
+                self.drop(a, t, st["x"] + st["facing"] * 90 * st["s"] * self.C[a]["scale"], st["y"] + 1, st["s"])
+                st["pose"] = "idle"
             self.cue(t, "thud", 0.6)
         elif do == "give":
             if not st.get("held"):
@@ -521,24 +621,32 @@ class Compiler:
                 return
             if tg:
                 self.face(a, t, tg)
-                o = self.state[tg]
+                o = self.state[self.state[tg].get("holder") or tg]
                 tx, ty, ts_ = o["x"], o["y"] + 1, o["s"]
+                if tg in self.C:
+                    tx -= st["facing"] * 70 * o["s"]
             else:
                 tx = self.spot(e["to"], "middle")[0] if e["to"] else st["x"] + st["facing"] * 300
                 ty, ts_ = st["y"] + 1, st["s"]
                 st["facing"] = 1 if tx > st["x"] else -1
                 self.ev(a, t, "face", facing=st["facing"])
             self.pose(a, t, "throw")
-            t2 = t + 0.2
-            pid = self.drop(a, t2, st["x"] + st["facing"] * 60, st["y"] + 1, st["s"], 0)
-            self.ev(pid, t2, "move", x=tx, y=ty, s=ts_, d=0.6, arc=180)
+            t2 = t + 0.45
+            k = self.C[a]["scale"]
+            pid = self.drop(a, t2, st["x"] + st["facing"] * 120 * st["s"] * k, st["y"] + 1, st["s"], 300 * k)
+            self.ev(pid, t2, "move", x=tx, y=ty, s=ts_, d=0.6, arc=120, lift=0)
+            self.state[pid]["lift"] = 0
             self.state[pid].update(x=tx, y=ty, s=ts_)
             self.cue(t2, "whoosh")
             self.cue(t2 + 0.6, "thud", 0.7)
         elif do == "sit_on":
             o = self.state[tg]
             t = self.walk(a, t, o["x"], o["y"] + 2, o["s"], end=end)
-            self.pose(a, t, "sit")
+            kind = self.P[tg]["kind"]
+            if kind == "chair":
+                self.ev(tg, t, "flip", flip=st["facing"])
+            seat = self.P[tg]["size"] * VOCAB["seats"].get(kind, 0.45) * o.get("scale", 1) / self.C[a]["scale"]
+            self.pose(a, t, "sit", seat=round(seat, 1))
             self.cue(t, "thud", 0.4)
         elif do == "use":
             o = self.state[tg]
@@ -547,7 +655,11 @@ class Compiler:
                     self.face(a, t, tg)
                 else:
                     t = self.approach(a, tg, t, end, gap=70)
-                self.pose(a, t, "reach")
+                self.pose(a, t, "crouch" if o["lift"] < 40 and self.P[tg]["cls"] in ("handheld", "small") else "reach")
+            if st["pose"] == "reach":
+                st["pose"] = "hold" if st.get("held") else "idle"
+            elif st["pose"] == "crouch":
+                self.pose(a, t + 0.8, "hold" if st.get("held") else "idle")
             self.ev(tg, t + 0.2, "activate", d=0.4)
             o["on"] = 1
             self.cue(t + 0.2, "click")
@@ -559,7 +671,8 @@ class Compiler:
         if self.state[b].get("held"):
             sb = self.state[b]
             self.drop(b, t, sb["x"] - sb["facing"] * 60, sb["y"] + 1, sb["s"])
-        self.pose(a, t, "reach")
+        self.pose(a, t, "give")
+        self.pose(b, t, "reach")
         t2 = min(end - 0.05, t + 0.3)
         self.state[a]["held"] = None
         self.ev(a, t2, "release")
@@ -581,6 +694,14 @@ class Compiler:
                 x = self.spot(e["to"], "middle")[0]
             d = max(0.4, min(1.2, abs(x - st["x"]) / 500, end - t))
             self.ev(pid, t, "move", x=x, d=d)
+            # Anything resting on a moving surface travels with it.
+            if self.P[pid]["kind"] in VOCAB["surfaces"]:
+                top = self.P[pid]["size"] * VOCAB["surfaces"][self.P[pid]["kind"]]
+                for oid, o in self.state.items():
+                    if (oid in self.P and oid != pid and o["set"] == st["set"] and not o.get("holder")
+                            and abs(o["lift"] - top) < 1 and abs(o["x"] - st["x"]) < self.P[pid]["size"] * st["s"] * 0.5):
+                        o["x"] += x - st["x"]
+                        self.ev(oid, t, "move", x=o["x"], d=d)
             st["x"] = x
         else:
             d = {"fill": 1.2, "spin": 0.9, "bounce": 0.9, "float": 0.8}.get(do, 0.5)
@@ -693,11 +814,15 @@ class Compiler:
             # Speakers gesture while talking unless told otherwise.
             sp = beat.get("speaker")
             if sp and not any(e["actor"] == sp and e["do"] in ("pose", "sit_on", "pick_up", "use") for e in events):
-                if self.state[sp]["pose"] not in ("sit", "kneel", "crouch", "hold"):
+                if self.state[sp]["pose"] not in (*SEATED, "hold"):
                     self.pose(sp, t0, "talk")
             for c in beat["cast"]:
                 if c != sp and self.state[c]["pose"] == "talk":
                     self.pose(c, t0, "idle")
+                # Listeners turn toward whoever is speaking.
+                if sp and c != sp and self.state[c]["visible"] and self.state[sp]["visible"] and self.state[c]["pose"] not in SEATED:
+                    if not any(e["actor"] == c and e["do"] in ("face", "move", "run", "exit") for e in events):
+                        self.face(c, t0, sp)
 
             # Shot boundaries inside the beat.
             cuts = [(t0, ch["shots"][0])]

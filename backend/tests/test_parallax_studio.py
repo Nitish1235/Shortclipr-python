@@ -156,6 +156,7 @@ def test_faces_differ_per_video():
     choreo, _ = validate_choreography(choreo_raw(), story)
     other = compile_film(story, choreo, timestamps(story), 20, "9:16", 7, OPTS)
     assert film["cast"][0]["face"] != other["cast"][0]["face"]
+    assert film["cast"][0]["dna"] != other["cast"][0]["dna"]
 
 
 def test_editor_rejects_wrong_length():
@@ -199,11 +200,11 @@ def test_pipeline_end_to_end():
 @pytest.mark.skipif(not shutil.which("node"), reason="node missing")
 def test_runtime_covers_vocabulary():
     rt = ROOT / "runtime"
-    js = "".join(f"require({json.dumps(str(rt / f))});" for f in ("core.js", "sets.js", "props.js", "characters.js", "film.js"))
+    js = "".join(f"require({json.dumps(str(rt / f))});" for f in ("core.js", "sets.js", "props.js", "rig.js", "characters.js", "film.js"))
     js += "const v=require(%s);const P=Parallax;" % json.dumps(str(ROOT / "vocabulary.json"))
     js += "const miss=Object.keys(v.props).filter(k=>k!=='custom'&&!P.props.kinds.includes(k));"
-    js += "const poses=Object.keys(v.poses).filter(k=>k!=='idle'&&P.pose(k)===P.pose('idle'));"
-    js += "const emo=v.emotions.filter(k=>k!=='neutral'&&P.emotion(k)===P.emotion('neutral'));"
+    js += "const poses=Object.keys(v.poses).filter(k=>k!=='idle'&&P.rig.poseOf(k)==='idle');"
+    js += "const emo=v.emotions.filter(k=>k!=='neutral'&&(P.emotion(k)===P.emotion('neutral')||P.rig.exprOf(k)==='neutral'));"
     js += "console.log(JSON.stringify([miss,poses,emo]));"
     out = subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout
     assert json.loads(out) == [[], [], []]
@@ -249,3 +250,40 @@ def test_job_adapter_and_render_validation(monkeypatch, tmp_path):
     again = asyncio.run(jobs.plan_job(project, {**saved, "audio_object": "a.mp3", "timestamps_object": "t.json"}, None, None, None, None, None))
     assert again[1]["film"]["seed"] == film["seed"]
     assert render_soundtrack({**film, "duration": 2}, tmp_path / "s.wav").stat().st_size > 1000
+
+
+def test_voice_casting():
+    from app.parallax_studio.voices import cast_voices, catalog, narration_payload
+    from app.services.voices import catalog_for_prompt, language_code
+
+    story, _ = built()
+    story["beats"][1]["speaker"] = "maya"
+    story["beats"][3]["speaker"] = "bolt"
+    story["narrator_voice"] = "flux-jack-en"
+    story["cast"][0]["voice"] = "flux-jack-en"
+    casting = cast_voices(story, "ai_auto", "English (US)", 1)
+    assert casting["narrator"] == "flux-jack-en" and casting["mode"] == "multi_voice"
+    assert len({casting["narrator"], *casting["characters"].values()}) == 3
+    payload = narration_payload(story, casting)
+    assert [s["speaker"] for s in payload["dialogue_segments"]] == ["narrator", "maya", "narrator", "bolt", "narrator"]
+    assert " ".join(s["text"] for s in payload["dialogue_segments"]) == payload["narration"]
+
+    fixed = cast_voices(story, "flux-kit-en", "English (US)", 1)
+    assert narration_payload(story, fixed)["voice_id"] == "flux-kit-en"
+    assert {v["id"] for v in catalog("Spanish")} == {"aura-2-celeste-es", "aura-2-diana-es", "aura-2-javier-es"}
+    assert language_code("German") == "de" and language_code("Dutch") == "nl"
+    assert any(v["id"].endswith("-es") for v in catalog_for_prompt("Spanish"))
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg missing")
+def test_mp3_join_without_ffmpeg(tmp_path):
+    from app.services.voices import join_mp3, mp3_frames
+
+    clip = tmp_path / "c.mp3"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=300:duration=1",
+                    "-ar", "24000", "-ac", "1", "-b:a", "48k", str(clip)], check=True)
+    data = clip.read_bytes()
+    one = sum(d for _, d in mp3_frames(data))
+    joined, starts = join_mp3([(data, 140), (data, 0)])
+    assert starts[0] == 0 and abs(starts[1] - (one + 0.14)) < 0.03
+    assert abs(sum(d for _, d in mp3_frames(joined)) - (starts[1] + one)) < 1e-6

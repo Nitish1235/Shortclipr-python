@@ -176,6 +176,7 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
             "face_shape": c.enum(raw.get("face_shape"), VOCAB["face_shapes"], "round", f"{w}.face_shape", required=False),
             "eyes": c.enum(raw.get("eyes"), VOCAB["eye_styles"], "round", f"{w}.eyes", required=False),
             "personality": _s(raw.get("personality"), 160),
+            "voice": _s(raw.get("voice"), 60),
         }
         cast.append(member)
     if not cast:
@@ -298,6 +299,7 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
         "palette": palette,
         "music": c.enum(data.get("music"), VOCAB["music_moods"], "bright", "music"),
         "motif": {"prop": motif, "meaning": _s(_dict(data.get("motif")).get("meaning"), 160, concept["motif"])},
+        "narrator_voice": _s(data.get("narrator_voice"), 60),
         "cast": cast,
         "sets": sets,
         "props": props,

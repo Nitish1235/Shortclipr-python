@@ -325,6 +325,83 @@ def normalize_text_for_tts(text: str) -> str:
     return cleaned
 
 
+LANGUAGE_CODES = {"english": "en", "spanish": "es", "french": "fr", "german": "de", "italian": "it", "dutch": "nl", "japanese": "ja"}
+
+
+def language_code(language: str | None) -> str:
+    """Two-letter code for a language name or code, such as 'Spanish' or 'es-MX'."""
+    low = str(language or "en").strip().lower()
+    for name, code in LANGUAGE_CODES.items():
+        if name in low:
+            return code
+    return low[:2] or "en"
+
+
+_BITRATES = {
+    1: [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0],
+    2: [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0],
+}
+_RATES = {3: [44100, 48000, 32000], 2: [22050, 24000, 16000], 0: [11025, 12000, 8000]}
+
+
+def mp3_frames(data: bytes) -> list[tuple[bytes, float]]:
+    """Split an MP3 into its audio frames and their durations, dropping tags and header frames."""
+    i = 0
+    if data[:3] == b"ID3" and len(data) >= 10:
+        size = (data[6] & 0x7F) << 21 | (data[7] & 0x7F) << 14 | (data[8] & 0x7F) << 7 | (data[9] & 0x7F)
+        i = 10 + size
+    frames: list[tuple[bytes, float]] = []
+    n = len(data)
+    while i + 4 <= n:
+        h = data[i:i + 4]
+        if h[0] != 0xFF or (h[1] & 0xE0) != 0xE0:
+            i += 1
+            continue
+        ver, layer = (h[1] >> 3) & 3, (h[1] >> 1) & 3
+        br_i, sr_i, pad = h[2] >> 4, (h[2] >> 2) & 3, (h[2] >> 1) & 1
+        if ver == 1 or layer != 1 or br_i in (0, 15) or sr_i == 3:
+            i += 1
+            continue
+        rate = _RATES[ver][sr_i]
+        br = _BITRATES[1 if ver == 3 else 2][br_i] * 1000
+        samples = 1152 if ver == 3 else 576
+        length = (144 if ver == 3 else 72) * br // rate + pad
+        if length < 4 or i + length > n:
+            break
+        frame = data[i:i + length]
+        if not (not frames and (b"Xing" in frame[:48] or b"Info" in frame[:48] or b"VBRI" in frame[:48])):
+            frames.append((frame, samples / rate))
+        i += length
+    return frames
+
+
+def join_mp3(segments: list[tuple[bytes, int]]) -> tuple[bytes, list[float]] | None:
+    """Join MP3 clips frame by frame with silent gaps; None when the clips cannot be joined directly."""
+    parsed = [mp3_frames(a) for a, _ in segments]
+    if any(not f for f in parsed):
+        return None
+    fmt = {(f[0][0][1] & 0xFE, f[0][0][2] & 0x0C, f[0][0][3] >> 6 == 3) for f in parsed}
+    if len(fmt) != 1:
+        return None
+    out = bytearray()
+    starts: list[float] = []
+    cursor = 0.0
+    for idx, (frames, (_, pause_ms)) in enumerate(zip(parsed, segments, strict=True)):
+        starts.append(cursor)
+        for frame, dur in frames:
+            out += frame
+            cursor += dur
+        gap = max(0.0, min(0.8, (pause_ms or 0) / 1000.0)) if idx < len(segments) - 1 else 0.0
+        if gap:
+            head, dur = frames[0][0][:4], frames[0][1]
+            head = bytes([head[0], head[1] | 1, head[2], head[3]])
+            silent = head + bytes(len(frames[0][0]) - 4)
+            for _ in range(round(gap / dur)):
+                out += silent
+                cursor += dur
+    return bytes(out), starts
+
+
 def catalog_for_prompt(language: str = "en") -> list[dict[str, str]]:
     """Compact Deepgram voice catalog passed to the AI Story Architect for smart casting."""
     lang_low = str(language or "en").strip().lower()
@@ -335,7 +412,7 @@ def catalog_for_prompt(language: str = "en") -> list[dict[str, str]]:
             continue
         if is_english and v["lang_code"] != "en":
             continue
-        if not is_english and v["lang_code"] not in {lang_low[:2], "en"}:
+        if not is_english and v["lang_code"] not in {language_code(lang_low), "en"}:
             continue
         items.append({
             "id": v["id"],
@@ -431,6 +508,9 @@ class DeepgramTTS:
                 pass
             finally:
                 shutil.rmtree(tmp_dir, ignore_errors=True)
+        frames = mp3_frames(audio_bytes) if audio_bytes else []
+        if frames:
+            return sum(d for _, d in frames)
         # Fallback estimate: Deepgram MP3 default ~48-64 kbps (~6000-8000 bytes/sec)
         return max(0.4, len(audio_bytes) / 6000.0) if audio_bytes else 0.0
 
@@ -443,7 +523,7 @@ class DeepgramTTS:
         """Optionally align synthesized MP3 via Deepgram Nova-3 STT for exact millisecond word timestamps."""
         if not self.enable_stt_timestamps or not self.api_key or not audio_bytes:
             return None
-        lang_code = str(language or "en").strip().lower()[:2] or "en"
+        lang_code = language_code(language)
         try:
             resp = await client.post(
                 f"{self.base_url}/v1/listen",
@@ -573,8 +653,8 @@ class DeepgramTTS:
             cursor += dur + gap_s
 
         if not ffmpeg:
-            # Byte-level fallback when ffmpeg binary is absent (e.g. lightweight unit-test environments)
-            return b"".join(a for a, _ in segment_audios), starts
+            # Without ffmpeg, stitch the MP3 frames directly so offsets match the audio.
+            return join_mp3(segment_audios) or (b"".join(a for a, _ in segment_audios), starts)
 
         tmp_dir = Path(tempfile.mkdtemp(prefix="shortclipr-dg-mix-"))
         try:
@@ -611,7 +691,7 @@ class DeepgramTTS:
                     "deepgram.ffmpeg_concat_fallback",
                     extra={"stderr": stderr.decode(errors="ignore")[:300]},
                 )
-                return b"".join(a for a, _ in segment_audios), starts
+                return join_mp3(segment_audios) or (b"".join(a for a, _ in segment_audios), starts)
             return out_path.read_bytes(), starts
         finally:
             shutil.rmtree(tmp_dir, ignore_errors=True)

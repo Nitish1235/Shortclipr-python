@@ -522,9 +522,10 @@ async def run_planning(
                     stage["dialogue_segments"] = len(payload["dialogue_segments"])
                 else:
                     narration_text = str(payload.get("narration") if isinstance(payload, dict) else payload or "")
+                    chosen_voice = payload.get("voice_id") if isinstance(payload, dict) else None
                     audio_bytes, timestamp_bytes = await speech.synthesize(
                         narration_text,
-                        project["voice_id"],
+                        str(chosen_voice or project["voice_id"]),
                         language=lang,
                     )
                     stage["narration_mode"] = "single_narrator"

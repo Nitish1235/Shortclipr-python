@@ -277,7 +277,13 @@
     "listen": "leaning in to listen",
     "throw": "throwing once",
     "nod": "nodding yes",
-    "shake_head": "shaking head no"
+    "shake_head": "shaking head no",
+    "hands_on_hips": "hands on hips, confident",
+    "hands_up": "both hands raised",
+    "hands_on_head": "clutching the head in dismay",
+    "look_around": "looking around the room",
+    "sit_floor": "sitting cross-legged on the floor",
+    "pull": "pulling something toward oneself"
   },
   "emotions": [
     "neutral",
