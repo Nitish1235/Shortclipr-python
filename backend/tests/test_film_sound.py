@@ -7,6 +7,7 @@ import wave
 from pathlib import Path
 
 from app.services.film_sound import (
+    _place,
     mix_under_narration,
     normalize_mood,
     sound_for_action,
@@ -74,11 +75,17 @@ def test_soundtrack_cues_land_on_the_trigger_and_the_transition():
     assert film["sound"]["shift"] == "warm"
     assert film["sets"][0]["kind"] == "beach"
     assert film["sets"][0]["weather"] == "rain"
+    assert _place("underwater ocean floor")[0] == "underwater"
     cues = {(cue["sfx"], cue["t"]) for cue in film["sound"]["cues"]}
     assert ("splash", 1.1) in cues
     assert any(name == "whoosh" for name, _ in cues)
     assert film["sound"]["sections"][1]["role"] == "turn"
     assert not any(cue["sfx"] == "whoosh" and cue["t"] >= 8.5 for cue in film["sound"]["cues"])
+    late = _plan()
+    late["scenes"][0]["trigger_t"] = 2.85
+    late["scenes"][0]["transition_out"] = "whip_pan"
+    late_film = soundtrack_for_plan(late, 9, "late-whoosh")
+    assert any(cue["sfx"] == "whoosh" and cue["t"] < 3.1 for cue in late_film["sound"]["cues"])
 
 
 def test_music_shift_lands_when_the_arc_skips_turn_and_payoff():

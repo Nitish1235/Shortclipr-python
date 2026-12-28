@@ -43,8 +43,8 @@ ACTION_SOUNDS: tuple[tuple[str, str], ...] = (
 )
 
 PLACE_KINDS: tuple[tuple[str, str], ...] = (
-    ("beach", r"beach|shore|coast|sea|ocean"),
     ("underwater", r"underwater|ocean floor"),
+    ("beach", r"beach|shore|coast|sea|ocean"),
     ("forest", r"forest|jungle|woods|tree"),
     ("meadow", r"meadow|field|garden|park"),
     ("city", r"city|street|traffic"),
@@ -149,7 +149,7 @@ def _place(text: str) -> tuple[str, str]:
 def _cue(cues: list[dict[str, Any]], t: float, name: str, gain: float, duration: float) -> None:
     if not name or t < 0 or t >= duration - 0.1:
         return
-    if any(abs(cue["t"] - t) < 0.12 for cue in cues[-4:]):
+    if any(cue["sfx"] == name and abs(cue["t"] - t) < 0.12 for cue in cues[-4:]):
         return
     cues.append({"t": round(t, 3), "sfx": name, "gain": gain})
 
