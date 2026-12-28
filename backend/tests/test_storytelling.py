@@ -105,6 +105,25 @@ class StorytellingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([w["beat_index"] for w in words[::4]], [0, 1, 2, 3, 4])
         self.assertNotIn("_seg", words[0])
 
+    def test_story_prompt_keeps_the_users_scene(self):
+        system, _ = st.story_prompt("A paper boat carries a letter across a stormy sea", 45, "en", 10, 96, 108, "ai_auto")
+        self.assertIn("A girl, a lighthouse keeper, and a puddle replace the scene", system)
+        self.assertIn("WHEN THE TOPIC IS THIN, VAGUE, OR IMPROPER", system)
+        self.assertIn("Invent a clear plot, concrete subjects", system)
+        self.assertIn("In a story, do not address the viewer", system)
+
+    def test_script_that_drops_the_topic_is_flagged(self):
+        story = st.validate_story(_raw(), 4, 3, "en", "ai_auto")
+        issues = st.script_issues(story, 4, 1, 200, "A paper boat carries a letter across a stormy sea")
+        self.assertTrue(any("left the user's topic" in issue for issue in issues))
+        kept = st.validate_story(_raw(beats=[
+            {"text": "The paper boat carries the letter into the stormy sea."},
+            {"text": "A wave lifts the boat, but the letter stays dry."},
+            {"text": "The stormy sea finally lets the boat pass."},
+            {"text": "The letter reaches the far shore."},
+        ]), 4, 3, "en", "ai_auto")
+        self.assertFalse(any("left the user's topic" in issue for issue in st.script_issues(kept, 4, 1, 200, "A paper boat carries a letter across a stormy sea")))
+
     def test_story_prompt_makes_characters_optional(self):
         system, _ = st.story_prompt("How Wi-Fi reaches your phone", 30, "en", 7, 64, 72, "ai_auto")
         self.assertIn("CHARACTERS ARE OPTIONAL", system)

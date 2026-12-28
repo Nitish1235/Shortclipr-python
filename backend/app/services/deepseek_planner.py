@@ -311,12 +311,12 @@ class DeepSeekStoryPlanner:
         if story is None:
             logger.warning("deepseek.story.storyline_invalid")
             return None
-        issues = storytelling.script_issues(story, target_shots, min_words, max_words)
+        issues = storytelling.script_issues(story, target_shots, min_words, max_words, brief)
         if issues:
             system_prompt, user_prompt = storytelling.edit_prompt(brief, story, issues, language, min_words, max_words)
             try:
                 edited = await self._json_completion(stage="script_edit", system_prompt=system_prompt, user_prompt=user_prompt, max_tokens=6144)
-                story = storytelling.apply_edit(story, edited, language, target_shots, min_words, max_words)
+                story = storytelling.apply_edit(story, edited, language, target_shots, min_words, max_words, brief)
             except Exception as err:
                 logger.warning("deepseek.story.script_edit_failed", extra={"error": str(err)[:300]})
         return story
@@ -374,6 +374,7 @@ class DeepSeekStoryPlanner:
             "   - `motivation`: motivation, philosophy, quotes. Use evocative concrete scenes.\n"
             "   - `promo`: products, brands, announcements. Show the product in use and its benefit.\n"
             "   Stay faithful to the topic. Do not add unrelated side-stories or obscure metaphors.\n"
+            "   Stage the place the story names. A stormy sea is water, waves, and rain, not a dry street. The subjects the narration names must be visible and drawn at a believable size beside any character.\n"
             "2. ARC THAT FITS THE MODE: For `story`, use setup, inciting event, rising trouble, turning point, resolution. "
             "For `human_behavior`, use a relatable situation, the hidden cause, what happens inside the person, the consequence, and what to do. "
             "For `explainer` and `data`, use a surprising hook, the mechanism, the hidden proof, a contrast, and a takeaway. "
