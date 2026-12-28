@@ -15,7 +15,7 @@ from typing import Any
 
 from openai import AsyncOpenAI
 
-from ..core.config import Settings
+from ..core.config import LUNA_MODEL, Settings
 from .animation_contracts import (
     ASPECT_LOGICAL,
     MAX_FILM_SOURCE,
@@ -32,6 +32,7 @@ from .animation_contracts import (
     validate_visual_bible,
 )
 from .art_direction import build_art_direction, format_art_direction, validate_art_direction
+from .sequence_continuity import link_scene_sequence, prop_size_factor, sequence_prompt
 from .shot_design_contracts import build_visual_continuity_contract
 from .character_rig import (
     EXPRS as RIG_EXPRS,
@@ -150,7 +151,7 @@ class DeepSeekAnimationCompiler:
     """Compiles a Visual Bible + Storyboard into cohesive, pure Canvas 2D films."""
 
     def __init__(self, settings: Settings):
-        self.model = settings.OPENAI_LUNA_MODEL or "gpt-6-luna"
+        self.model = LUNA_MODEL
         self.max_output_tokens = settings.DEEPSEEK_MAX_OUTPUT_TOKENS
         self.max_parallel_shots = max(1, min(8, settings.DEEPSEEK_MAX_PARALLEL_SHOTS))
         self.enable_thinking = True
@@ -1124,8 +1125,18 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
         trigger_t: float,
         W: int,
         H: int,
+        prop_fns: dict[str, str] | None = None,
     ) -> str:
         """Tell a shot exactly how to place and animate its shared character rigs."""
+        prop_fns = prop_fns or {}
+        entry_anchors = scene.get("entry_anchors") if isinstance(scene.get("entry_anchors"), dict) else {}
+        exit_anchors = scene.get("exit_anchors") if isinstance(scene.get("exit_anchors"), dict) else {}
+
+        def _anchor_x(anchors: dict[str, Any], cid: str) -> int | None:
+            spec = anchors.get(cid)
+            if not isinstance(spec, dict) or not isinstance(spec.get("x"), (int, float)):
+                return None
+            return round(W * max(0.18, min(0.82, float(spec["x"]))))
         ids = [c["id"] for c in chars]
         acting = normalize_acting(scene.get("character_acting"), ids)
         speaker = str(scene.get("speaking_character") or "").strip()
@@ -1152,22 +1163,44 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             end = act.get("end") or {"pose": "talk" if cid == speaker else "reach", "expr": "curious"}
             facing = act.get("facing") or ("left" if count > 1 and idx >= count / 2 else "right")
             speaking = "true" if cid == speaker else "false"
-            solo_x = 0.3 if str(scene.get("layout_type") or "") == "character_explainer" else 0.5
+            held_ids = {a.get("holds") for a in acting.values()}
+            free_props = [pid for pid in scene.get("props") or [] if pid not in held_ids]
+            solo_x = 0.3 if str(scene.get("layout_type") or "") == "character_explainer" or free_props else 0.5
             x = round(W * (solo_x if count == 1 else 0.28 + 0.44 * idx / (count - 1)))
+            x_in, x_out = _anchor_x(entry_anchors, cid), _anchor_x(exit_anchors, cid)
+            x_expr = str(x_in if x_in is not None else x)
+            if x_in is not None and x_out is not None and abs(x_out - x_in) > W * 0.04:
+                x_expr = f"Ease.lerp({x_in}, {x_out}, Ease.inOut(Ease.seg(t, {shot_dur*0.15:.2f}, {shot_dur*0.75:.2f})))"
+                if "walk" not in (start["pose"], end["pose"]) and "run" not in (start["pose"], end["pose"]):
+                    x_expr = str(x_in)
+            elif x_in is None and x_out is not None:
+                x_expr = str(x_out)
             kind = character_kind(entry["spec"])
             scale_expr = "f.scale" if count == 1 else f"f.scale * {0.82 if count == 2 else 0.7}"
             if kind == "pet":
                 scale_expr = f"{scale_expr} * 1.1"
             var = f"a{idx}"
+            held = act.get("holds")
+            hold_note = ""
+            if held in prop_fns and kind == "human":
+                state = (scene.get("prop_states") or {}).get(held) or {}
+                p0, p1 = state.get("start", 0), state.get("end", 0)
+                hold_note = (
+                    f" Holds '{held}': before drawing, set `{var}.drawHandProp = (hg) => {prop_fns[held]}(hg, 0, -30, "
+                    f"{{ scale: 0.2, t, progress: Ease.lerp({p0}, {p1}, Ease.inOut(Ease.seg(t, {min(float(trigger_t), shot_dur*0.7):.2f}, {shot_dur*0.8:.2f}))) }});` "
+                    "and do not draw that prop again elsewhere."
+                )
+            elif held and held not in prop_fns:
+                hold_note = f" Holds: {held} — draw it with `{var}.drawHandProp = (g) => {{ ... }}` around (0, 0)."
             lines.append(
                 f"- {cid}: `const {var} = Object.assign(ComicRig.act(t, {shot_dur:.2f}, {{ "
                 f"setup: {{ pose: '{start['pose']}', expr: '{start['expr']}', speaking: {speaking}, facing: {-1 if facing == 'left' else 1} }}, "
                 f"action: {{ u: {action_u}, pose: '{end['pose']}', expr: '{end['expr']}' }} }}), "
-                f"{{ scale: {scale_expr}, showShadow: f.showShadow }}); {fn}(g, {x}, f.y, {var});`"
-                + (f" Holds: {act['holds']} — draw it with `{var}.drawHandProp = (g) => {{ ... }}` around (0, 0)." if act.get("holds") else "")
+                f"{{ scale: {scale_expr}, showShadow: f.showShadow }}); {fn}(g, {x_expr}, f.y, {var});`"
+                + hold_note
             )
         lines.append(
-            "- You may adjust x, add `lookX`, `lean`, `headTilt`, or `jumpY`, and move x with `MotionFX.glide` while `pose: 'walk'`. "
+            "- Keep these x positions and poses so the character matches the neighboring shots. You may add `lookX`, `lean`, `headTilt`, or `jumpY`. "
             "Always keep `t` in the acting state. Speech bubbles, if any, go above the head."
         )
         return "\n".join(lines)
@@ -1230,6 +1263,8 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
         if not isinstance(shared_js, str) or len(shared_js) > MAX_SHARED_SOURCE:
             raise ValueError("Shared visual kit source length is outside allowed bounds")
 
+        link_scene_sequence(scenes, visual_bible)
+
         # ── 2. Parallel Reusable Asset Library: Environments + Hero Props + Characters ──
         # Every recurring world, hero object/mechanism, and character gets its OWN dedicated
         # Canvas 2D rig so visuals are richly sculpted and 100% consistent across shots.
@@ -1255,13 +1290,23 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
         chars_by_id = {str(c.get("id")).strip(): c for c in (visual_bible.get("characters") or []) if isinstance(c, dict) and c.get("id")}
 
         # Select up to 3 distinct receded world backdrops and up to 3 characters (ONLY when topic needs characters).
-        # Skip blind disconnected prop compilation: every shot builds its own cohesive, narration-locked explanatory diagram directly!
         reusable_envs: dict[str, dict[str, Any]] = {}
         for eid, _cnt in sorted(env_counts.items(), key=lambda kv: -kv[1])[:3]:
             if eid in envs_by_id:
                 reusable_envs[eid] = {"id": eid, "fn_name": _safe_fn("drawEnv", eid), "spec": envs_by_id[eid]}
 
+        # Recurring objects are drawn once so they look identical in every shot.
         reusable_props: dict[str, dict[str, Any]] = {}
+        for pid, shots_used in sorted(prop_appearances.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+            if len(reusable_props) >= 3:
+                break
+            if pid in props_by_id and len(shots_used) >= 2:
+                reusable_props[pid] = {
+                    "id": pid,
+                    "fn_name": _safe_fn("drawProp", pid),
+                    "shots": shots_used,
+                    "spec": props_by_id[pid],
+                }
 
         reusable_chars: dict[str, dict[str, Any]] = {}
         for cid, shots_used in sorted(char_appearances.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:3]:
@@ -1290,22 +1335,25 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             "(c) subtle foreground framing silhouettes + living drifting motes (`ShortcliprStyles.particles`).\n"
             "3. LUMINOUS READABILITY & PERFORMANCE: Cache static custom layers with `Motion.sprite('env_<id>_static', { x: 0, y: 0, w: env.W, h: env.H }, env.k, (sg) => { ... }).draw(g)` "
             "and animate living light/particles live on top! Keep high figure-ground contrast so foreground subjects pop vividly.\n"
-            "4. PURE BACKDROP ONLY: NEVER call `StudioKit.titleBanner`, `StudioKit.studioCard`, `calloutLabel`, `cutawayLens`, `compareBars`, `flowNode`, or `fillText` inside `drawEnv_*`, and do not draw characters or symbols there.\n"
+            "4. PURE BACKDROP ONLY: NEVER call `StudioKit.titleBanner`, `StudioKit.studioCard`, `calloutLabel`, `cutawayLens`, `compareBars`, `flowNode`, or `fillText` inside `drawEnv_*`, and do not draw characters, symbols, or the film's recurring props there.\n"
             f"   When this film has characters, paint a clear ground plane starting near `y = {round(H*0.72)}` so they have somewhere to stand.\n"
             "5. Never call `Motion.scene`, `Math.random`, `g.filter`, or `mix()`. Always pair `g.save()`/`g.restore()`. Return raw executable JS only (~80-160 lines).\n\n"
             f"{_TOOLKIT_REFERENCE}"
         )
 
         prop_system_prompt = (
-            f"ROLE: Lead 2D Prop, Mechanism & Concept Illustrator writing ONE studio-grade parametric Canvas 2D centerpiece rig for a `{style_id}` film.\n"
+            f"ROLE: Lead 2D Object Illustrator writing ONE reusable Canvas 2D object for a `{style_id}` film in the `{visual_language}` visual language.\n"
             f"ART DIRECTION:\n{art_direction_instructions}\n"
             f"VISUAL DIRECTION: {vd_json}{seed_const_block}\n"
-            "HERO OBJECT CRAFT RULES (KURZGESAGT / STUDIO ILLUSTRATION QUALITY — NEVER CRUDE BLOBS!):\n"
-            "1. Signature: `function drawProp_<id>(g, x, y, state = {}) { ... }` centered cleanly around local `(0, 0)` with **BOLD HERO PRESENCE (360-460px diameter/width at `state.scale = 1`, bounded within ±250px of local `(0, 0)`)**, with a 1-line `//` comment above it.\n"
-            "2. MULTI-LAYERED SCULPTED ANATOMY: Combine `StudioKit.sphere3D`, `glowRing`, `bezelDial`, `isoBox`, `styledPath(g, svgD, ...)`, `pixelSprite`, `lineChart`, or `dossierCard` with multi-stop gradients, cast/inner shadows, bright luminous rim highlights, and rich internal micro-details (glowing veins, organelles, metallic reflections, textured layers).\n"
-            "3. PARAMETRIC ANIMATION CONTROLS: Support `state.scale = 1`, `state.rot = 0`, `state.t = 0`, `state.glow = 0.6`, `state.openAmt = 0`, `state.highlight = 0`, "
-            "PLUS every custom parameter in `animation_params` / `moving_parts` so shots can smoothly animate internal parts, cutaways, and pulsing energy!\n"
-            "4. Never call `Motion.scene`, `Math.random`, `g.filter`, or `mix()`. Always pair `g.save()`/`g.restore()`. Return raw executable JS only (~100-190 lines).\n\n"
+            "OBJECT CRAFT RULES:\n"
+            "1. Signature: `function drawProp_<id>(g, x, y, state = {}) { ... }` with a 1-line `//` comment above it. "
+            "Wrap the body in `g.save(); g.translate(x, y); g.rotate(state.rot || 0); const s = Number.isFinite(state.scale) ? state.scale : 1; g.scale(s, s); ... g.restore();`. "
+            "Draw centered on local `(0, 0)`, about 400px across at `scale = 1`, within ±220px.\n"
+            "2. Draw the real object described in the spec with its authentic silhouette, materials, and parts. "
+            "Use the spec's own colors. Do not add rings, glows, dials, charts, cards, text, or symbols the object does not physically have.\n"
+            "3. Support `state.t` (seconds, for subtle living motion) and `state.progress` (0..1, default 0). "
+            "At `progress = 0` the object matches `state_start`; at `progress = 1` it matches `state_end`. Interpolate smoothly between them.\n"
+            "4. Never call `Motion.scene`, `Math.random`, `g.filter`, or `mix()`. Always pair `g.save()`/`g.restore()`. Return raw executable JS only (~60-140 lines).\n\n"
             f"{_TOOLKIT_REFERENCE}"
         )
 
@@ -1339,7 +1387,8 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
                 usr_p = (
                     f"Write `function {fn_name}(g, x, y, state = {{}})` for hero object `{entry['id']}` "
                     f"(appears in shots {', '.join(str(s + 1) for s in entry['shots'])}).\n"
-                    f"OBJECT SPEC: {json.dumps(entry['spec'], ensure_ascii=False, separators=(',', ':'))}"
+                    f"OBJECT SPEC: {json.dumps(entry['spec'], ensure_ascii=False, separators=(',', ':'))}\n"
+                    f"HOW SHOTS USE IT: {json.dumps([str((sc.get('prop_states') or {}).get(entry['id'], {}).get('note') or sc.get('visual_change') or '')[:140] for sc in scenes if entry['id'] in (sc.get('props') or [])][:6], ensure_ascii=False)}"
                 )
             else:
                 rig_code = None if visual_language == "retro_pixel_arcade" else build_rig_function(fn_name, entry["spec"], visual_language)
@@ -1399,9 +1448,20 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
                 if len(combined_shared) <= MAX_SHARED_SOURCE:
                     shared_js = combined_shared
                 else:
-                    reusable_envs.clear()
-                    reusable_props.clear()
-                    reusable_chars.clear()
+                    # Keep as many assets as fit, characters first.
+                    libraries = {"char": reusable_chars, "env": reusable_envs, "prop": reusable_props}
+                    kept: list[str] = []
+                    budget = MAX_SHARED_SOURCE - len(shared_js) - 64
+                    for kind, eid, code in sorted(asset_results, key=lambda item: ("char", "env", "prop").index(item[0])):
+                        if not code:
+                            continue
+                        if len(code) + 2 <= budget:
+                            kept.append(code)
+                            budget -= len(code) + 2
+                        else:
+                            libraries[kind].pop(eid, None)
+                    if kept:
+                        shared_js = shared_js + "\n\n// ── Reusable Animated Asset Library ──\n" + "\n\n".join(kept)
 
         shared_signatures = extract_shared_function_signatures(shared_js)
         shared_api_doc = "\n".join(
@@ -1419,6 +1479,8 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             f"VISUAL DIRECTION: {vd_json}\n"
             f"ART DIRECTION:\n{art_direction_instructions}\n\n"
             "SHOT CHOREOGRAPHY RULES:\n"
+            "0. ONE FILM, NOT A SLIDESHOW: This shot is one link in a sequence. Begin on `START STATE`, perform the single `visual_change`, and finish on `END STATE`. "
+            "Use the shared `drawEnv_*`, `drawChar_*`, and `drawProp_*` functions given for this shot exactly as directed, and never redraw those subjects yourself.\n"
             "1. DRAW WHAT THE LINE IS ABOUT: Start with `drawEnv_<id>`, then draw the specific subjects and physical objects from `VISUAL_PROOF`. "
             "Follow ONLY the `LAYOUT RECIPE` given for this shot. Do not add diagram widgets, lenses, cards, arrows, or icons that the recipe does not ask for.\n"
             "   - Represent ideas with recognizable things: people, places, bodies, tools, nature, machines. "
@@ -1428,6 +1490,8 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             f"   - **Hero stage (x = {round(W*0.12)}..{round(W*0.88)}, y = {round(H*0.22)}..{round(H*0.72)}):** Keep subjects and faces here, below the title and above captions. Keep `StudioCam` zoom at `1.0..1.16`. "
             "Derive connected parts from ONE shared anchor so they touch cleanly. In portrait frames, arrange 2+ separate objects vertically or diagonally. Keep >= 36px between separate labels/cards.\n"
             f"   - **Captions sit at y = {round(H*0.78)}.** Keep text, cards, and faces out of y = {round(H*0.73)}..{round(H*0.86)}. Character feet may stand there.\n"
+            "   - Motion must be motivated: move the subject that the line is about. Do not add `popIn`, `slamIn`, `shockwave`, `focusDim`, `impactFlash`, speed lines, or bursts unless the action needs them. "
+            "Use `slamIn`, `shockwave`, and `impactFlash` only when `IS_PEAK_ACCENT = true`.\n"
             "3. VECTOR CRAFT:\n"
             "   - Build real objects from multi-point `moveTo`/`lineTo`/`bezierCurveTo`/`quadraticCurveTo` contours that match their actual shape, and animate their real moving parts with `t`.\n"
             "   - Shade with multi-stop gradients, layered shadows, and fine rim highlights. Match the line weight of the active visual language.\n"
@@ -1470,6 +1534,65 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
                 }
             return out
 
+        prop_fns = {pid: entry["fn_name"] for pid, entry in reusable_props.items()}
+        scene_positions = {int(sc["index"]): pos for pos, sc in enumerate(scenes)}
+
+        def _prop_shot_guide(scene: dict[str, Any], shot_dur: float, trigger_t: float) -> list[str]:
+            shot_props = [pid for pid in scene.get("props") or [] if pid in props_by_id]
+            held = {
+                act.get("holds") for cid, act in (scene.get("character_acting") or {}).items()
+                if isinstance(act, dict) and cid in reusable_chars and act.get("holds") in prop_fns
+                and character_kind(reusable_chars[cid]["spec"]) == "human"
+            }
+            has_chars = bool(scene.get("characters"))
+            free = [pid for pid in shot_props if pid not in held]
+            lines: list[str] = []
+            entries = scene.get("entry_anchors") if isinstance(scene.get("entry_anchors"), dict) else {}
+            exits = scene.get("exit_anchors") if isinstance(scene.get("exit_anchors"), dict) else {}
+            base = min(W, H) / 900
+            for n, pid in enumerate(free):
+                spec = props_by_id[pid]
+                state = (scene.get("prop_states") or {}).get(pid) or {"start": 0, "end": 0}
+                size = prop_size_factor(spec) * base * (0.62 if has_chars or len(free) > 1 else 1.0)
+                n_chars = len(scene.get("characters") or [])
+                if n_chars == 1:
+                    default_x, default_y = 0.72, 0.6
+                    char_anchor = entries.get(scene["characters"][0])
+                    if isinstance(char_anchor, dict) and float(char_anchor.get("x", 0.3)) > 0.5:
+                        default_x = 0.28
+                    if len(free) > 1:
+                        default_y = 0.4 + 0.25 * n / (len(free) - 1)
+                elif n_chars > 1:
+                    default_x = 0.5 if len(free) == 1 else 0.42 + 0.16 * n / (len(free) - 1)
+                    default_y = 0.7
+                    size *= 0.7
+                else:
+                    default_x = 0.5 if len(free) == 1 else 0.3 + 0.4 * n / (len(free) - 1)
+                    default_y = 0.46
+                a0 = entries.get(pid) if isinstance(entries.get(pid), dict) else {}
+                a1 = exits.get(pid) if isinstance(exits.get(pid), dict) else a0
+
+                def _kf(a: dict[str, Any]) -> str:
+                    px = round(W * max(0.15, min(0.85, float(a.get("x", default_x)))))
+                    py = round(H * max(0.24, min(0.7, float(a.get("y", default_y)))))
+                    sc_ = round(size * max(0.5, min(1.5, float(a.get("scale", 1.0)))), 2)
+                    return f"{px}, {py}, {sc_}, {round(float(a.get('rot', 0.0)), 2)}"
+
+                t0 = max(0.0, min(trigger_t, shot_dur * 0.7))
+                t1 = max(t0 + 0.1, shot_dur * 0.8)
+                prog = f"Ease.lerp({state.get('start', 0)}, {state.get('end', 0)}, Ease.inOut(Ease.seg(t, {t0:.2f}, {t1:.2f})))"
+                note = f" Action: {state['note']}." if state.get("note") else ""
+                if pid in prop_fns:
+                    lines.append(
+                        f"- {pid}: `const pp{n} = MotionFX.glide(t, [[0, {_kf(a0 or a1)}], [{t0:.2f}, {_kf(a0 or a1)}], [{t1:.2f}, {_kf(a1 or a0)}]]); "
+                        f"{prop_fns[pid]}(g, pp{n}.x, pp{n}.y, {{ scale: pp{n}.scale, rot: pp{n}.rot, t, progress: {prog} }});`{note}"
+                    )
+                else:
+                    lines.append(f"- {pid}: draw this object from its REFS entry near ({_kf(a0 or a1).rsplit(',', 2)[0]}), with change progress `{prog}`.{note}")
+            if not lines:
+                return []
+            return ["PROP DIRECTION (keep these positions and states so the object matches neighboring shots):", *lines]
+
         async def compile_one(scene: dict[str, Any]) -> dict[str, Any]:
             start_s = scene["start_frame"] / 30
             end_s = scene["end_frame"] / 30
@@ -1479,6 +1602,8 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             compact_scene = self._compact_scene_for_prompt(scene)
             compact_scene.pop("character_acting", None)
             compact_scene.pop("layout_type", None)
+            for key in ("prop_states", "scene_objects", "sequence_link", "start_state", "end_state"):
+                compact_scene.pop(key, None)
 
             trigger_t = scene.get("trigger_t")
             if not isinstance(trigger_t, (int, float)) or isinstance(trigger_t, bool):
@@ -1489,15 +1614,19 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             reuse_lines: list[str] = []
             eid = str(scene.get("environment") or "").strip()
             if eid in reusable_envs:
-                reuse_lines.append(f"ENVIRONMENT: `{reusable_envs[eid]['fn_name']}(g, t, env, {{ panX, panY }})`")
+                reuse_lines.append(
+                    f"ENVIRONMENT: `{reusable_envs[eid]['fn_name']}(g, absoluteTime, env, {{ panX: 0, panY: 0 }})` "
+                    "(use `absoluteTime` so the background keeps moving across cuts; keep `panX`/`panY` within ±30)"
+                )
             shot_chars = [str(c).strip() for c in (scene.get("characters") or []) if str(c).strip()]
             char_calls = [f"`{reusable_chars[c]['fn_name']}(g, x, y, acting)` (for '{c}')" for c in shot_chars if c in reusable_chars]
             if char_calls:
                 reuse_lines.append("CHARACTERS TO REUSE: " + ", ".join(char_calls))
                 reuse_lines.append(self._character_shot_guide(
                     {**scene, "layout_type": normalize_layout_type(scene.get("layout_type"), content_mode, True)}, [reusable_chars[c] for c in shot_chars if c in reusable_chars],
-                    shot_dur, float(trigger_t), W, H,
+                    shot_dur, float(trigger_t), W, H, prop_fns,
                 ))
+            reuse_lines.extend(_prop_shot_guide(scene, shot_dur, float(trigger_t)))
             for c in shot_chars:
                 if c in reusable_chars or c not in chars_by_id:
                     continue
@@ -1540,6 +1669,7 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
                 f"LAYOUT RECIPE: {layout_recipes[layout_type]}\n"
                 f"TIMING (seconds): setup 0..{shot_dur*0.22:.2f}, action {shot_dur*0.22:.2f}..{shot_dur*0.72:.2f}, settle {shot_dur*0.72:.2f}..{shot_dur:.2f}\n"
                 f"VISUAL_PROOF: {visual_proof}\n"
+                f"{sequence_prompt(scenes, scene_positions[shot_idx])}\n"
                 f"ON_SCREEN_LABELS (draw ONLY these if non-empty; [] means pure visual with ZERO label badges): {json.dumps(on_screen_labels, ensure_ascii=False)}\n"
                 f"TRIGGER_T = {trigger_t:.2f}s (spoken trigger word: '{trigger_word or 'key reveal'}') | IS_PEAK_ACCENT = {str(is_peak).lower()}"
                 f"{reuse_block}{anchors_block}{mechanism_rules}\n"
@@ -1633,9 +1763,9 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             if format_profile.get("coder_prompt_addon") else ""
         )
         visual_language = normalize_visual_language(plan.get("visual_language"), default="cosmos")
+        # One visual language for the whole film keeps independently compiled shots consistent.
         visual_language_pack = build_language_prompt_pack(
             visual_language,
-            secondary_lang_id=plan.get("secondary_visual_language"),
             room_theme=plan.get("room_theme"),
         )
         art_direction_instructions = (
@@ -2013,7 +2143,7 @@ RULES:
                 next_index = shots[idx + 1]["index"]
                 block += (
                     f"if(local>{transition_start:.6f}){{const p=Ease.seg(local,{transition_start:.6f},{end-start:.6f});"
-                    f"const next=Motion.layer(env,'transition-{index}',(ng)=>drawShot_{next_index}(ng,p*{eff_dur:.3f},env,t));"
+                    f"const next=Motion.layer(env,'transition-{index}',(ng)=>drawShot_{next_index}(ng,0,env,t));"
                     f"ShortcliprStyles.transition(g,env,next,p,'{transition}');}}"
                 )
             dispatch.append(block + "return; }")

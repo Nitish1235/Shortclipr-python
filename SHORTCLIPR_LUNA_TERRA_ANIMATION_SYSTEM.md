@@ -1,5 +1,7 @@
 # ShortClipr Luna–Terra animation system
 
+> Current implementation: every language-model step uses `gpt-6-luna` only. The Terra routing described below is not in use.
+
 Routing revision: [Scene capability routing](SHORTCLIPR_SCENE_ROUTING.md) is authoritative for model assignment, eligibility, retries and capability claims. The earlier generic Luna-first diagrams below are conceptual background only; production must route before code generation and may assign Terra directly or reject unsupported work.
 
 Status: authoritative AI-model and code-animation design  

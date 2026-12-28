@@ -116,7 +116,7 @@ configured before its first deployment.
 - Resend: verify the sender domain used by `RESEND_FROM_EMAIL`; a completed
   film then sends one tracked ready-email with Studio and signed MP4 links.
 - UnrealSpeech: test one synthesis and then generate the Admin voice library.
-- OpenAI: confirm the configured Luna/Terra model IDs are enabled for the API
+- OpenAI: confirm the `gpt-6-luna` model is enabled for the API
   key used by workers.
 
 ## 5. Frontend build substitutions

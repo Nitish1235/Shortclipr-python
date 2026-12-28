@@ -103,7 +103,7 @@ class UnifiedPipelineTests(unittest.IsolatedAsyncioTestCase):
         })
 
         planner = DeepSeekStoryPlanner.__new__(DeepSeekStoryPlanner)
-        planner.model = "gpt-6.1-terra"
+        planner.model = "gpt-6-luna"
         planner.reasoning_effort = "medium"
         planner.enable_thinking = True
         planner.max_output_tokens = 32768

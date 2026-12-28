@@ -6,6 +6,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 FREE_PLAN_MONTHLY_SECONDS = 0
+# The single language model used by every planning, coding, and review step.
+LUNA_MODEL = "gpt-6-luna"
 
 
 class Settings(BaseSettings):
@@ -27,10 +29,8 @@ class Settings(BaseSettings):
     JWT_EXPIRY_DAYS: int = 7
 
     OPENAI_API_KEY: str = ""
-    OPENAI_LUNA_MODEL: str = "gpt-6-luna"
-    OPENAI_TERRA_MODEL: str = "gpt-6.1-terra"
+    OPENAI_LUNA_MODEL: str = LUNA_MODEL
     OPENAI_REASONING_EFFORT_LUNA: str = "none"
-    OPENAI_REASONING_EFFORT_TERRA: str = "medium"
 
     DEEPSEEK_API_KEY: str = ""
     DEEPSEEK_STORY_MODEL: str = "gpt-6-luna"

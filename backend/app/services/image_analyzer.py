@@ -23,7 +23,7 @@ from typing import Any
 
 from openai import AsyncOpenAI
 
-from ..core.config import Settings
+from ..core.config import LUNA_MODEL, Settings
 from .runware_images import GeneratedShotImage
 
 logger = logging.getLogger("shortclipr.image_analyzer")
@@ -424,7 +424,7 @@ class ShotImageAnalyzer:
     """Joint Image + Code spatial & animation analyzer using OpenAI Vision (gpt-6-luna)."""
 
     def __init__(self, settings: Settings):
-        self.model = getattr(settings, "OPENAI_LUNA_MODEL", "gpt-6-luna") or "gpt-6-luna"
+        self.model = LUNA_MODEL
         self.enabled = bool(
             settings.OPENAI_API_KEY
             and getattr(settings, "DEEPSEEK_ENABLE_IMAGE_ANALYSIS", True)

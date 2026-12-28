@@ -13,11 +13,12 @@ from typing import Any, Awaitable, Callable
 
 from openai import AsyncOpenAI
 
-from ..core.config import Settings
+from ..core.config import LUNA_MODEL, Settings
 from .animation_contracts import STYLE_IDS, validate_scene_plan, validate_visual_bible, validate_visual_direction
 from .art_direction import build_art_direction
 from .style_registry import apply_visual_direction, extract_caption_style, resolve_visual_style
 from .video_formats import apply_format_prompt_override, resolve_video_format
+from .sequence_continuity import link_scene_sequence
 from .character_rig import character_kind, normalize_acting, planner_rig_guide
 from .visual_languages import (
     CONTENT_MODES,
@@ -130,6 +131,45 @@ def _clean_anchor_map(raw: Any) -> dict[str, dict[str, float]]:
     return cleaned
 
 
+def _align_scenes_to_beats(raw_scenes: list[Any], beats: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Return exactly one scene per spoken beat, filling any shot the blueprint skipped."""
+    valid = [s for s in raw_scenes if isinstance(s, dict)]
+    if len(valid) == len(beats):
+        return valid
+    by_text = {str(s.get("narration_beat") or "").strip(): s for s in valid if s.get("narration_beat")}
+    by_index: dict[int, dict[str, Any]] = {}
+    for s in valid:
+        if isinstance(s.get("index"), int) and not isinstance(s.get("index"), bool):
+            by_index.setdefault(s["index"], s)
+    used: set[int] = set()
+    aligned: list[dict[str, Any]] = []
+    for idx, beat in enumerate(beats):
+        match = by_text.get(beat.get("text", ""))
+        if match is None or id(match) in used:
+            match = by_index.get(idx) if len(by_index) == len(valid) else (valid[idx] if idx < len(valid) else None)
+        if match is not None and id(match) not in used:
+            used.add(id(match))
+            aligned.append(match)
+            continue
+        prev = aligned[-1] if aligned else {}
+        proof = beat.get("visual_proof") or beat.get("text", "")
+        aligned.append({
+            "index": idx,
+            "purpose": f"Shot {idx + 1}",
+            "layout_type": beat.get("layout_type"),
+            "visual_proof": proof,
+            "visual_description": proof,
+            "visual_change": proof,
+            "environment": prev.get("environment", ""),
+            "characters": list(prev.get("characters") or []),
+            "props": list(prev.get("props") or []),
+            "shot_scale": "medium",
+            "sequence_link": "new_angle" if prev else "open",
+            "transition_out": "cut",
+        })
+    return aligned
+
+
 class DeepSeekStoryPlanner:
     """Unified 2-stage topic-first animation director & motion blueprint planner.
 
@@ -146,19 +186,10 @@ class DeepSeekStoryPlanner:
     """
 
     def __init__(self, settings: Settings):
-        # Prefer higher-reasoning Terra model for creative direction & blueprint
-        # intelligence when configured, with seamless Luna fallback.
-        terra = getattr(settings, "OPENAI_TERRA_MODEL", "") or ""
-        luna = getattr(settings, "OPENAI_LUNA_MODEL", "") or "gpt-6-luna"
-        self.model = terra or luna
-        configured_effort = (
-            getattr(settings, "OPENAI_REASONING_EFFORT_TERRA", "low")
-            if terra
-            else getattr(settings, "OPENAI_REASONING_EFFORT_LUNA", "none")
-        ) or "none"
-        # Cap planner reasoning to 'low' so 2-stage planning stays ~25-35s instead of 90s+
-        self.reasoning_effort = "low" if configured_effort in {"medium", "high"} else configured_effort
-        self.enable_thinking = self.reasoning_effort != "none"
+        self.model = LUNA_MODEL
+        # Planning drives every later shot, so it always gets light reasoning.
+        self.reasoning_effort = "low"
+        self.enable_thinking = True
         self.max_output_tokens = settings.DEEPSEEK_PLAN_MAX_OUTPUT_TOKENS
         self.client = (
             AsyncOpenAI(
@@ -323,6 +354,9 @@ class DeepSeekStoryPlanner:
             "NEVER use dry academic filler ('A QUALIFIER', 'OVERVIEW', 'INTRODUCTION'). Vary composition across beats.\n"
             "4. PURPOSEFUL MOTION: Animate the subjects themselves: characters act and react, objects move the way they physically would, "
             "and the key change lands on `trigger_word`, followed by a short rest.\n"
+            "   CONNECTED SEQUENCE: The beats form ONE continuous visual story. Choose 1-3 recurring subjects or objects in `recurring_subjects` "
+            "and keep following them. Each beat must grow out of the one before it: say in `follows_from` what carries over and why this happens next. "
+            "Reuse the same names for the same people, places, and objects. Do not introduce an unrelated object or location just for variety.\n"
             "5. SPOKEN TTS PURITY: Write natural, energetic, conversational spoken lines (no stage directions, no bracket tags, no emojis). "
             f"Keep total spoken word count strictly between {min_words} and {max_words} words for a {duration}s film, "
             f"split into exactly {target_shots} tightly paced beats with exact verbatim `trigger_word` per beat.\n"
@@ -334,8 +368,8 @@ class DeepSeekStoryPlanner:
             '  "content_mode": "' + "|".join(CONTENT_MODES) + '",\n'
             '  "core_premise": "1-sentence summary of what this film shows",\n'
             '  "visual_metaphor": "The concrete visual progression of subjects and places from start to end",\n'
+            '  "recurring_subjects": ["the main people, creatures, or objects the film keeps following"],\n'
             '  "visual_language": "exact id from the 14 available visual languages",\n'
-            '  "secondary_visual_language": null,\n'
             '  "room_theme": "cozy_living_room|night_bedroom|sunny_park (only if visual_language is cartoon_world, else null)",\n'
             '  "style_id": "one of the allowed style_ids",\n'
             '  "style_notes": "Concrete art direction for this topic: medium, line quality, lighting, color use",\n'
@@ -376,6 +410,7 @@ class DeepSeekStoryPlanner:
             '      "layout_type": "' + LAYOUT_MENU + '",\n'
             '      "show_title": true,\n'
             '      "visual_proof": "Specific people, place, and physical objects on screen and what they do during this line",\n'
+            '      "follows_from": "what carries over from the previous beat and why this happens next",\n'
             '      "on_screen_labels": [],\n'
             '      "text": "Spoken line for this beat"\n'
             "    }\n"
@@ -436,6 +471,7 @@ class DeepSeekStoryPlanner:
                 "layout_type": layout_type,
                 "show_title": show_title,
                 "visual_proof": visual_proof,
+                "follows_from": str(item.get("follows_from") or "").strip()[:240],
                 "on_screen_labels": on_screen_labels,
                 "text": text,
             })
@@ -497,6 +533,9 @@ class DeepSeekStoryPlanner:
             "core_premise": str(data.get("core_premise") or brief[:220]).strip(),
             "content_mode": content_mode,
             "visual_metaphor": str(data.get("visual_metaphor") or "").strip(),
+            "recurring_subjects": [
+                str(x).strip()[:120] for x in data.get("recurring_subjects")[:4] if isinstance(x, str) and x.strip()
+            ] if isinstance(data.get("recurring_subjects"), list) else [],
             "visual_language": visual_language,
             "secondary_visual_language": secondary_visual_language,
             "room_theme": room_theme,
@@ -533,18 +572,23 @@ class DeepSeekStoryPlanner:
             "**Shot-by-Shot Kinetic Motion Blueprint** for a pure Canvas 2D animated short film.\n\n"
             "ANIMATION ARCHITECTURE:\n"
             "1. WORLD, CAST, AND PER-SHOT SUBJECTS:\n"
-            "   - Design **2-3 DISTINCT `environments`** that are real places from this topic (a bedroom, a forest path, a lab, deep space). "
+            "   - Design **1-3 `environments`** that are real places from this topic (a bedroom, a forest path, a lab, deep space). "
+            "Stay in one place for consecutive shots unless the story moves somewhere else. "
             "Keep them slightly receded so foreground subjects read clearly, and give character scenes a visible floor or ground.\n"
             "   - Design **0-3 `characters`** when the film involves people or creatures. `story` and `human_behavior` films normally need at least one. "
             "Never force humans into pure science/tech topics. Reuse any character speaker id from the spoken beats as that character's `id`.\n"
-            "   - Keep `props` empty (`[]`). Each shot draws its own objects so they match the spoken sentence exactly.\n"
+            "   - Design **0-3 `props`** for physical objects that appear in two or more shots (a key, a phone, a planet, a machine). "
+            "Each prop is drawn once and reused, so describe its exact shape, colors, and parts. "
+            "`state_start` and `state_end` describe how it can change over the film (a closed box becomes open, a seed becomes a tree). "
+            "List a prop in a scene's `props` whenever it is visible there, and set its `prop_states` progress from 0 (`state_start`) to 1 (`state_end`). "
+            "Objects seen in only one shot go in that scene's `scene_objects` (0-3 items), never in `props`.\n"
             f"{planner_rig_guide(creative['visual_language'])}"
             "2. MUTE-TEST VISUAL PROOF PER SHOT:\n"
             "   - Keep each beat's `layout_type` unless a better fit is obvious. `visual_proof` and `visual_description` must name the specific "
             "subjects, their physical appearance, where they stand, and what they do.\n"
             "   - Describe real objects with their authentic silhouette, proportions, materials, and moving parts. "
             "NEVER fall back on generic symbols (check marks, crosses, equals signs, question marks, floating arrows, empty circles) or clipart icons.\n"
-            "   - Vary framing, subject, and action across shots. Do not switch a story or character scene into a diagram layout just for variety.\n"
+            "   - Vary framing and action across shots while keeping the same subjects. Do not switch a story or character scene into a diagram layout just for variety.\n"
             "   - When characters are on screen, they are the focus. Keep other elements beside or behind them and never cover their faces or bodies.\n"
             "   - Coordinates are normalized `0.0..1.0` (`x: 0.18..0.82`, `y: 0.22.." + safe_caption_y + "` for objects and faces). "
             "For characters, anchors mark the feet on the ground (`y: 0.76..0.82`). "
@@ -554,14 +598,26 @@ class DeepSeekStoryPlanner:
             "     • `action` (0.22-0.72, synced to `trigger_word`): The subject changes in a way that matches the line: a character reacts or moves, an object transforms, or a diagram reveals its data.\n"
             "     • `settle` (0.72-1.00): Hold the result with subtle living motion.\n"
             "4. FRAMING: Vary `shot_scale` (`wide`, `medium`, `close_up`, `extreme_closeup`, `cutaway`, `macro`, `aerial`) and `transition_out` (`zoom_through`, `match_glide`, `whip_pan`, `cut`). "
-            "Use `wide`, `medium`, `close_up`, or `extreme_closeup` for character shots. Reserve heavy `slamIn` + `shockwave` for 1-2 peak beats.\n\n"
+            "Use `wide`, `medium`, `close_up`, or `extreme_closeup` for character shots. Reserve heavy `slamIn` + `shockwave` for 1-2 peak beats.\n"
+            "5. SEQUENCE CONTINUITY (each shot is animated separately, so write the hand-off explicitly):\n"
+            "   - `sequence_link` says how this shot joins the previous one: `open` (first shot), `continue` (same moment, same framing), "
+            "`new_angle` (same moment, different framing), `new_place`, `time_jump`, or `insert` (a brief supporting view).\n"
+            "   - `start_state` and `end_state` describe exactly what is on screen at the first and last frame: who is where, doing what, and the condition of each object.\n"
+            "   - For `continue` and `new_angle`, `start_state` repeats the previous `end_state`, characters begin in their previous ending pose, "
+            "and props begin at their previous ending progress. Use `cut` or `match_glide` between these shots.\n"
+            "   - `entry_anchors` and `exit_anchors` place each character and prop id at the start and end of the shot. "
+            "A returning subject enters where it exited. Keep characters on the same side of the frame across cuts.\n"
+            "   - `visual_change` is ONE clear action caused by the spoken line, and `end_state` must differ from `start_state`. "
+            "Give each character a new ending pose or expression when they react. `motion_fx` lists only effects that action needs.\n\n"
             "Return STRICT JSON only with this exact schema:\n"
             "{\n"
             '  "visual_bible": {\n'
             '    "environments": [\n'
             '      {"id": "snake_id", "name": "...", "design": "specific place from this topic", "background": "far plane", "midground": "landmarks and depth elements", "foreground": "minimal framing", "atmosphere": "light and mood", "spatial_layout": "where the ground is and where subjects stand"}\n'
             "    ],\n"
-            '    "props": [],\n'
+            '    "props": [\n'
+            '      {"id": "snake_id", "name": "...", "design": "exact shape, colors, and parts", "material": "...", "size": "handheld|small|medium|large", "moving_parts": ["lid"], "state_start": "appearance at progress 0", "state_end": "appearance at progress 1"}\n'
+            '    ],\n'
             '    "characters": [\n'
             '      {"id": "snake_id", "name": "...", "kind": "human|pet|custom", "design": "who they are and how they look",\n'
             '       "rig": {"faceStyle": "...", "skin": "#hex", "hair": "#hex", "hairStyle": "...", "iris": "#hex", "outfit": "...", "shirt": "#hex", "accent": "#hex", "pants": "#hex", "shoe": "#hex", "build": 1.0, "height": 1.0,\n'
@@ -582,8 +638,12 @@ class DeepSeekStoryPlanner:
             '      "environment": "environment_id",\n'
             '      "characters": ["character_id"],\n'
             '      "character_acting": {"character_id": {"start": {"pose": "idle", "expr": "neutral"}, "end": {"pose": "point", "expr": "happy"}, "facing": "right", "holds": ""}},\n'
-            '      "props": [],\n'
-            '      "opening_mystery": "what is on screen at the start",\n'
+            '      "props": ["prop_id"],\n'
+            '      "prop_states": {"prop_id": {"start": 0.0, "end": 0.5, "note": "what the prop does"}},\n'
+            '      "scene_objects": ["one-off object seen only in this shot, with its look"],\n'
+            '      "sequence_link": "open|continue|new_angle|new_place|time_jump|insert",\n'
+            '      "start_state": "exactly what is on screen at the first frame",\n'
+            '      "end_state": "exactly what is on screen at the last frame",\n'
             '      "visual_description": "composition, appearance of each subject, and where each one is placed",\n'
             '      "visual_change": "the exact change that happens on trigger_word",\n'
             '      "beats_timeline": {\n'
@@ -594,8 +654,8 @@ class DeepSeekStoryPlanner:
             '      "motion_fx": ["glide"],\n'
             '      "is_peak_accent": false,\n'
             '      "camera_motion": "camera move that fits this shot",\n'
-            '      "entry_anchors": {},\n'
-            '      "exit_anchors": {},\n'
+            '      "entry_anchors": {"character_or_prop_id": {"x": 0.4, "y": 0.5, "scale": 1.0, "rot": 0.0}},\n'
+            '      "exit_anchors": {"character_or_prop_id": {"x": 0.6, "y": 0.5, "scale": 1.0, "rot": 0.0}},\n'
             '      "transition_out": "zoom_through|match_glide|whip_pan|cut"\n'
             "    }\n"
             "  ]\n"
@@ -603,8 +663,6 @@ class DeepSeekStoryPlanner:
         )
 
         lang_line = f"VISUAL LANGUAGE: {creative['visual_language']}"
-        if creative.get("secondary_visual_language"):
-            lang_line += f" (secondary mid-video shift: {creative['secondary_visual_language']})"
         if creative.get("room_theme"):
             lang_line += f" | CARTOON ROOM: {creative['room_theme']}"
 
@@ -615,6 +673,7 @@ class DeepSeekStoryPlanner:
             f"CONTENT MODE: {creative.get('content_mode', 'explainer')}\n"
             f"CORE PREMISE: {creative['core_premise']}\n"
             f"EVOLVING VISUAL METAPHOR: {creative['visual_metaphor']}\n"
+            f"RECURRING SUBJECTS: {_compact_json(creative.get('recurring_subjects') or [])}\n"
             f"{lang_line}\n"
             f"STYLE: {creative['style_id']} — {creative['style_notes']}\n"
             f"MOTION PERSONALITY: {_compact_json(creative['motion_personality'])}\n"
@@ -636,7 +695,7 @@ class DeepSeekStoryPlanner:
             "style_notes": creative["style_notes"],
             "visual_direction": creative["visual_direction"],
             "characters": raw_bible.get("characters") if isinstance(raw_bible.get("characters"), list) else [],
-            "props": raw_bible.get("props") if isinstance(raw_bible.get("props"), list) else [],
+            "props": [p for p in raw_bible.get("props") if isinstance(p, dict)][:6] if isinstance(raw_bible.get("props"), list) else [],
             "environments": raw_bible.get("environments") if isinstance(raw_bible.get("environments"), list) else [],
             "mechanisms": raw_bible.get("mechanisms") if isinstance(raw_bible.get("mechanisms"), list) else [],
         })
@@ -653,16 +712,21 @@ class DeepSeekStoryPlanner:
         if not isinstance(raw_scenes, list) or len(raw_scenes) < 3:
             raise RuntimeError("Animation blueprint must return at least 3 shots")
 
-        # Normalize scenes and lock 1:1 with spoken beats where possible
+        # Lock one scene to each spoken beat so visuals never drift from the narration.
+        raw_scenes = _align_scenes_to_beats(raw_scenes, beats)
         scenes: list[dict[str, Any]] = []
-        for idx, raw in enumerate(raw_scenes[:12]):
-            if not isinstance(raw, dict):
-                continue
-            beat = beats[idx] if idx < len(beats) else {}
+        for idx, raw in enumerate(raw_scenes):
+            beat = beats[idx]
             scene = dict(raw)
             scene["index"] = len(scenes)
             scene["narration_beat"] = str(beat.get("text") or scene.get("narration_beat") or "").strip()
-            scene["trigger_word"] = str(scene.get("trigger_word") or beat.get("trigger_word") or "").strip()
+            trigger_word = str(scene.get("trigger_word") or "").strip()
+            if not trigger_word or trigger_word.lower() not in scene["narration_beat"].lower():
+                trigger_word = str(beat.get("trigger_word") or trigger_word).strip()
+            scene["trigger_word"] = trigger_word
+            scene["props"] = [p for p in scene.get("props") or [] if isinstance(p, str)] if isinstance(scene.get("props"), list) else []
+            if not scene.get("continuity_note") and beat.get("follows_from"):
+                scene["continuity_note"] = beat["follows_from"]
             scene_chars = [c for c in (scene.get("characters") or []) if isinstance(c, str) and c in char_ids] if isinstance(scene.get("characters"), list) else []
             speaker = str(beat.get("speaker") or "").strip()
             if speaker in char_ids and speaker not in scene_chars:
@@ -697,8 +761,8 @@ class DeepSeekStoryPlanner:
         for extra_idx in peak_indices[2:]:
             scenes[extra_idx]["is_peak_accent"] = False
 
-        # Ensure cross-shot anchor continuity: if Shot i has exit_anchors for an entity
-        # present in Shot i+1 and Shot i+1 omitted entry_anchors for it, inherit automatically.
+        link_scene_sequence(scenes, bible)
+        # Keep the original inheritance for shots that are not continuous.
         for i in range(len(scenes) - 1):
             curr_exits = scenes[i].get("exit_anchors") or {}
             nxt = scenes[i + 1]
@@ -856,7 +920,7 @@ class DeepSeekStoryPlanner:
             scene["characters"] = [cid for cid in scene["characters"] if cid in character_ids]
             scene["props"] = [pid for pid in scene["props"] if pid in prop_ids]
             if scene["environment"] and scene["environment"] not in environment_ids:
-                scene["environment"] = next(iter(environment_ids), "")
+                scene["environment"] = bible["environments"][0]["id"] if bible["environments"] else ""
             scene["mechanism_actions"] = [
                 action for action in scene.get("mechanism_actions", [])
                 if action.get("mechanism_id") in mechanism_ids

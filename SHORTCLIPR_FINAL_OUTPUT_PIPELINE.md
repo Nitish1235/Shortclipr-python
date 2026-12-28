@@ -1,5 +1,7 @@
 # ShortClipr final-output generation pipeline
 
+> Current implementation: every language-model step uses `gpt-6-luna` only. The Terra routing described below is not in use.
+
 Overall implementation authority: [System blueprint](SHORTCLIPR_SYSTEM_BLUEPRINT.md), including exact retained services, durable orchestration and rendering. This document supplies detailed product contracts; the system blueprint supersedes older infrastructure proposals.
 
 Model routing authority: [Scene capability routing](SHORTCLIPR_SCENE_ROUTING.md). Assign models per scene operation using qualified capability and expected completion cost; bypass Luna when it is ineligible, and do not presume Terra can solve every unsupported task.

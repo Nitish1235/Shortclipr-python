@@ -144,16 +144,25 @@ def align_plan_scenes_to_timestamps(
         shot_start_s = cursor / 30.0
         shot_end_s = end / 30.0
         shot_dur_s = max(0.2, shot_end_s - shot_start_s)
-        target_token = re.sub(r"[^a-z0-9]+", "", str(scene.get("trigger_word") or "").lower())
+        trigger_parts = [re.sub(r"[^a-z0-9]+", "", part) for part in str(scene.get("trigger_word") or "").lower().split()]
+        target_token = max(trigger_parts, key=len, default="")
         matched_t: float | None = None
         if target_token:
-            for s_f, _e_f, b_int, clean_w in word_times:
-                if not clean_w:
-                    continue
-                in_beat = (b_int == index) if has_exact_beats and b_int is not None else (shot_start_s - 0.08 <= s_f <= shot_end_s + 0.08)
-                if in_beat and (clean_w == target_token or target_token in clean_w or clean_w in target_token):
-                    matched_t = max(0.08, min(shot_dur_s - 0.15, s_f - shot_start_s))
-                    break
+            candidates = [
+                (s_f, clean_w) for s_f, _e_f, b_int, clean_w in word_times
+                if clean_w and (
+                    (b_int == index) if has_exact_beats and b_int is not None
+                    else (shot_start_s - 0.08 <= s_f <= shot_end_s + 0.08)
+                )
+            ]
+            hit = next((s_f for s_f, w in candidates if w == target_token), None)
+            if hit is None:
+                hit = next((
+                    s_f for s_f, w in candidates
+                    if min(len(w), len(target_token)) >= 4 and (w.startswith(target_token) or target_token.startswith(w))
+                ), None)
+            if hit is not None:
+                matched_t = max(0.08, min(shot_dur_s - 0.15, hit - shot_start_s))
         scene["trigger_t"] = round(matched_t if matched_t is not None else shot_dur_s * 0.36, 3)
         cursor = end
     return True

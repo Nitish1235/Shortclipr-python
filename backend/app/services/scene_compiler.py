@@ -3,7 +3,7 @@ from typing import Any
 
 from openai import AsyncOpenAI
 
-from ..core.config import Settings
+from ..core.config import LUNA_MODEL, Settings
 
 
 ANIMATION_SCHEMA: dict[str, Any] = {
@@ -36,7 +36,7 @@ class SceneCompiler:
         if self.client is None:
             raise RuntimeError("OPENAI_API_KEY is not configured")
         response = await self.client.responses.create(
-            model=scene["assigned_model"],
+            model=LUNA_MODEL,
             reasoning={"effort": scene["reasoning_effort"]},
             input=[
                 {

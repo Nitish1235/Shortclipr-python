@@ -141,22 +141,44 @@ def _seed(text: str) -> int:
     return int(hashlib.sha256(text.encode("utf-8")).hexdigest()[:8], 16)
 
 
+_HUMAN_KINDS = {
+    "humanoid", "person", "man", "woman", "child", "elf", "wizard", "boy", "girl", "kid", "adult",
+    "teen", "teenager", "witch", "king", "queen", "knight", "princess", "prince", "fairy", "dwarf",
+    "superhero", "hero", "villain", "narrator", "presenter", "host", "character", "protagonist",
+}
+_PET_WORDS = {"dog": "dog", "puppy": "dog", "pup": "dog", "cat": "cat", "kitten": "cat", "fox": "fox", "wolf": "wolf"}
+
+
+def _pet_species(character: dict[str, Any], rig: dict[str, Any]) -> str:
+    species = _key(rig.get("species"))
+    if species:
+        return _PET_WORDS.get(species, "")
+    kind = _key(character.get("kind") or rig.get("kind"))
+    if kind in _PET_WORDS:
+        return _PET_WORDS[kind]
+    text = f"{character.get('name', '')} {character.get('design', '')}".lower()
+    found = re.search(r"\b(" + "|".join(_PET_WORDS) + r")\b", text)
+    return _PET_WORDS[found.group(1)] if found else ""
+
+
 def character_kind(character: dict[str, Any]) -> str:
     """Return human, pet, or custom. Characters without a rig stay custom unless clearly humanoid."""
     rig = character.get("rig") if isinstance(character.get("rig"), dict) else {}
     kind = _key(character.get("kind") or rig.get("kind"))
-    if kind in RIG_KINDS:
+    if kind in {"human", "custom"}:
         return kind
-    if kind in {"humanoid", "person", "man", "woman", "child", "elf", "wizard"}:
+    if kind in _HUMAN_KINDS:
         return "human"
-    if kind in PET_SPECIES or kind in {"animal", "puppy", "kitten"}:
-        return "pet"
-    if rig:
-        return "pet" if rig.get("species") or rig.get("fur") else "human"
+    if kind in _PET_WORDS or kind in {"pet", "animal", "creature", "beast"}:
+        return "pet" if _pet_species(character, rig) else "custom"
     if kind:
         return "custom"
+    if rig:
+        if rig.get("species") or rig.get("fur"):
+            return "pet" if _pet_species(character, rig) else "custom"
+        return "human"
     text = f"{character.get('name', '')} {character.get('design', '')}".lower()
-    if re.search(r"\b(dog|puppy|cat|kitten|fox|wolf)\b", text):
+    if _pet_species(character, rig):
         return "pet"
     if re.search(r"\b(man|woman|girl|boy|person|human|child|kid|king|queen|wizard|knight|student|teacher|doctor|worker|chef|baker|farmer|grandfather|grandmother|mother|father|scientist|engineer|detective|warrior|prince|princess)\b", text):
         return "human"
@@ -172,11 +194,7 @@ def normalize_rig(character: dict[str, Any], visual_language: str = "cartoon_wor
     seed = _seed(str(character.get("id") or character.get("name") or "character"))
 
     if kind == "pet":
-        species = _choice(rig.get("species") or character.get("kind"), PET_SPECIES, "")
-        if not species:
-            text = f"{character.get('kind', '')} {character.get('name', '')} {character.get('design', '')}".lower()
-            found = re.search(r"\b(cat|kitten|fox|wolf)\b", text)
-            species = ("cat" if found.group(1) == "kitten" else found.group(1)) if found else "dog"
+        species = _pet_species(character, rig)
         return {
             "species": species,
             "fur": _hex(rig.get("fur"), "#c98a4b"),
@@ -302,7 +320,8 @@ def planner_rig_guide(visual_language: str) -> str:
         "   - Give every character a clearly different silhouette, hair, outfit, and color set.\n"
         "   - For every scene with characters, fill `character_acting` for each one with `start` and `end` pose/expr "
         "(end is reached on the trigger word), `facing` (left|right; characters usually face each other or the action), "
-        "and optional `holds` naming a physical object in the hand.\n"
+        "and optional `holds` naming a physical object in the hand (use a prop `id` when it is one of the declared props).\n"
+        "   - When the same character continues into the next shot, start that shot from the previous shot's `end` pose and expr.\n"
         f"     pose: {'|'.join(POSES)}\n"
         f"     expr: {'|'.join(EXPRS)}\n"
     )

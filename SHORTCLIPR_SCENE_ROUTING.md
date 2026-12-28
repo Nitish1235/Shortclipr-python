@@ -1,5 +1,7 @@
 # Scene capability routing — authoritative revision
 
+> Current implementation: every language-model step uses `gpt-6-luna` only. The Terra routing described below is not in use.
+
 Date: 3 November 2026. Design specification, not an implemented or benchmarked runtime.
 
 This document overrides routing, retry, capability and quality assertions in the earlier Luna–Terra blueprint. Final-only delivery, service names, UnrealSpeech, brand and platform integrations remain governed by the parent pipeline.

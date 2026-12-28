@@ -13,7 +13,7 @@ from typing import Any
 
 from openai import AsyncOpenAI
 
-from ..core.config import Settings
+from ..core.config import LUNA_MODEL, Settings
 
 logger = logging.getLogger("shortclipr.visual_qa")
 
@@ -29,7 +29,7 @@ class VisualQualityReviewer:
     """Compare sampled rendered frames with the supplied visual bible and storyboard."""
 
     def __init__(self, settings: Settings):
-        self.model = getattr(settings, "OPENAI_LUNA_MODEL", "gpt-6-luna") or "gpt-6-luna"
+        self.model = LUNA_MODEL
         self.enabled = getattr(settings, "DEEPSEEK_ENABLE_VISUAL_QA", True)
         self.client = (
             AsyncOpenAI(
