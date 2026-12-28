@@ -949,7 +949,7 @@ const landingTargetOptions = [
   { value: 'screening_only', label: 'Studio Screening Room Only' },
 ] as const
 const retiredLandingLabels: Record<string, string> = {
-  landing_hero_clip: 'Gallery Featured 9:16 Card',
+  landing_hero_clip: 'Former featured card',
 }
 
 function AdminJobVideoCard({
@@ -1006,11 +1006,12 @@ function AdminJobVideoCard({
     }
   }
 
-  const badges: string[] = []
-  if (showcaseClip?.published) badges.push('Screening Room')
+  const badges: {label: string; live: boolean}[] = []
+  if (showcaseClip?.published) badges.push({label: 'Screening Room', live: true})
   assignedSlots.forEach(slot => {
-    const label = landingTargetOptions.find(opt => opt.value === slot)?.label.split(' (')[0] || retiredLandingLabels[slot]
-    if (label) badges.push(label)
+    const current = landingTargetOptions.find(opt => opt.value === slot)?.label.split(' (')[0]
+    if (current) badges.push({label: current, live: true})
+    else if (retiredLandingLabels[slot]) badges.push({label: retiredLandingLabels[slot], live: false})
   })
 
   return (
@@ -1034,7 +1035,7 @@ function AdminJobVideoCard({
         <div className="admin-job-meta">{job.clipType} · {new Date(job.updatedAt).toLocaleDateString()}</div>
 
         <div className="admin-job-badges">
-          {badges.length ? badges.map(b => <span key={b} className="admin-placement-badge is-live">● {b}</span>) : <span className="admin-placement-badge">Not placed yet</span>}
+          {badges.length ? badges.map(b => <span key={b.label} className={`admin-placement-badge${b.live ? ' is-live' : ''}`}>{b.live ? '● ' : ''}{b.label}</span>) : <span className="admin-placement-badge">Not placed yet</span>}
         </div>
       </div>
 
