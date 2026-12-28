@@ -25,7 +25,8 @@ admin_router = APIRouter(prefix="/v1/admin/showcase", tags=["admin-showcase"])
 LANDING_THUMBNAIL_SLOTS = frozenset(f"landing_thumbnail_{index}" for index in range(1, 7))
 LANDING_COLLECTION_SLOTS = frozenset(f"collection_{category}_{index}" for category in ("learn", "story", "engage") for index in range(1, 4))
 LANDING_IMAGE_SLOTS = LANDING_COLLECTION_SLOTS | {"landing_hero_machine"}
-LANDING_MEDIA_SLOTS = frozenset({"landing_hero_background", "landing_hero_clip", "screening_feature", "screening_side"}) | LANDING_THUMBNAIL_SLOTS | LANDING_IMAGE_SLOTS
+LANDING_HERO_CARD_SLOTS = frozenset(f"landing_hero_{side}_{index}" for side in ("left", "right") for index in (1, 2))
+LANDING_MEDIA_SLOTS = frozenset({"landing_hero_background", "landing_hero_clip", "screening_feature", "screening_side"}) | LANDING_HERO_CARD_SLOTS | LANDING_THUMBNAIL_SLOTS | LANDING_IMAGE_SLOTS
 
 
 def is_public_media_slot(slot: str) -> bool:
