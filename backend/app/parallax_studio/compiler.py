@@ -855,9 +855,9 @@ class Compiler:
                     ids.append(h)
 
             events = list(ch["events"])
-            if not events:
-                events = self.fallback_events(beat)
-                self.fixes.append(f"beat {bi}: added a default action")
+            if not events or not any(self.visible(e) for e in events):
+                events = self.fallback_events(beat) + events
+                self.fixes.append(f"beat {bi}: added a visible change")
             if bi == 0 and events and events[0]["at"] > 1:
                 events.insert(0, {**self.fallback_events(beat)[0], "at": 0})
                 self.fixes.append("beat 0: added an opening action")
@@ -881,6 +881,7 @@ class Compiler:
                 ct = words[min(s["at"], len(words) - 1)]["s"]
                 if ct - cuts[-1][0] >= 1.2 and t1 - ct >= 1.2:
                     cuts.append((ct, s))
+            cuts = self.split_long_shots(cuts, t1)
 
             pending = []
             for e in events:
@@ -913,6 +914,10 @@ class Compiler:
                     self.react(e, et, t1, beat["cast"], reacted)
                 pending = [p for p in pending if p[0] >= ce]
                 self.separate(beat["cast"], cs, ce)
+                subject = self.subject_of(now, beat, ids)
+                acted = any(s["focus"] in (e.get("actor"), e.get("target")) for _, e in now if self.visible(e))
+                if subject and (s["focus"] == "all" or s["focus"] not in ids or not acted):
+                    s["focus"] = subject
                 if s["focus"] != "all" and not self.state[s["focus"]]["visible"] and not self.state[s["focus"]].get("holder"):
                     alt = [i for i in ids if self.state[i]["visible"]]
                     s["focus"] = alt[0] if alt else "all"
@@ -989,12 +994,55 @@ class Compiler:
             self.ev(c, t + delay, "emotion", emotion=feeling)
             delay += 0.1
 
+    def visible(self, event: dict) -> bool:
+        return event.get("do") not in ("feel", "face", "label")
+
+    def subject_of(self, events: list, beat: dict, ids: list[str]) -> str | None:
+        for _, event in events:
+            if not self.visible(event):
+                continue
+            for key in ("target", "actor"):
+                sid = event.get(key)
+                if sid in ids and sid in self.P:
+                    return sid
+            if event.get("actor") in ids:
+                return event["actor"]
+        if beat["props"]:
+            return beat["props"][0]
+        return beat["cast"][0] if beat["cast"] else None
+
+    def split_long_shots(self, cuts: list, t1: float) -> list:
+        """Keep a shot from holding one picture while the story should move on."""
+        out = []
+        for i, (cs, shot) in enumerate(cuts):
+            end = cuts[i + 1][0] if i + 1 < len(cuts) else t1
+            out.append((cs, shot))
+            while end - out[-1][0] > 4.5:
+                split_at = out[-1][0] + 4.0
+                if end - split_at < 1.2:
+                    break
+                nxt = dict(shot)
+                nxt["size"] = {"wide": "medium", "full": "medium", "medium": "close", "close": "full", "insert": "medium"}.get(shot["size"], "medium")
+                nxt["transition"] = "cut"
+                out.append((split_at, nxt))
+        return out
+
     def fallback_events(self, beat: dict) -> list[dict]:
+        props = list(beat.get("props") or [])
         if beat["cast"]:
-            c = beat.get("speaker") or beat["cast"][0]
-            pose = {"hook": "surprised", "payoff": "cheer", "ending": "wave", "turn": "think"}.get(beat["role"], "present")
-            return [{"at": 0, "actor": c, "do": "pose", "value": pose, "target": beat["props"][0] if beat["props"] else None, "to": None}]
-        return [{"at": 0, "actor": beat["props"][0], "do": "pulse", "value": "", "target": None, "to": None}]
+            actor = beat.get("speaker") or beat["cast"][0]
+            held = (self.state.get(actor) or {}).get("held")
+            small = [p for p in props if p in self.P and self.P[p]["size"] in ("handheld", "small")]
+            if small and not held:
+                return [{"at": 0, "actor": actor, "do": "pick_up", "target": small[0], "value": "", "to": None}]
+            if held:
+                return [{"at": 0, "actor": actor, "do": "put_down", "target": None, "value": "", "to": None}]
+            if props:
+                return [{"at": 0, "actor": props[0], "do": "move", "target": None, "value": "", "to": "left" if props[0] else "center"}]
+            mark = "right" if (self.state.get(actor) or {}).get("x", 0) < 0 else "left"
+            return [{"at": 0, "actor": actor, "do": "move", "target": None, "value": "", "to": mark}]
+        prop = props[0]
+        return [{"at": 0, "actor": prop, "do": "move", "target": None, "value": "", "to": "center"}]
 
     def captions(self) -> list[dict]:
         out = []
@@ -1035,7 +1083,7 @@ def check_film(film: dict, problems: list[str], fixes: list[str]) -> dict:
     if gaps and max(gaps) > 5.0:
         issues.append(f"a {max(gaps):.1f}s stretch has no action or cut")
     for sh in shots:
-        if sh["end"] - sh["start"] > 6:
+        if sh["end"] - sh["start"] > 5:
             issues.append(f"shot at {sh['start']}s lasts {sh['end'] - sh['start']:.1f}s")
     # Subjects must be inside the frame at the end of each shot.
     world = film["world"]

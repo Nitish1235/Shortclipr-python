@@ -311,6 +311,9 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
         if speaker and speaker not in bc:
             c.issue(f"beats[{i}].speaker: '{speaker}' is not in this beat's cast")
             speaker = None
+        intent = _s(raw.get("intent"), 240)
+        if not intent:
+            c.issue(f"beats[{i}].intent: name the subject that changes in this beat")
         beats.append({
             "role": c.enum(raw.get("role"), roles, "rising", f"beats[{i}].role"),
             "narration": text,
@@ -318,7 +321,7 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
             "cast": bc,
             "props": bp,
             "speaker": speaker,
-            "intent": _s(raw.get("intent"), 240),
+            "intent": intent,
         })
     lo, hi = beat_budget(duration, fmt)
     if not lo <= len(beats) <= hi:
@@ -593,6 +596,8 @@ def validate_choreography(data: Any, story: dict) -> tuple[list[dict], list[str]
             events.append(ev)
         if not events:
             c.issue(f"{w}.events: add at least one visible action")
+        elif not any(e["do"] not in ("feel", "face", "label") for e in events):
+            c.issue(f"{w}.events: a feeling is not a visible change; move, act on, or change the subject")
         events.sort(key=lambda x: x["at"])
 
         expect = []
