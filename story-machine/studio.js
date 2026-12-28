@@ -246,9 +246,11 @@
     heroCards.forEach(item => {
       const asset = media.find(entry => entry.slot === item.card.dataset.heroCardSlot && entry.mediaUrl);
       const url = asset ? asset.mediaUrl : '';
-      item.title.textContent = asset?.title || item.defaultTitle;
+      // Never show an internal placement name on the public card.
+      const title = /^hero (left|right) video \d$/i.test(asset?.title || '') ? '' : asset?.title;
+      item.title.textContent = title || item.defaultTitle;
       item.caption.textContent = asset?.caption || item.defaultCaption;
-      item.card.setAttribute('aria-label', asset?.title || item.defaultLabel);
+      item.card.setAttribute('aria-label', title || item.defaultLabel);
       // Keep a playing video running when the same media is reloaded on focus.
       if (url === item.url) return;
       item.url = url;
