@@ -135,6 +135,7 @@ _CRAFT_REFERENCE_SNIPPET = """
 STUDIO 2D ANIMATION CRAFT (BOLD, LUMINOUS, LIVING CINEMA — NEVER TINY DOTS IN AN EMPTY VOID!):
 1. BOLD HERO PRESENCE & LUMINOUS FIGURE-GROUND CONTRAST:
    - Hero subjects MUST command the mobile frame (340-480px wide/tall at scale 1.0 — immediately readable at phone size!). NEVER draw timid 80px objects lost in 85% empty dark fog!
+   - A full frame is a place: far plane, midground landmark, and a near edge. The hero is not alone on a gradient. Keep the highest contrast on the hero. Put texture and smaller shapes at the frame edges. Leave a quiet pool around the subject so the action reads. A close-up, extreme close-up, or macro fills the frame with the subject.
    - Paint rich high-contrast hero forms: vivid saturated base fills, bright luminous rim highlights (`#fff7d6` / `#ffffff` at 0.65-0.90 alpha), strong specular glow (`ShortcliprStyles.glow`), deep shadow planes, and clear silhouette separation from the atmospheric backdrop.
 2. CONTRAST & RESTRAINT IN MOTION:
    - Keep 75% of motion smooth, weighted, and deliberate (`MotionFX.glide`, `MotionFX.popIn`, `MotionFX.breathe`, `MotionFX.focusDim`, `MotionFX.staggerProgress`, gentle `cameraRig` drift).
@@ -1339,7 +1340,8 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             "(or `StudioKit.roomBackdrop(g, env, t, theme)` for `cartoon_world`), then build 3 distinct parallax depth planes driven by `opts.panX || 0` and `opts.panY || 0`: "
             "(a) luminous far sky/atmosphere + soft volumetric light beams (`ShortcliprStyles.lightBeam`), "
             "(b) sculpted curved midground landmarks, terrain, architecture, or structural silhouettes matching the topic (NEVER crude flat rectangles!), "
-            "(c) subtle foreground framing silhouettes + living drifting motes (`ShortcliprStyles.particles`).\n"
+            "(c) near framing silhouettes at the frame edges, kept clear of the hero's standing area, + living drifting motes (`ShortcliprStyles.particles`). "
+            "The backdrop must read as this place even before the hero is drawn. A flat gradient, a few dots, or an empty fog is not enough.\n"
             "3. LUMINOUS READABILITY & PERFORMANCE: Cache static custom layers with `Motion.sprite('env_<id>_static', { x: 0, y: 0, w: env.W, h: env.H }, env.k, (sg) => { ... }).draw(g)` "
             "and animate living light/particles live on top! Keep high figure-ground contrast so foreground subjects pop vividly.\n"
             "4. PURE BACKDROP ONLY: NEVER call `StudioKit.titleBanner`, `StudioKit.studioCard`, `calloutLabel`, `cutawayLens`, `compareBars`, `flowNode`, or `fillText` inside `drawEnv_*`, and do not draw characters, symbols, or the film's recurring props there.\n"
@@ -1490,6 +1492,9 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             "Use the shared `drawEnv_*`, `drawChar_*`, and `drawProp_*` functions given for this shot exactly as directed, and never redraw those subjects yourself.\n"
             "1. DRAW WHAT THE LINE IS ABOUT: Start with `drawEnv_<id>`, then draw the specific subjects and physical objects from `VISUAL_PROOF`. "
             "Follow ONLY the `LAYOUT RECIPE` given for this shot. Do not add diagram widgets, lenses, cards, arrows, or icons that the recipe does not ask for.\n"
+            "   - FULL FRAME: After the backdrop, the place must still be readable. Draw the listed scene objects and supporting props so the hero is not alone. "
+            "On scene layouts, a near edge may overlap the frame corners. On diagram layouts, keep labels, chart edges, and panel borders fully clear. "
+            "A close-up, extreme close-up, or macro fills the frame with the subject. Keep faces and the hero unobstructed. Do not fill the quiet center with decoration.\n"
             "   - Represent ideas with recognizable things: people, places, bodies, tools, nature, machines. "
             "NEVER use generic symbols (check marks, crosses, equals signs, question marks, floating arrows, empty circles or rings) as the main visual or as decoration.\n"
             "2. FRAMING:\n"
@@ -1516,10 +1521,10 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
         )
 
         layout_recipes = {
-            "story_scene": "Stage a film scene: the characters act in this place with the physical objects the story needs. No diagram widgets, lenses, cards, or symbols.",
-            "character_moment": "Focus on the character's reaction or exchange. Add only physical objects that belong in the moment. No diagram widgets, lenses, cards, or symbols.",
-            "illustrated_scene": "Illustrate the concrete scene or physical process itself with detailed objects. No diagram widgets or lenses.",
-            "object_showcase": "Draw one large, detailed physical object and animate its real parts. A `calloutLabel` is allowed only for ON_SCREEN_LABELS.",
+            "story_scene": "Stage a film scene: the characters act in this place with the physical objects the story needs. Show the ground, a landmark behind them, and a near framing edge. No diagram widgets, lenses, cards, or symbols.",
+            "character_moment": "Focus on the character's reaction or exchange. Add the physical objects that belong in the moment, and keep the place visible behind them. No diagram widgets, lenses, cards, or symbols.",
+            "illustrated_scene": "Illustrate the concrete scene or physical process itself with detailed objects in a real place: far plane, the process in the middle, and a near edge. No diagram widgets or lenses.",
+            "object_showcase": "Draw one large, detailed physical object and animate its real parts, sitting in its place with a ground or surface and something behind it. A `calloutLabel` is allowed only for ON_SCREEN_LABELS.",
             "character_explainer": "Place the character on one side and one concrete explanatory object beside them, with clear space between. Nothing may overlap the character.",
             "labeled_cutaway": f"Show the inside of a physical thing with `StudioKit.cutawayLens(g, {round(W*0.5)}, {round(H*0.47)}, {round(min(W, H)*0.32)}, (g, R) => {{ ... }}, {{ rimColor, bg, label, progress }})`. Inside the callback `(0, 0)` is the lens center; fit the interior within `±0.86 * R`. Place optional `calloutLabel` badges beside it.",
             "zoom_reveal": f"Show the whole object and a magnified `StudioKit.cutawayLens(g, x, y, {round(min(W, H)*0.22)}, (g, R) => {{ ... }}, {{ rimColor, bg, progress }})` beside it without covering it.",

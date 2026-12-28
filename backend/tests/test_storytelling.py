@@ -129,3 +129,51 @@ class StorytellingTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("CHARACTERS ARE OPTIONAL", system)
         self.assertIn("Never add a generic presenter", system)
         self.assertIn("each beat is bigger, closer, or more surprising", system)
+
+    async def test_planner_stages_a_full_frame(self):
+        planner = DeepSeekStoryPlanner.__new__(DeepSeekStoryPlanner)
+        planner._json_completion = AsyncMock(return_value={
+            "title": "Wi-Fi",
+            "content_mode": "explainer",
+            "beats": [{"text": "A signal leaves the router.", "trigger_word": "signal", "visual_proof": "A router"}] * 4,
+        })
+        await planner._plan_creative_direction(
+            brief="How Wi-Fi reaches your phone", duration=15, language="en", aspect_ratio="9:16", target_shots=4,
+            min_words=32, max_words=36, requested_voice_id="ai_auto", explicit_style=None, optional_hint="",
+        )
+        system = planner._json_completion.await_args.kwargs["system_prompt"]
+        self.assertIn("STAGE A FULL FRAME", system)
+        self.assertIn("lone subject on a blank color field", system)
+
+        planner._json_completion = AsyncMock(return_value={"visual_bible": {"environments": []}, "scenes": []})
+        try:
+            await planner._plan_animation_blueprint(
+                brief="How Wi-Fi reaches your phone",
+                creative={
+                    "title": "Wi-Fi", "content_mode": "explainer", "style_id": "cinematic-editorial",
+                    "visual_language": "cosmos", "style_notes": "", "core_premise": "A signal travels",
+                    "visual_metaphor": "radio waves", "motion_personality": {}, "visual_direction": {},
+                    "beats": [{"index": 0, "text": "A signal leaves the router.", "trigger_word": "signal"}],
+                },
+                aspect_ratio="9:16", duration=15, total_frames=450,
+            )
+        except Exception:
+            pass
+        blueprint = planner._json_completion.await_args.kwargs.get("system_prompt", "")
+        self.assertIn("FULL FRAME", blueprint)
+        self.assertIn("A gradient with no shapes is not a place", blueprint)
+        self.assertIn("Keep `start_state` to who is where", blueprint)
+        self.assertIn("fills the frame with the subject", blueprint)
+        self.assertIn("`macro` fills the frame with the subject", blueprint)
+
+    def test_shot_rules_keep_diagrams_and_closeups_clear(self):
+        from app.services.deepseek_animation import DeepSeekAnimationCompiler
+        source = __import__("inspect").getsource(DeepSeekAnimationCompiler._compile_two_stage)
+        self.assertIn("On diagram layouts, keep labels, chart edges, and panel borders fully clear", source)
+        self.assertIn("A close-up, extreme close-up, or macro fills the frame with the subject", source)
+
+    def test_2d_craft_keeps_the_hero_in_a_place(self):
+        from app.services.deepseek_animation import _CRAFT_REFERENCE_SNIPPET
+        self.assertIn("A full frame is a place", _CRAFT_REFERENCE_SNIPPET)
+        self.assertIn("highest contrast on the hero", _CRAFT_REFERENCE_SNIPPET)
+        self.assertIn("A close-up, extreme close-up, or macro fills the frame with the subject", _CRAFT_REFERENCE_SNIPPET)
