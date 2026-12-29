@@ -23,7 +23,7 @@ Each model stage is validated. Problems are sent back once for repair, and the r
 - `aliases.py`: common alternate names for sets, shots, poses and actions.
 - `picture.py`: reads actions from a line and spots repeated pictures.
 - `compiler.py`: the film compiler and rule checks.
-- `palette.py`: the colour systems. Each palette has a background base, a light of the opposite temperature, a hero colour that stands out against the set, one focus accent and a keyword colour. Palettes are picked by topic with seeded variety, checked for contrast and repaired when a custom colour clashes with the set.
+- `palette.py`: builds the compose palette from director-chosen hex colours (base, light, hero, focus, and supporting roles). Vocabulary presets exist for studio option previews only.
 - `composition.py`: validation of the scene composition and of each beat's `stage`.
 - `staging.py`: the compiler used for composed films. It lays out lanes and chambers, moves the cast through scrolling worlds, frames the camera around captions and overlays, and schedules block sound effects.
 - `rules.py`: the visual rule book. `vocabulary.json` holds `rules`: a camera choice for each beat role plus short camera, motion, colour and graphics rules. The prompts show them, and the compiler enforces the cheap ones (no repeated moves, rare snap zooms and dutch angles, following moving subjects, staggered actions, bystander reactions, distinct character colours).
@@ -37,7 +37,7 @@ Each model stage is validated. Problems are sent back once for repair, and the r
 ## Options
 
 The frontend stores options in `visual_style`:
-`Parallax Studio|format:story|look:storybook|palette:dusk_ember|story:auto|captions:on|sound:on`. `palette` is optional; without it a palette is chosen from the topic.
+`Parallax Studio|format:story|look:storybook|story:auto|captions:on|sound:on`. Colours are chosen by the director from the topic; legacy `palette:` tokens in old links are ignored.
 
 `story` is `auto`, `narrative`, `dialogue` or `montage`. Auto keeps a narrator unless the story needs characters to talk to each other, and may pick montage only for formats that allow it. A film never mixes modes. In dialogue mode every line is the character's own words. Tags such as "he is talking", "she said", reported speech, stage directions, and narrator framing are rejected and sent back for repair.
 

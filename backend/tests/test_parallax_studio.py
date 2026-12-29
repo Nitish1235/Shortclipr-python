@@ -115,7 +115,8 @@ def test_options_and_detection():
     assert is_parallax({"clip_type": CLIP_TYPE})
     assert not is_parallax({"clip_type": "Story"})
     o = parse_options("Parallax Studio|format:explainer|look:noir|captions:off|sound:on")
-    assert o == {"format": "explainer", "look": "noir", "palette": "auto", "story": "auto", "captions": False, "sound": True}
+    assert o == {"format": "explainer", "look": "noir", "story": "auto", "captions": False, "sound": True}
+    assert parse_options("Parallax Studio|palette:neon_grid") == parse_options("Parallax Studio")
     assert parse_options("Parallax Studio|format:bogus")["format"] == "auto"
     assert parse_options("Parallax Studio|story:dialogue")["story"] == "dialogue"
     assert parse_options("Parallax Studio|story:mixed")["story"] == "auto"
@@ -793,19 +794,21 @@ def composed(fmt, story_mode="narrative", comp=None, stages=None, aspect="9:16",
     return story, issues, film
 
 
-def test_palette_presets_are_cohesive():
+def test_model_colors_drive_compose_palette():
     from app.parallax_studio import palette
-    for name in VOCAB["palettes"]:
-        assert palette.problems(palette.system(name)) == [], name
-    assert palette.choose("a daily gym workout for muscle") == "dusk_ember"
-    fixed = palette.system("earth_cobalt", {"hero": "#8a5a34", "focus": "#8b5b35", "light": "#9a6a40"})
-    assert palette.problems(fixed) == [], fixed
-    story, _, film = composed("transformation", extra={"palette": "midnight_gold"})
-    assert story["composition"]["palette"]["name"] == "midnight_gold"
-    assert story["cast"][0]["pants"] == VOCAB["palettes"]["midnight_gold"]["hero"]  # overalls
-    assert film["compose"]["palette"]["focus"] == VOCAB["palettes"]["midnight_gold"]["focus"]
-    assert parse_options("Parallax Studio|palette:neon_grid")["palette"] == "neon_grid"
-    assert parse_options("Parallax Studio|palette:plaid")["palette"] == "auto"
+    model = {"base": "#1f2a4d", "light": "#ffb347", "hero": "#38a3ff", "focus": "#ff6b4a", "secondary": "#2ec4b6"}
+    built = palette.from_colors(model)
+    assert built["focus"] == "#ff6b4a"
+    assert built["hero"] == "#38a3ff"
+    story, _, film = composed(
+        "transformation",
+        comp={"colors": model, "layout": "single", "hero": "maya"},
+    )
+    assert story["composition"]["palette"]["focus"] == "#ff6b4a"
+    assert film["compose"]["palette"]["hero"] == "#38a3ff"
+    derived = palette.from_colors({"hero": "#336699", "focus": "#ffaa00"}, {"primary": "#112233", "accent": "#445566", "secondary": "#778899"})
+    assert derived["hero"] == "#336699"
+    assert derived["focus"] == "#ffaa00"
 
 
 def test_classic_films_stay_uncomposed():
@@ -1285,4 +1288,6 @@ def test_alignment_uses_beat_tags_and_palettes_vary():
               {"word": "z", "start": 6.0, "end": 7.0, "beat_index": 1}]
     words, _ = align_words(beats, stamps, 10)
     assert words[1][0]["s"] == 6.0
-    assert len({palette.choose("nothing matching", "story", s) for s in range(3)}) == 3
+    a = palette.from_colors({"hero": "#112233", "focus": "#aabbcc"})
+    b = palette.from_colors({"hero": "#445566", "focus": "#ddeeff"})
+    assert a["hero"] != b["hero"] and a["focus"] != b["focus"]

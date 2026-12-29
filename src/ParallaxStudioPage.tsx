@@ -37,19 +37,6 @@ const stories = [
   { id: 'montage', name: 'Montage', note: 'No voice. Short captions, motion and music carry the film.' },
 ]
 
-const palettes = [
-  { id: 'dusk_ember', name: 'Dusk ember', swatch: ['#3a5794', '#ffae5c', '#f4efe6', '#ff5a36'] },
-  { id: 'earth_cobalt', name: 'Earth and cobalt', swatch: ['#8a5a34', '#a9dcff', '#3d7bff', '#ffcf33'] },
-  { id: 'midnight_gold', name: 'Midnight gold', swatch: ['#1f2a4d', '#ffb347', '#38a3ff', '#ff6b4a'] },
-  { id: 'clinic_teal', name: 'Clinic teal', swatch: ['#2f6f86', '#ffd2b0', '#ff8a4c', '#ff4d6d'] },
-  { id: 'neon_grid', name: 'Neon grid', swatch: ['#2a2350', '#3fd0ff', '#ffb020', '#ff3d8b'] },
-  { id: 'sunlit_grove', name: 'Sunlit grove', swatch: ['#3f7448', '#fff0b0', '#ff6a4a', '#ffd23f'] },
-  { id: 'coral_sea', name: 'Coral sea', swatch: ['#1f6f9a', '#ffe0a0', '#ff6f59', '#ffe14d'] },
-  { id: 'citrus_ink', name: 'Citrus ink', swatch: ['#39414f', '#ffd166', '#3ecf8e', '#ff7a1a'] },
-  { id: 'rose_twilight', name: 'Rose twilight', swatch: ['#6a3f78', '#ffb36b', '#2ec4b6', '#ffd23f'] },
-  { id: 'sand_indigo', name: 'Sand indigo', swatch: ['#a07e52', '#b4e0ff', '#3f35d6', '#ff3b5c'] },
-]
-
 const looks = [
   { id: 'auto', name: 'Auto', swatch: ['#7c6cf0', '#f2a93b', '#4fb39a'] },
   { id: 'vivid_ink', name: 'Vivid ink', swatch: ['#3a5794', '#ffae5c', '#ff5a36'] },
@@ -69,9 +56,8 @@ const stages = [
   ['Render', 'Layered 2.5D scenes with music and sound effects.'],
 ]
 
-export function buildParallaxStyle(format: string, look: string, captions: boolean, sound: boolean, story = 'auto', palette = 'auto') {
-  const colour = palette === 'auto' ? '' : `|palette:${palette}`
-  return `${PARALLAX_CLIP_TYPE}|format:${format}|look:${look}${colour}|story:${story}|captions:${captions || story === 'montage' ? 'on' : 'off'}|sound:${sound ? 'on' : 'off'}`
+export function buildParallaxStyle(format: string, look: string, captions: boolean, sound: boolean, story = 'auto') {
+  return `${PARALLAX_CLIP_TYPE}|format:${format}|look:${look}|story:${story}|captions:${captions || story === 'montage' ? 'on' : 'off'}|sound:${sound ? 'on' : 'off'}`
 }
 
 export function describeParallaxStyle(raw: string) {
@@ -79,8 +65,7 @@ export function describeParallaxStyle(raw: string) {
   const format = formats.find(f => f.id === opts.format)?.name ?? 'Auto'
   const look = looks.find(l => l.id === opts.look)?.name ?? 'Auto'
   const story = stories.find(s => s.id === opts.story)?.name ?? 'Auto'
-  const palette = palettes.find(p => p.id === opts.palette)?.name
-  return `${format} format · ${look} look · ${palette ? `${palette} colours · ` : ''}${story} storytelling`
+  return `${format} format · ${look} look · ${story} storytelling`
 }
 
 function OptionPreview({ id, images, mix }: { id: string; images: Record<string, string>; mix: string[] }) {
@@ -96,16 +81,15 @@ const PENDING_DIRECTION = 'parallax.pendingDirection'
 
 function initialDirection() {
   const params = new URLSearchParams(location.search)
-  const fromLink = ['prompt', 'format', 'look', 'story', 'palette'].some(key => params.has(key))
+  const fromLink = ['prompt', 'format', 'look', 'story'].some(key => params.has(key))
   const saved = fromLink ? null : sessionStorage.getItem(PENDING_DIRECTION)
-  const [savedFormat, savedLook, savedStory, savedPalette] = saved?.split('|') ?? []
+  const [savedFormat, savedLook, savedStory] = saved?.split('|') ?? []
   const pick = (options: { id: string }[], value?: string | null) => options.find(o => o.id === value)?.id ?? 'auto'
   return {
     brief: (params.get('prompt')?.trim() || sessionStorage.getItem('parallax.pendingBrief') || '').slice(0, 1600),
     format: pick(formats, params.get('format') ?? savedFormat),
     look: pick(looks, params.get('look') ?? savedLook),
     story: pick(stories, params.get('story') ?? savedStory),
-    palette: pick(palettes, params.get('palette') ?? savedPalette),
   }
 }
 
@@ -124,7 +108,6 @@ export function ParallaxStudioPage({ voices, credits, user, onCreated, navigate,
   const [format, setFormat] = useState(initial.format)
   const [look, setLook] = useState(initial.look)
   const [story, setStory] = useState(initial.story)
-  const [palette, setPalette] = useState(initial.palette)
   const [formatGroup, setFormatGroup] = useState(() => groupOf(initial.format))
   const montage = story === 'montage'
   const [captions, setCaptions] = useState(true)
@@ -137,7 +120,7 @@ export function ParallaxStudioPage({ voices, credits, user, onCreated, navigate,
   const [error, setError] = useState('')
 
   const previews = useParallaxPreviews(look)
-  const style = buildParallaxStyle(format, look, captions, sound, story, palette)
+  const style = buildParallaxStyle(format, look, captions, sound, story)
   const cost = estimateCredits(PARALLAX_CLIP_TYPE, duration, style)
   const isFreePlan = user.plan.toLowerCase() === 'free'
   const needsUpgrade = isFreePlan || (user.subscriptionStatus !== undefined && user.subscriptionStatus !== 'active') || credits.remaining < cost
@@ -152,7 +135,7 @@ export function ParallaxStudioPage({ voices, credits, user, onCreated, navigate,
 
   function toPlans() {
     sessionStorage.setItem('parallax.pendingBrief', brief)
-    sessionStorage.setItem(PENDING_DIRECTION, `${format}|${look}|${story}|${palette}`)
+    sessionStorage.setItem(PENDING_DIRECTION, `${format}|${look}|${story}`)
     navigate('/studio/credits?intent=parallax')
   }
 
@@ -232,17 +215,6 @@ export function ParallaxStudioPage({ voices, credits, user, onCreated, navigate,
                     ? <OptionPreview id={l.id} images={previews.looks} mix={['storybook', 'bold_comic', 'noir', 'stickman']} />
                     : <i className="parallax-swatch" aria-hidden="true">{l.swatch.map(c => <em key={c} style={{ background: c }} />)}</i>}
                   <b>{l.name}</b>
-                </button>
-              ))}
-            </div>
-          </fieldset>
-          <fieldset className="parallax-field">
-            <legend>Colours <span className="parallax-legend-note">{palettes.find(p => p.id === palette)?.name ?? 'Picked from your topic'}</span></legend>
-            <div className="parallax-palettes">
-              <button type="button" aria-pressed={palette === 'auto'} className={`parallax-palette auto ${palette === 'auto' ? 'active' : ''}`} onClick={() => setPalette('auto')}>Auto</button>
-              {palettes.map(p => (
-                <button type="button" key={p.id} aria-pressed={palette === p.id} aria-label={p.name} title={p.name} className={`parallax-palette ${palette === p.id ? 'active' : ''}`} onClick={() => setPalette(p.id)}>
-                  {p.swatch.map(c => <i key={c} style={{ background: c }} />)}
                 </button>
               ))}
             </div>

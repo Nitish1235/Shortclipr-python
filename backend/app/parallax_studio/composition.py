@@ -70,9 +70,8 @@ def wanted(raw: dict, concept: dict, mode: str) -> bool:
         comp
         or defaults_for(fmt)
         or VOCAB["looks"].get(look, {}).get("lit")
-        or concept.get("palette")
         or mode == "montage"
-        or _dict(raw.get("palette")).get("preset")
+        or any(_hex(v, "") for v in _dict(comp.get("colors")).values())
     )
 
 
@@ -123,13 +122,8 @@ def validate(raw: dict, story: dict, concept: dict, c) -> None:
         default = pref.get(key, fallback) if src is r else fallback
         return c.enum(src.get(key), C[group], default, f"{where}.{key}", required=False)
 
-    locked = concept.get("palette")
-    pal_raw = _dict(raw.get("palette"))
-    topic = " ".join([concept.get("brief", ""), story.get("title", ""), story.get("logline", ""), concept.get("title", "")])
-    seed = concept.get("seed")
-    name = locked or c.enum(r.get("palette") or pal_raw.get("preset"), colors.PALETTES, colors.choose(topic, fmt, seed), f"{w}.palette", required=False)
-    over = _dict(r.get("colors")) if not locked else {}
-    system = colors.system(name, over)
+    model_colors = _dict(r.get("colors"))
+    system = colors.from_colors(model_colors, story.get("palette") or {})
 
     hero = _id(r.get("hero"), "")
     if hero not in everyone:
@@ -397,7 +391,6 @@ def validate(raw: dict, story: dict, concept: dict, c) -> None:
             comp["auto_lanes"] = guessed
 
     story["composition"] = comp
-    colors.apply_to_story(story, system, keep=bool(seed) and not locked)
     if layout == "split":
         for k, pane in enumerate(comp["panes"]):
             for m in story["cast"]:
