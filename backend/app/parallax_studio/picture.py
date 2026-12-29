@@ -323,3 +323,47 @@ def identity_issues(film: dict) -> list[str]:
         if ident.get("archetype") and not (ident.get("distinctive_features") or ident.get("must_keep")):
             out.append(f"actor '{aid}' identity '{ident['archetype']}' is missing distinctive_features/must_keep")
     return out
+
+
+def visual_balance_issues(film: dict) -> list[str]:
+    """Flag films that stay locked on characters without environment or object beats."""
+    shots = film.get("shots") or []
+    actors = film.get("actors") or {}
+    objects = film.get("objects") or {}
+    if len(shots) < 5 or not actors or not objects:
+        return []
+    out: list[str] = []
+    has_world_or_obj = any(sh.get("focus") == "all" or sh.get("focus") in objects for sh in shots)
+    if not has_world_or_obj:
+        out.append("visual balance: every shot focuses on a character; include environment ('all') or object/prop beats")
+    run_actor, run_len = None, 0
+    for sh in shots:
+        f = sh.get("focus")
+        if f in actors:
+            if f == run_actor:
+                run_len += 1
+            else:
+                run_actor, run_len = f, 1
+            if run_len == 4:
+                out.append(f"visual balance: 4 consecutive shots focus on '{f}'; cut to an object, cutaway, or wider environment view")
+        else:
+            run_actor, run_len = None, 0
+    return out
+
+
+def shot_rhythm_issues(film: dict) -> list[str]:
+    """Flag monotonous shot-scale runs that hurt short-form 2.5D retention."""
+    shots = film.get("shots") or []
+    if len(shots) < 4:
+        return []
+    out: list[str] = []
+    run_size, run_len = None, 0
+    for sh in shots:
+        sz = sh.get("size")
+        if sz and sz == run_size:
+            run_len += 1
+            if run_len == 4:
+                out.append(f"shot rhythm: 4 consecutive '{sz}' shots; vary scale (wide -> medium -> close/insert)")
+        else:
+            run_size, run_len = sz, 1
+    return out

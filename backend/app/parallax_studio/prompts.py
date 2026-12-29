@@ -375,6 +375,11 @@ Structure, in order: {" → ".join(fmt['structure'])}. The first beat is "hook" 
 
 SCRIPT RULES
 {length}
+- Short-form 2.5D craft (follow how top visual storytellers pace a clip):
+  - Visual reset every 2.5–3.5 seconds: each beat shifts at least two of scale, focus type (world / object / character), place/weather/time, prop state, or cutaway.
+  - Contrast & consequence: turn abstract points into visible scale contrast (tiny vs huge), before/after states, or outside-to-inside cutaways instead of plain talking.
+  - Let the camera reveal depth: use foreground framing, environmental motion, and layered reveals so the 2.5D parallax clearly reads.
+- Visual balance (do not make every beat character-focused): mix three kinds of beats across the film so the 2.5D world feels alive — (1) environment/world beats (wide scale, atmosphere, place or weather shifting), (2) object/mechanism beats (a key prop, clue, or cutaway changing on its own; omit characters when they are not needed), and (3) character beats (acting, reaction, or choice). In non-dialogue films, avoid keeping a character as the sole subject for 3 beats in a row.
 - The next beat shows the next moment of the story. Do not repeat the previous picture. Change the place, who is present, which object is in play, or what that object is doing. Never keep the same set, cast and props for three beats in a row.
 - Name the one subject the viewer should watch in "intent": the character or object that changes in this beat and how.
 - Give every beat a "change": {{"subject":"id in this beat","action":"one action","target":"another id in this beat or null"}}. A character subject takes a character action or a pose; a prop subject takes a prop action. Vary the subject from beat to beat.
@@ -598,7 +603,9 @@ Plan coverage for each run of beats in the same set as one sequence. Use these p
 - One shot per beat; add a second shot only when the beat is longer than 3.5 seconds and the cut reveals something.
 - Camera motion does not advance the story. Each beat must change the subject: the object moves, opens, grows, breaks, appears, or the character acts on it. A feeling or a new camera move is not enough.
 - Focus the character or object that changes in this beat. The next beat shows the next story moment, not the same pose with a new camera move.
-- Do not repeat the same size and focus within the next three shots. Use "all" only for an opening or a rare group view.
+- Do not repeat the same size and focus within the next three shots. Use "all" for opening reveals, new-set establishing views, scale/weather shifts, and group moments so the environment carries its share of the story.
+- Shot-scale rhythm (wide → medium → close/insert): alternate framing sizes so the film breathes and keeps retention. Never hold 3+ consecutive shots at the exact same shot size (e.g., medium → medium → medium).
+- Balance shot focus across the film: alternate between environment ("all"), key objects/props (insert or close-up on the changing object), and characters. Do not focus solely on characters for 3+ beats in a row when a prop, place, or cutaway can tell the beat better.
 - No shot may hold the same picture for more than 4 seconds. If a beat runs longer, cut to the next change.
 - Open a new set on wide or full. Use close for emotion and insert for a prop detail.
 - The first shot of the film must move.
@@ -640,7 +647,7 @@ Optionally state what must be true at the end of the beat: {{"id":"flask","state
 
 Return:
 {{"beats":[{{"blocking":[{{"id":"maya","mark":"left","depth":"middle","on":null,"hidden":false}}],
-"shots":[{{"at":"first word","size":"wide","focus":"maya","move":"push_in","angle":"eye","transition":"cut"}}],
+"shots":[{{"at":"first word","size":"wide","focus":"all","move":"push_in","angle":"eye","transition":"cut"}}],
 "events":[{{"at":"grabbed","actor":"maya","do":"pick_up","target":"flask","to":null,"value":null}}],
 "expect":[{{"id":"flask","state":"held_by:maya"}}]{staging_field}}}]}}"""
     bible = {

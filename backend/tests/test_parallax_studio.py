@@ -1208,9 +1208,9 @@ def test_new_physical_actions_compile():
     story, _ = validate_story(raw, concept, 20)
     acts = [("ride", "bike"), ("push", "table"), ("inspect", "seed"), ("swim", None), ("climb", None), ("workout", None)]
     choreo, issues = validate_choreography({"beats": [
-        {"shots": [{"size": "medium", "focus": "maya", "move": "drift"}],
+        {"shots": [{"size": ("wide", "medium", "close")[i % 3], "focus": tg or "maya", "move": "drift"}],
          "events": [{"at": 0, "actor": "maya", "do": do, "target": tg, "to": "right" if tg else None}]}
-        for do, tg in acts]}, story)
+        for i, (do, tg) in enumerate(acts)]}, story)
     assert issues == []
     film = compile_film(story, choreo, timestamps(story), 20, "9:16", 8, OPTS)
     assert any(e["k"] == "move" for e in film["objects"]["bike"]["events"])

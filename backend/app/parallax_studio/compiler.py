@@ -22,8 +22,10 @@ from .picture import (
     occlusion_issues,
     repeated_pictures,
     same_camera,
+    shot_rhythm_issues,
     technique_issues,
     verbs_in,
+    visual_balance_issues,
 )
 from .schema import covers_change, norm_word, tokenize
 
@@ -1564,6 +1566,8 @@ def check_film(film: dict, problems: list[str], fixes: list[str]) -> dict:
     issues += occlusion_issues(film)
     issues += identity_issues(film)
     issues += technique_issues(film, VOCAB)
+    issues += visual_balance_issues(film)
+    issues += shot_rhythm_issues(film)
     return {"issues": issues, "fixes": fixes, "score": max(0, 100 - 8 * len(issues))}
 
 
