@@ -63,18 +63,35 @@ def warmth(c: str) -> float:
     return r - b
 
 
-def choose(topic: str, fmt: str = "") -> str:
+FORMAT_DEFAULT = {"parallel": "midnight_gold", "what_if": "earth_cobalt", "how_it_works": "neon_grid",
+                  "comparison": "clinic_teal", "history": "sand_indigo", "promo": "citrus_ink"}
+NEIGHBOURS = {"dusk_ember": ("rose_twilight", "sand_indigo"), "earth_cobalt": ("sand_indigo", "sunlit_grove"),
+              "midnight_gold": ("rose_twilight", "neon_grid"), "clinic_teal": ("coral_sea", "citrus_ink"),
+              "neon_grid": ("midnight_gold", "clinic_teal"), "sunlit_grove": ("citrus_ink", "earth_cobalt"),
+              "coral_sea": ("citrus_ink", "clinic_teal"), "citrus_ink": ("coral_sea", "sunlit_grove"),
+              "rose_twilight": ("dusk_ember", "midnight_gold"), "sand_indigo": ("earth_cobalt", "dusk_ember")}
+
+
+def choose(topic: str, fmt: str = "", seed: int | None = None) -> str:
     """Pick the preset whose topics best match the brief."""
     words = [w for w in re.findall(r"[a-z]+", topic.lower())]
     best, score = "dusk_ember", 0
+    scores = {}
     for name, p in PALETTES.items():
         keys = p["topics"].split()
         n = sum(1 for w in words for k in keys if w == k or (len(k) > 4 and w.startswith(k)))
+        scores[name] = n
         if n > score:
             best, score = name, n
+    if seed is not None:
+        # Several fitting presets take turns from film to film.
+        fits = [k for k, n in scores.items() if n and n >= score / 2]
+        if len(fits) < 2:
+            near = NEIGHBOURS.get(FORMAT_DEFAULT.get(fmt, "dusk_ember") if not score else best, ())
+            fits = [*(fits or [FORMAT_DEFAULT.get(fmt, "dusk_ember")]), *near]
+        return fits[seed % len(fits)]
     if score == 0:
-        best = {"parallel": "midnight_gold", "what_if": "earth_cobalt", "how_it_works": "neon_grid",
-                "comparison": "clinic_teal", "history": "sand_indigo", "promo": "citrus_ink"}.get(fmt, best)
+        best = FORMAT_DEFAULT.get(fmt, best)
     return best
 
 
@@ -146,7 +163,12 @@ def system(name: str, overrides: dict | None = None) -> dict:
     return out
 
 
-def apply_to_story(story: dict, p: dict) -> None:
+def _stands_out(c: str, p: dict) -> bool:
+    return hsv(c)[1] >= 0.25 and (contrast(c, p["base"]) >= LIMITS["min_contrast"] or hue_gap(c, p["base"]) >= LIMITS["hue_gap"] * 1.5) \
+        and hue_gap(c, p["focus"]) >= LIMITS["focus_gap"]
+
+
+def apply_to_story(story: dict, p: dict, keep: bool = False) -> None:
     """Bring the cast, sets and props into the colour system."""
     bh, _, _ = hsv(p["base"])
     focus = p["focus"]
@@ -157,6 +179,9 @@ def apply_to_story(story: dict, p: dict) -> None:
     identity = [p["secondary"], from_hsv((hsv(p["hero"])[0] + 0.33) % 1, 0.6, 0.85), from_hsv((bh + 0.62) % 1, 0.55, 0.8)]
     for m in story["cast"]:
         if m["id"] == protagonist:
+            lead = m["pants"] if m.get("outfit") == "overalls" else m["shirt"]
+            if keep and _stands_out(lead, p):
+                continue
             m["shirt"] = p["hero"]
             m["accent"] = p["secondary"]
             m["pants"] = mix(p["shade"], "#5a6070", 0.35)
@@ -164,6 +189,8 @@ def apply_to_story(story: dict, p: dict) -> None:
                 # Overalls cover most of the body, so they carry the identity colour.
                 m["pants"], m["shirt"] = p["hero"], mix(p["light"], "#fff6e8", 0.6)
     for i, m in enumerate(others):
+        if keep and _stands_out(m["shirt"], p):
+            continue
         c = identity[i % len(identity)]
         if hue_gap(c, focus) < LIMITS["focus_gap"]:
             c = from_hsv((hsv(focus)[0] + 0.3 + 0.2 * i) % 1, 0.55, 0.8)

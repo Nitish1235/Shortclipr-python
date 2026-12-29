@@ -4,23 +4,26 @@ A data-driven 2.5D animation engine. Projects with `clip_type` set to `Parallax 
 
 ## Flow
 
-1. **Concept**: three ideas are proposed and one is chosen.
-2. **Director**: writes the cast, sets, props, palette, scene composition and a beat-by-beat script. The film is a narrator's story, characters talking to each other, or a silent montage.
-3. **Editor**: rewrites the spoken lines and scores them. A weak hook, a missing turn, an ending that does not answer the opening, or a mix of narration and dialogue is sent back.
-4. **Voice and props**: a montage film skips voice recording and is timed to the music beat. Otherwise spoken lines are recorded one beat at a time with the shared Deepgram voices, with a pause before the turn and the payoff, while custom props are designed as named parts. A narrative film uses one narrator. A dialogue film gives each speaking character a distinct voice when AI Auto is on; a chosen voice reads every line.
-5. **Choreographer**: plans blocking, camera coverage and actions anchored to words, and times the composition blocks.
-6. **Compiler**: resolves timing, layout, world state, camera, captions and sound cues, then runs rule checks.
-7. **Renderer**: draws the film with a depth camera in headless Chromium and encodes it with FFmpeg.
+1. **Concept**: three ideas are proposed and one is chosen, nudged by a seeded tone and angle.
+2. **Writer**: writes the story freely in a few scenes. Montage films skip this stage.
+3. **Director**: maps that story onto the cast, sets, props, palette, scene composition and beats. The film is a narrator's story, characters talking to each other, or a silent montage.
+4. **Critic and editor**: a separate critic scores the script. A dull or arc-less story is redrafted once. The editor then rewrites the lines against that critique and keeps each line tied to what the beat shows.
+5. **Voice and props**: a montage film skips voice recording and is timed to the music beat. Otherwise spoken lines are recorded with the shared Deepgram voices. Narration is voiced in continuous runs, dialogue one line at a time, and both pause before the turn and the payoff, while custom props are designed as named parts. A narrative film uses one narrator. A dialogue film gives each speaking character a distinct voice when AI Auto is on; a chosen voice reads every line.
+6. **Choreographer**: plans blocking, camera coverage and actions anchored to words, and times the composition blocks.
+7. **Compiler**: resolves timing, layout, world state, camera, captions and sound cues. It acts out each beat's `change`, varies repeated framing, and then runs rule checks, including a check for repeated pictures.
+8. **Renderer**: draws the film with a depth camera in headless Chromium and encodes it with FFmpeg.
 
-Each model stage is validated. Problems are sent back once for repair, and the repair is kept only when it has fewer problems.
+Each model stage is validated. Problems are sent back once for repair, and the repair is kept only when its problems weigh less.
 
 ## Files
 
 - `vocabulary.json`: every allowed value, shared by prompts, validation, compiler and runtime.
 - `prompts.py`: the prompt stages.
 - `schema.py`: validation and normalization.
+- `aliases.py`: common alternate names for sets, shots, poses and actions.
+- `picture.py`: reads actions from a line and spots repeated pictures.
 - `compiler.py`: the film compiler and rule checks.
-- `palette.py`: the colour systems. Each palette has a background base, a light of the opposite temperature, a hero colour that stands out against the set, one focus accent and a keyword colour. Palettes are picked by topic, checked for contrast and repaired when a custom colour clashes with the set.
+- `palette.py`: the colour systems. Each palette has a background base, a light of the opposite temperature, a hero colour that stands out against the set, one focus accent and a keyword colour. Palettes are picked by topic with seeded variety, checked for contrast and repaired when a custom colour clashes with the set.
 - `composition.py`: validation of the scene composition and of each beat's `stage`.
 - `staging.py`: the compiler used for composed films. It lays out lanes and chambers, moves the cast through scrolling worlds, frames the camera around captions and overlays, and schedules block sound effects.
 - `rules.py`: the visual rule book. `vocabulary.json` holds `rules`: a camera choice for each beat role plus short camera, motion, colour and graphics rules. The prompts show them, and the compiler enforces the cheap ones (no repeated moves, rare snap zooms and dutch angles, following moving subjects, staggered actions, bystander reactions, distinct character colours).
@@ -50,7 +53,7 @@ The `vivid_ink` look uses thick outlines with the palette lighting. The `stickma
 
 Every format shares one set of reusable blocks. New films describe them in `composition` and in each beat's `stage`. The director enables only the blocks a topic needs. Classic formats without blocks keep the original rendering path.
 
-- **Layout**: `single`, `split` (two panes with tags, tints and their own captions; stacked on 9:16 and 1:1, side by side on 16:9) or `lanes` (two stacked paths where a character can cross over).
+- **Layout**: `single`, `split` (two panes with tags, tints and their own captions, poses and framing; stacked on 9:16 and 1:1, side by side on 16:9) or `lanes` (two stacked paths where a character can cross over).
 - **World**: `open` or `section`. A section world slices the ground open in one of six materials and reveals rooms, tunnels, caves or vaults as the story reaches them.
 - **Travel**: `scroll` moves the cast and camera through an extended world.
 - **Lighting**: `soft`, `contrast` or `glow`, with light pools, rim light and a palette grade.

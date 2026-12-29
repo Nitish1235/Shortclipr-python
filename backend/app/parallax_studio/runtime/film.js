@@ -83,7 +83,7 @@
   }
 
   // ---- tracks ----
-  const ONE_SHOT = { jump: 0.9, throw: 0.9, reach: 1.0, bow: 1.1, give: 0.6, pick_up: 1.0, put_down: 1.0 };
+  const ONE_SHOT = { strike: 1.1, eat: 1.4, jump: 0.9, throw: 0.9, reach: 1.0, bow: 1.1, give: 0.6, pick_up: 1.0, put_down: 1.0 };
   function evalActor(film, id, t) {
     const tr = film.actors[id];
     const spec = film.castById[id];
@@ -139,6 +139,8 @@
     st.emoName = emoName; st.emoFrom = emoFrom; st.emoMix = smooth(seg(t, emoT, emoT + 0.3));
     st.emo = P.blendEmotion(P.emotion(emoFrom || emoName), P.emotion(emoName), st.emoMix);
     if (poseName === 'cheer') st.air = Math.abs(Math.sin(t * 6)) * 8;
+    if (poseName === 'swim') st.air += 60 + Math.sin(t * 4) * 10;
+    if (poseName === 'workout') st.air += Math.abs(Math.sin(t * 5)) * 14;
     if (poseName === 'angry') st.x += Math.sin(t * 40) * 1.5;
     if (poseName === 'scared') st.x += Math.sin(t * 50) * 2;
     if (poseName === 'surprised' && dt < 0.3) st.air = Math.sin((dt / 0.3) * Math.PI) * 18;
@@ -177,11 +179,11 @@
         case 'bounce': if (u < 1) st.lift += Math.abs(Math.sin(u * Math.PI * 3)) * 60 * (1 - u); break;
         case 'float': st.lift = lerp(st.lift, e.lift ?? 160, out(u)) + (u >= 1 ? Math.sin(t * 2) * 10 : 0); break;
         case 'fall': st.lift = lerp(st.lift, 0, P.in(u)); if (u >= 1 && dt < d + 0.2) st.scale *= 1 + Math.sin(((dt - d) / 0.2) * Math.PI) * 0.06; break;
-        case 'glow': st.glow = out(u); break;
+        case 'glow': st.glow = st.glow >= 0.99 ? (u < 1 ? 1 - 0.6 * Math.sin(u * Math.PI) : 1) : out(u); break;
         case 'activate': st.on = lerp(st.on, 1, out(u)); break;
         case 'deactivate': st.on = lerp(st.on, 0, out(u)); st.glow = lerp(st.glow, 0, out(u)); break;
         case 'break': st.broken = out(u); break;
-        case 'fill': st.fill = lerp(st.fill, 1, inOut(u)); break;
+        case 'fill': st.fill = lerp(st.fill, 1, inOut(u)); st.fillK = lerp(st.fillK || 0, 1, inOut(u)); break;
         case 'pulse': if (u < 1) st.scale *= 1 + Math.sin(u * Math.PI * 2) * 0.12; break;
         case 'wobble': if (u < 1) st.rot += Math.sin(dt * 18) * 0.15 * (1 - u); break;
         case 'held': st.held = e.on; if (!e.on && e.x !== undefined) { st.x = e.x; st.y = e.y; st.s = e.s; st.lift = e.lift || 0; } break;

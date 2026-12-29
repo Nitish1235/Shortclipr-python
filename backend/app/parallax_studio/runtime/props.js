@@ -168,6 +168,11 @@
     }
   }
 
+  // Props drawn without their own on or fill state get a visible response here.
+  const OWN_ON = new Set('phone laptop computer screen tv cup gift box lightbulb gear wheel door house rocket robot_arm lock chest factory lamp pipe speaker'.split(' '));
+  const OWN_FILL = new Set('bottle flask plant flower battery chart hourglass'.split(' '));
+  const STILL = new Set(['table', 'desk', 'counter', 'chair', 'sofa', 'bed', 'shelf']);
+
   function draw(g, prop, x, y, size, s) {
     g.save();
     g.translate(x, y);
@@ -175,8 +180,29 @@
     g.scale(k * (s.flip || 1), k);
     const prevInk = P.look.ink;
     P.look.ink = prevInk / Math.max(0.6, k) * 0.9;
-    if (prop.kind === 'custom' && prop.parts && prop.parts.length) custom(g, prop, s);
-    else (D[prop.kind] || D.box)(g, prop.color, prop.accent, s);
+    const custom_ = prop.kind === 'custom' && prop.parts && prop.parts.length;
+    const on = s.on || 0, fillK = s.fillK || 0;
+    const moves = on > 0.01 && !OWN_ON.has(prop.kind);
+    const fills = fillK > 0.01 && !OWN_FILL.has(prop.kind);
+    if (moves) P.glow(g, 0, -50, 80, prop.accent, 0.45 * on);
+    g.save();
+    if (moves && !STILL.has(prop.kind) && prop.cls !== 'large' && prop.cls !== 'furniture') {
+      g.translate(0, -50); g.rotate(Math.sin((s.t || 0) * 7) * 0.06 * on);
+      const q = 1 + 0.08 * on; g.scale(q, q); g.translate(0, 50);
+    }
+    if (fills) g.scale(0.92 + 0.16 * fillK, 0.8 + 0.3 * fillK);
+    const lit = (hex) => (moves || fills) ? P.mix(hex, '#fff3c4', 0.22 * Math.max(moves ? on : 0, fills ? fillK : 0)) : hex;
+    if (custom_) {
+      custom(g, (moves || fills) ? { ...prop, parts: prop.parts.map((p) => ({ ...p, color: lit(p.color) })) } : prop, s);
+    } else (D[prop.kind] || D.box)(g, lit(prop.color), lit(prop.accent), s);
+    g.restore();
+    if (moves) {
+      for (let i = 0; i < 3; i++) {
+        const a = (s.t || 0) * 3 + i * 2.1;
+        P.disc(g, Math.cos(a) * 58, -50 + Math.sin(a) * 50, 5 * on, prop.accent);
+      }
+    }
+    if (fills && fillK < 1) rect(g, -40, 6, 80 * fillK, 8, 4, prop.accent, { ink: 0 });
     P.look.ink = prevInk;
     g.restore();
   }

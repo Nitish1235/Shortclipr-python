@@ -320,7 +320,11 @@
     "hospital": "indoor",
     "stage": "indoor",
     "studio": "indoor",
-    "cave": "indoor"
+    "cave": "indoor",
+    "farm": "outdoor",
+    "harbor": "outdoor",
+    "gym": "indoor",
+    "library": "indoor"
   },
   "times": [
     "dawn",
@@ -459,7 +463,16 @@
     "hands_on_head": "clutching the head in dismay",
     "look_around": "looking around the room",
     "sit_floor": "sitting cross-legged on the floor",
-    "pull": "pulling something toward oneself"
+    "pull": "pulling something toward oneself",
+    "carry": "both arms holding something in front",
+    "strike": "a forceful hit or swing",
+    "eat": "bringing food or drink to the mouth",
+    "lift": "lifting something overhead",
+    "workout": "exercising in place",
+    "inspect": "leaning in to look closely",
+    "climb": "climbing hand over hand",
+    "swim": "swimming strokes",
+    "hug": "arms wrapped around someone"
   },
   "emotions": [
     "neutral",
@@ -724,6 +737,9 @@
     "give": "hand the held prop to `target` character",
     "throw": "throw the held prop toward `target` or the mark in `to`",
     "sit_on": "walk to `target` seat and sit",
+    "ride": "get on `target` vehicle and travel with it toward the mark in `to`",
+    "push": "walk to `target` prop and push it along toward the mark in `to`",
+    "inspect": "walk to `target` prop and look at it closely",
     "use": "reach out and activate `target` prop"
   },
   "seats": {

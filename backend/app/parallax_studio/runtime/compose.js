@@ -72,6 +72,7 @@
         const ps = (shot.panes || [])[i] || { caption: '', state: 'calm' };
         const v = pv.v, pg = pv.c.getContext('2d');
         v.paneState = ps.state;
+        v.panePose = ps.pose; v.panePoseAt = beatStart(film, shot); v.paneAuto = !!ps.auto;
         v.faces = [];
         pg.setTransform(1, 0, 0, 1, 0, 0); pg.globalAlpha = 1;
         if (useCut) cutaway(film, pg, v.width, v.height, useCut, t, useCut.states[i] || useCut.state, pane.color);
@@ -120,13 +121,29 @@
     if (m[v.paneIndex]) return m[v.paneIndex];
     const at = Math.min(src.end - 0.01, src.start + Math.min(1, (src.end - src.start) / 2));
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    const ps = (src.panes || [])[v.paneIndex] || {};
+    const framing = ps.frame || 'wide';
+    const whole = [...vs.cast, ...vs.props];
+    // Tighter pane framings centre on one subject, skipping idle furniture.
+    let solo = null;
+    if (framing !== 'wide') {
+      const shown = whole.filter((id) => {
+        if (v.castById[id]) return P.film.evalActor(v, id, at).vis >= 0.5;
+        const s = P.film.evalProp(v, id, at);
+        return !s.held && s.size >= 1;
+      });
+      const live = shown.filter((id) => (v.propsById[id] || {}).cls !== 'furniture');
+      solo = shown.includes(ps.focus) ? ps.focus : [live.find((id) => id === v.compose.hero), live.find((id) => v.castById[id]), live[0]].find(Boolean);
+    }
     for (const id of vs.cast) {
+      if (solo && id !== solo) continue;
       const s = P.film.evalActor(v, id, at);
       if (s.vis < 0.5) continue;
       const h = P.characters.height(v.castById[id]) * s.s * v.castById[id].scale * 1.08;
       x0 = Math.min(x0, s.x - 110 * s.s); x1 = Math.max(x1, s.x + 110 * s.s); y0 = Math.min(y0, s.y - h); y1 = Math.max(y1, s.y);
     }
     for (const id of vs.props) {
+      if (solo && id !== solo) continue;
       const s = P.film.evalProp(v, id, at);
       if (s.held || s.size < 1) continue;
       const h = s.size * 1.25 * paneProp(v, id), by = s.y - s.lift * s.s;
@@ -136,10 +153,19 @@
     const W = v.width, H = v.height, base = v.world.base;
     const top = 0.16, bot = 0.82;
     const k = Math.min((W * 0.84) / Math.max(260, x1 - x0), (H * (bot - top)) / Math.max(260, y1 - y0));
-    const zoom = clamp(k / base, 0.4, 2.2);
+    let zoom = clamp(k / base, 0.4, 2.2);
+    let x = (x0 + x1) / 2;
+    if (solo && framing === 'close' && v.castById[solo]) {
+      zoom = clamp(zoom * 1.45, 0.4, 3);
+      const head = y0 + (y1 - y0) * 0.3;
+      const y = head - (H * 0.45 - v.world.anchorY) / (base * zoom);
+      return (m[v.paneIndex] = { x, y, zoom });
+    }
+    if (framing === 'close') zoom = clamp(zoom * 1.2, 0.4, 2.6);
+    if (solo && framing === 'medium') x += (v.paneIndex ? 1 : -1) * (W * 0.06) / (base * zoom);
     const kk = base * zoom;
     const y = y1 - (H * bot - v.world.anchorY) / kk;
-    return (m[v.paneIndex] = { x: (x0 + x1) / 2, y, zoom });
+    return (m[v.paneIndex] = { x, y, zoom });
   }
 
   function tint(g, W, H, color) {
@@ -230,6 +256,14 @@
       const s = film.paneState;
       if (s === 'strong') st.grow = (st.grow || 1) * 1.06;
       if ((s === 'weak' || s === 'broken') && st.emoName === 'neutral') { st.emoName = 'tired'; st.emo = P.emotion('tired'); }
+      if ((s === 'strong' || s === 'active') && st.emoName === 'neutral') { st.emoName = s === 'strong' ? 'proud' : 'determined'; st.emo = P.emotion(st.emoName); }
+      const pose = film.panePose;
+      const own = !['pick_up', 'put_down', 'give', 'throw', 'sit'].includes(st.poseName);
+      if (pose && !st.walk && own && !(film.paneAuto && st.held && pose !== 'lift' && pose !== 'cheer')) {
+        const dt = Math.max(0, t - film.panePoseAt);
+        st.poseFrom = st.poseName; st.poseName = pose; st.poseT = dt; st.poseDur = 1.0; st.poseMix = P.smooth(seg(dt, 0, 0.3));
+        if (pose === 'workout') st.air += Math.abs(Math.sin(t * 5)) * 14;
+      }
     }
   }
 
@@ -302,9 +336,10 @@
       const half = film.world.halfWidth;
       const cx = pts ? pts[0][0] : 0;
       // A key pool from one side and a faint fill from the other.
-      const lx = Math.round(cx / (half * 2)) * half * 2 - half * 0.55;
+      const side = (film.seed || 0) % 2 ? -1 : 1;
+      const lx = Math.round(cx / (half * 2)) * half * 2 - side * half * 0.55;
       P.glow(g, lx, -620, 720, C.light, mode === 'soft' ? 0.16 : 0.3);
-      P.glow(g, lx + half * 1.2, -300, 500, C.secondary, mode === 'soft' ? 0.06 : 0.1);
+      P.glow(g, lx + side * half * 1.2, -300, 500, C.secondary, mode === 'soft' ? 0.06 : 0.1);
       if (mode === 'contrast') {
         const gr = g.createLinearGradient(lx, -1500, lx + 400, 0);
         gr.addColorStop(0, alpha(C.light, 0.2)); gr.addColorStop(1, alpha(C.light, 0));
@@ -997,11 +1032,26 @@
     const ink = { ink: 5 * U, inkColor: INK };
     const anchors = [];
     const S = Math.min(W, H);
+    // Each film and each return to a cutaway looks from a different angle.
+    const V = ((film.seed || 0) % 997) + (cut.beat || 0) * 13;
+    const step = (cut.step || 0) % 3;
+    const flipX = (V % 2) === 1 && cut.kind !== 'flow';
+    const bleeds = !['cells', 'gears', 'circuit', 'core'].includes(cut.kind);
+    const mag = [1, 1.35, 1.6][step] * ((bleeds ? 1.25 : 0.95) + P.hash(V) * 0.15);
+    const ox = step ? (step === 1 ? -0.12 : 0.12) * W : 0, oy = step ? (step === 1 ? -0.08 : 0.08) * H : 0;
+    const tilt = cut.kind === 'fibers' || (cut.kind === 'flow' && H > W) ? (P.hash(V + 3) - 0.5) * 0.4 : (P.hash(V + 5) - 0.5) * 0.12;
+    const view = (x, y) => {
+      let dx = (x - W / 2) * (flipX ? -1 : 1) * mag - ox, dy = (y - H / 2) * mag - oy;
+      const c = Math.cos(tilt), s = Math.sin(tilt);
+      return [W / 2 + dx * c - dy * s, H / 2 + dx * s + dy * c];
+    };
+    g.save();
+    g.translate(W / 2, H / 2); g.rotate(tilt); g.translate(-ox, -oy); g.scale((flipX ? -1 : 1) * mag, mag); g.translate(-W / 2, -H / 2);
     switch (cut.kind) {
       case 'cells': {
         const n = 16 + Math.round(lvl * 14);
         for (let i = 0; i < n; i++) {
-          const a = P.hash(i * 3.1), b = P.hash(i * 7.9 + 1);
+          const a = P.hash(i * 3.1 + V), b = P.hash(i * 7.9 + 1 + V);
           const x = a * W + Math.sin(t * 0.8 + i) * 20 * U, y = H * 0.15 + b * H * 0.7 + Math.cos(t * 0.7 + i) * 16 * U;
           const r = (70 + 60 * P.hash(i) ) * U * (strained ? 0.7 : 1) * (1 + 0.06 * Math.sin(t * 3 * speed + i));
           P.ell(g, x, y, r * (strained ? 1.25 : 1), r * (strained ? 0.7 : 1), soft, ink);
@@ -1025,7 +1075,7 @@
         };
         const r1 = S * 0.28, r2 = S * 0.19, r3 = S * 0.14;
         const jitter = strained ? Math.sin(t * 30) * 4 * U : 0;
-        const x1 = W * 0.42, y1 = H * 0.48;
+        const x1 = W * (0.36 + P.hash(V) * 0.12), y1 = H * (0.44 + P.hash(V + 1) * 0.08);
         const rot = t * speed + (strained ? Math.sin(t * 8) * 0.03 : 0);
         gear(x1 + jitter, y1, r1, rot, main, 14);
         gear(x1 + (r1 + r2) * 0.8, y1 - (r1 + r2) * 0.48, r2, -rot * (r1 / r2), soft, 10);
@@ -1064,7 +1114,7 @@
         break;
       }
       case 'fibers': {
-        const n = 7;
+        const n = 5 + (V % 4);
         for (let i = 0; i < n; i++) {
           const y = H * (0.2 + 0.6 * (i / (n - 1)));
           const th = (H * 0.6 / n) * (0.45 + 0.5 * lvl);
@@ -1085,7 +1135,7 @@
         break;
       }
       case 'circuit': {
-        const nodes = [[0.2, 0.26], [0.5, 0.26], [0.8, 0.38], [0.5, 0.48], [0.22, 0.58], [0.75, 0.62], [0.5, 0.7]].map(([a, b]) => [a * W, b * H]);
+        const nodes = [[0.2, 0.26], [0.5, 0.26], [0.8, 0.38], [0.5, 0.48], [0.22, 0.58], [0.75, 0.62], [0.5, 0.7]].map(([a, b], i) => [(a + (P.hash(V + i) - 0.5) * 0.1) * W, (b + (P.hash(V + i + 9) - 0.5) * 0.06) * H]);
         const edges = [[0, 1], [1, 2], [1, 3], [3, 4], [2, 5], [3, 6], [5, 6]];
         edges.forEach(([a, b], i) => {
           const [ax, ay] = nodes[a], [bx, by] = nodes[b];
@@ -1103,7 +1153,7 @@
         break;
       }
       case 'core': {
-        const cx = W / 2, cy = H / 2;
+        const cx = W / 2 + (P.hash(V) - 0.5) * W * 0.1, cy = H * (0.46 + P.hash(V + 2) * 0.08);
         for (let i = 3; i >= 0; i--) P.circ(g, cx, cy, S * (0.12 + i * 0.09), [main, soft, deep, mix(main, deep, 0.5)][i], ink);
         const r = S * (0.06 + 0.06 * lvl) * (1 + 0.08 * Math.sin(t * 4 * speed));
         P.glow(g, cx, cy, S * 0.4, hot, 0.4 * lvl + 0.1);
@@ -1141,6 +1191,19 @@
       }
     }
     g.restore();
+    for (let i = 0; i < anchors.length; i++) anchors[i] = view(...anchors[i]);
+    // Each named part lights up in turn as a working piece of the diagram.
+    const marked = (cut.parts || []).length || 1;
+    for (let i = 0; i < marked; i++) {
+      const [ax, ay] = anchors[(i + step) % anchors.length];
+      const on = out(seg(dt, 0.15 + i * 0.45, 0.45 + i * 0.45));
+      if (on <= 0) continue;
+      const current = Math.floor(dt / 0.9) % marked === i;
+      const r = (current ? 70 : 40) * U * on;
+      P.glow(g, ax, ay, r * 2, hot, current ? 0.7 : 0.3);
+      g.strokeStyle = hot; g.lineWidth = 8 * U; g.beginPath(); g.arc(ax, ay, r * (1 + 0.1 * Math.sin(t * 6)), 0, Math.PI * 2); g.stroke();
+    }
+    g.restore();
     g.setTransform(1, 0, 0, 1, 0, 0);
     // Part labels in a consistent column.
     const parts = cut.parts || [];
@@ -1148,7 +1211,8 @@
     parts.forEach((p, i) => {
       const k = out(seg(dt, 0.2 + i * 0.25, 0.45 + i * 0.25));
       if (k <= 0) return;
-      const [ax, ay] = anchors[i % anchors.length];
+      const [rx, ry] = anchors[(i + step) % anchors.length];
+      const ax = clamp(W / 2 + (rx - W / 2) * z, 20 * U, W - 20 * U), ay = clamp(H / 2 + (ry - H / 2) * z, 20 * U, H - 20 * U);
       const left = i % 2 === 0;
       const size = (pane ? 44 : 38) * U;
       g.font = P.font(size, 900);

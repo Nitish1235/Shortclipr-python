@@ -1,9 +1,11 @@
 """Parallax Studio prompt system.
 
-Five stages, each with one job and a fixed JSON contract:
+Stages, each with one job and a fixed JSON contract:
   1. concept       three candidate ideas, one chosen
-  2. director      the film bible and the beat-by-beat script
-  3. editor        grades and rewrites the narration
+  1b. writer       the free narrative in a few scenes
+  2. director      maps the narrative onto the film bible and beats
+  3. critic        independently scores the script
+  3b. editor       rewrites the lines using the critique
   4. prop designer custom objects as named parts
   5. choreographer blocking, camera coverage and word-timed events
 
@@ -18,7 +20,13 @@ from . import VOCAB
 from .rules import RULES, prompt_text
 from .schema import beat_budget, word_budget
 
-PROMPT_VERSION = "parallax-11"
+PROMPT_VERSION = "parallax-12"
+
+TONES = ("wry and playful", "tense and urgent", "warm and tender", "curious and wondrous", "bold and punchy",
+         "quiet and suspenseful", "cheeky and irreverent", "earnest and rousing")
+ANGLES = ("start from the consequence and reveal the cause", "follow one underdog against the odds",
+          "tell it from the point of view of the object itself", "build it as a countdown", "set up a false belief and overturn it",
+          "frame it as one costly choice", "show a single day compressed into moments", "make it a race between two forces")
 
 
 def _opts(key: str) -> str:
@@ -55,7 +63,8 @@ def _composition_prompt(concept: dict, mode: str) -> str:
     else:
         rows = "\n".join(f"  - {k}: base {p['base']}, light {p['light']}, hero {p['hero']}, focus {p['focus']}; suits {p['topics']}"
                          for k, p in VOCAB["palettes"].items())
-        pal = (f"Palette: choose \"palette\" from these systems by topic and mood:\n{rows}\n"
+        tip = f' Suggested for this film: "{concept["palette_hint"]}", unless another system clearly fits better.' if concept.get("palette_hint") else ""
+        pal = (f"Palette: choose \"palette\" from these systems by topic and mood.{tip}\n{rows}\n"
                'Write it as "composition.palette". Optionally tune it with "colors": {"hero":"#rrggbb","focus":"#rrggbb"} when the topic needs a specific colour.')
     if pref:
         blocks = ", ".join(pref.get("prefer", []))
@@ -99,17 +108,17 @@ Build this topic's visuals from reusable blocks. {fmt_line}
 
 PER-BEAT STAGE (optional "stage" object on each beat; omit fields that do not apply)
 - progress: 0 to 1 for the progression at this beat. count, count2: the tracker values at this beat.
-- focus: {{"target":"id in this beat","region":"...","style":"..."}}. region: {", ".join(VOCAB["composition"]["regions"])}. style:
+- focus (on a few key beats, never the same one twice in a row): {{"target":"id in this beat","region":"...","style":"..."}}. region: {", ".join(VOCAB["composition"]["regions"])}. style:
 {_ctable('focus_styles')}
 - cutaway: {{"target":"id","kind":"...","title":"short","parts":["up to 3 one-word part names"],"state":"...","states":["A","B"] for split,"inset":"character id or null"}}
   kind:
 {_ctable('cutaways')}
   state:
 {_ctable('cutaway_states')}
-  Never on the first beat.
-- place: "surface" or a chamber id where the action happens in a section world. reveal: chamber ids that open during this beat.
+  Never on the first beat. Do not use cutaways of the same kind on consecutive beats. Name the parts that change, and give a repeated cutaway new parts or a new kind.
+- place: "surface" or a chamber id where the action happens in a section world. Required on every beat of a section world; stay at most two beats in one place. reveal: chamber ids that open during this beat.
 - cross: in lanes, the character id who crosses to the other lane.
-- panes: for split, [{{"caption":"2 to 4 words","state":"..."}}, {{...}}]. state:
+- panes: for split, [{{"caption":"2 to 4 words","state":"...","pose":"...","frame":"wide","focus":"id"}}, {{...}}]. Each pane gets its own pose from the character poses so the two sides act differently; frame is wide, medium or close. state:
 {_ctable('pane_states')}
 - conditions: {{"time":"night","weather":"rain"}} changes the current set's time of day or weather for this beat.
 - keyword: the single most important word copied from this beat's line."""
@@ -170,7 +179,7 @@ def _mode_rules(mode: str) -> str:
 - Do not mix narration and dialogue."""
 
 
-def concept_prompt(brief: str, duration: int, aspect: str, language: str, options: dict) -> tuple[str, str]:
+def concept_prompt(brief: str, duration: int, aspect: str, language: str, options: dict, flavour: str = "") -> tuple[str, str]:
     fmts = [options["format"]] if options["format"] != "auto" else list(VOCAB["formats"])
     looks = [options["look"]] if options["look"] != "auto" else list(VOCAB["looks"])
     fmt_text = "\n".join(f"- {f}: {VOCAB['formats'][f]['guidance']}" for f in fmts)
@@ -197,18 +206,55 @@ A strong concept:
 - has one turn, the moment the situation changes direction;{turn_note}
 - has a concrete payoff that closes the question the opening left open;
 - has one recurring physical motif (an object) that returns at the end with a changed meaning;
+- has a personality and one surprise: an unexpected obstacle, a reversal, a moment of humour or a feeling that shifts;
 - can be shown with places and objects, and with characters only when the story needs them, rather than explained with text.
+
+STAGEABLE
+Places include: {_opts('sets')}.
+Characters can walk, run, pick up, hand over, throw, push, ride, climb, swim, eat, work, lift, strike, hug and inspect. Objects can appear, move, grow, glow, fill, break, float and transform. Prefer ideas these can show.
 
 TOPIC
 - If the brief already names a scene, keep those subjects, that place, and that journey. Invent only the missing events: the obstacle, the turn, and the arrival. Do not replace the scene with a different cast or a new destination.
 - If the brief is thin, vague, or badly worded, invent a clear plot, concrete subjects, and a place that still belongs to what the user meant. A thin topic may need a character. A topic that already names its subject does not need an extra person beside it.
-
 Choose the concept whose opening makes the next line necessary. Prefer specific over generic.
 
 Return:
-{{"concepts":[{{"title":"...","format":"...","look":"...","story_mode":"narrative","logline":"one sentence","hook":"the opening image and line","stakes":"what is wanted or unknown","turn":"the moment things change","payoff":"the closing image","motif":"the object and what it stands for"}}],"chosen":0,"why":"one sentence"}}"""
+{{"concepts":[{{"title":"...","format":"...","look":"...","story_mode":"narrative","logline":"one sentence","hook":"the opening image and line","stakes":"what is wanted or unknown","turn":"the moment things change","payoff":"the closing image","motif":"the object and what it stands for","tone":"a few words"}}],"chosen":0,"why":"one sentence"}}"""
     user = f"Brief: {brief}\nDuration: {duration} seconds\nAspect ratio: {aspect}\nNarration language: {language}"
+    if flavour:
+        user += f"\nSuggestion for variety, only where it suits the brief: {flavour}"
     return system, user
+
+
+def writer_prompt(brief: str, duration: int, language: str, concept: dict) -> tuple[str, str]:
+    mode = concept.get("story_mode") or "narrative"
+    fmt = VOCAB["formats"][concept["format"]]
+    wlo, whi = word_budget(duration, concept["format"], mode)
+    count = 2 if duration <= 16 else 3 if duration <= 35 else 4
+    form = ("Write it as an exchange between characters, each line prefixed by the speaker's name and a colon."
+            if mode == "dialogue" else "Write it as one continuous narrator voiceover with natural, varied sentences.")
+    system = f"""{BASE}
+
+STAGE 1b — WRITER
+Write the story itself before anyone plans shots. Ignore staging and assets; think only about what happens and how it sounds.
+
+FORMAT: {fmt['label']}
+{fmt['guidance']}
+Tone: {concept.get("tone") or "whatever suits the brief"}
+
+- {form}
+- Tell it across {count} or {count + 1} scenes. Each scene happens somewhere and ends on a change that forces the next scene.
+- Someone or something wants something concrete. Let the listener feel what it costs.
+- Include one surprise the listener did not predict, and let the feeling shift at least once.
+- Open in the middle of the action with an unanswered question. Do not answer it until the payoff.
+- Link events by cause and consequence. No filler, no greetings, no "and then".
+- Use concrete nouns and physical verbs that could be seen.
+- End by answering the opening, with the motif returning in a changed state.
+- {wlo} to {whi} spoken words in total, in {language}.
+
+Return: {{"scenes":[{{"place":"a few words","text":"the spoken words of this scene","change":"what visibly changes"}}]}}"""
+    shown = {k: v for k, v in concept.items() if k not in ("brief", "seed", "palette_hint", "look", "palette")}
+    return system, f"Brief: {brief}\nDuration: {duration} seconds\nConcept: {_dump(shown)}"
 
 
 def director_prompt(brief: str, duration: int, aspect: str, language: str, concept: dict,
@@ -285,9 +331,14 @@ Choose "narrator_voice" from this list. The narrator reads every line. Do not gi
         length = f"- Write {blo} to {bhi} beats and {wlo} to {whi} caption words in total, in {language}.\n- Each beat is one on-screen caption of 1 to 6 words, shown for about {fmt['beat_seconds']:.0f} seconds, with one visual change."
         ear = "- Write for the eye: compact words that read at a glance. No parentheses, no emoji, no stage directions."
     else:
-        length = f"- Write {blo} to {bhi} beats and {wlo} to {whi} spoken words in total, in {language}.\n- Each beat is one short spoken line, about {fmt['beat_seconds']:.0f} seconds long, that shows one change."
-        ear = "- Write for the ear: short sentences, active verbs, no parentheses, no emoji, no stage directions. End every line with punctuation.\n- Spell out symbols and abbreviations the way they should be spoken."
-    ear_moment = "" if mode == "montage" else "- Write for the ear: one clear moment per line. Do not stack two images in one sentence, and do not use packed literary phrasing.\n"
+        per = min(fmt["beat_seconds"], 2.8) if duration <= 16 else fmt["beat_seconds"]
+        length = f"- Write {blo} to {bhi} beats and {wlo} to {whi} spoken words in total, in {language}.\n- Each beat is one moment, about {per:.0f} seconds long, that shows one change."
+        if duration <= 16:
+            length += "\n- This is a very short film: go straight from the hook into the trouble. Skip a separate setup and keep every beat to the turn's path."
+        flow = ("\n- A longer sentence may run across two beats: end the first beat on a comma and continue it in the next beat."
+                if mode == "narrative" else "")
+        ear = f"- Write for the ear: natural, varied sentences with active verbs, no parentheses, no emoji, no stage directions. End every line with punctuation.{flow}\n- Spell out symbols and abbreviations the way they should be spoken."
+    ear_moment = "" if mode == "montage" else "- One clear moment per beat. Do not stack two images in one beat, and do not use packed literary phrasing.\n"
     pref = fmt.get("composition") or {}
     comp_field = _dump({"composition": {
         "palette": concept.get("palette") or "...", "hero": "maya", "layout": pref.get("layout", "single"),
@@ -301,7 +352,7 @@ Choose "narrator_voice" from this list. The narrator reads every line. Do not gi
     system = f"""{BASE}
 
 STAGE 2 — DIRECTOR
-Write the film bible and the beat-by-beat script for the chosen concept.
+Write the film bible and the beat-by-beat script for the chosen concept.{"" if not concept.get("script") else " The story below has already been written. Keep its events, voice and wording, and map it onto beats, sets, cast and props."}
 
 {_mode_rules(mode)}
 
@@ -311,29 +362,34 @@ Structure, in order: {" → ".join(fmt['structure'])}. The first beat is "hook" 
 
 SCRIPT RULES
 {length}
-- The next beat shows the next moment of the story. Do not repeat the previous picture. Change the place, who is present, which object is in play, or what that object is doing.
-- Name the one subject the viewer should watch in "intent": the character or object that changes in this beat.
+- The next beat shows the next moment of the story. Do not repeat the previous picture. Change the place, who is present, which object is in play, or what that object is doing. Never keep the same set, cast and props for three beats in a row.
+- Name the one subject the viewer should watch in "intent": the character or object that changes in this beat and how.
+- Give every beat a "change": {{"subject":"id in this beat","action":"one action","target":"another id in this beat or null"}}. A character subject takes a character action or a pose; a prop subject takes a prop action. Vary the subject from beat to beat.
+  Character actions: {", ".join(k for k in VOCAB["actions"] if k not in ("feel", "face", "pose"))}.
+  Poses: {_opts('poses')}.
+  Prop actions: {_opts('prop_actions')}.
 - The hook starts mid-action with a concrete image and leaves a question or a risk open. No greetings, no "in this video", no "once upon a time".
 - The next line makes that question sharper. Do not answer the hook until the payoff.
 - Follow the concept's stakes, turn and payoff. Each beat is caused by the one before it, linked by "but" or "so" rather than "and then".
 - Each middle beat either raises the stakes, brings the obstacle closer, or plants a detail the ending will use. A line that only describes what is already on screen is wasted.
 - Say the want, the risk, or the consequence. Do not narrate only the picture.
+- Give the script personality{f" in a {concept['tone']} tone" if concept.get("tone") else ""}. Include one unexpected moment and a clear shift in feeling.
 - Vary the length. Put a short line on the turn, and let a longer line carry the setup.
 - End on a line that answers the opening and brings the motif back, changed, in the same world the film began. No generic calls to like or subscribe.
 - If the brief already names a scene, every line stays with those subjects and that place. Invent events, not a new plot.
 - If the brief is thin, vague, or badly worded, the invented plot is allowed, and the lines must still be plain and easy to follow.
-{ear_moment}- Every important noun in a beat is a character, a set or a prop listed in that beat.
+{ear_moment}- Every physical thing that matters in a beat is a character, a set or a prop listed in that beat. Feelings, ideas and off-screen stakes need no asset.
 {ear}
 {speaker_rule}
 
 WORLD RULES
 - Ids are short lowercase words with underscores and are unique across cast and props.
 {cast_rules}
-- Sets: 1 to 4 places. Reuse sets; moving between places should mean something. Stage the place the story names. Open water is "sea", not a street or a dry room. A shore is "beach".
+- Sets: 1 to 5 places. Use more than one place when the story travels, and return to a place with a different time, weather or cast. Stage the place the story names. Open water is "sea", not a street or a dry room. A shore is "beach"; a dock or port is "harbor".
 {beat_cast_rule}
-- Props: 2 to 12 objects. Prefer library kinds. Use kind "custom" only for an object the library lacks (at most 3), and give it a size and a precise description.
+- Props: 3 to 14 objects. Prefer library kinds. Use kind "custom" for an important object the library lacks (at most 5), and give it a size and a precise description.
 - The motif prop appears in at least two beats, ideally near the start and the end.
-- A prop that stays in a place keeps being listed in the following beats set there.
+- List only the props this beat uses or that furnish the place. Bring new props into play as the story moves on.
 - Palette: three harmonious #rrggbb colours that match the chosen colour system. Characters should contrast with their sets.
 {look_rules}
 - Music: choose the mood that fits the topic and tone. Set "music_shift" to a second mood only when the story clearly changes feeling at the turn or payoff; otherwise null.
@@ -366,34 +422,56 @@ Return:
 "cast":[{{"id":"maya","name":"Maya","kind":"human","species":null,"age":"adult","build":"average","skin":"#rrggbb","hair":"#rrggbb","hair_style":"bob","outfit":"jacket","shirt":"#rrggbb","pants":"#rrggbb","accent":"#rrggbb","accessory":"none","face_shape":"oval","eyes":"round",{voice_field}"personality":"..."}}],
 "sets":[{{"id":"lab","kind":"lab","time":"day","weather":"clear","tint":"#rrggbb","description":"..."}}],
 "props":[{{"id":"flask","name":"Flask","kind":"flask","size":"handheld","color":"#rrggbb","accent":"#rrggbb","description":"..."}}],
-"beats":[{{"role":"hook","narration":"...","set":"lab","cast":["maya"],"props":["flask"],"speaker":{"null" if mode != "dialogue" else '"maya"'},"intent":"what visibly changes in this beat","stage":{{"keyword":"one word from the line"}}}}]}}"""
-    shown = {k: v for k, v in concept.items() if k != "brief"}
+"beats":[{{"role":"hook","narration":"...","set":"lab","cast":["maya"],"props":["flask"],"speaker":{"null" if mode != "dialogue" else '"maya"'},"intent":"what visibly changes in this beat","change":{{"subject":"maya","action":"pick_up","target":"flask"}},"stage":{{"keyword":"one word from the line"}}}}]}}"""
+    shown = {k: v for k, v in concept.items() if k not in ("brief", "seed", "palette_hint", "script")}
     user = f"Brief: {brief}\nDuration: {duration} seconds\nAspect ratio: {aspect}\nConcept: {_dump(shown)}"
+    if concept.get("script"):
+        user += f"\nStory: {_dump(concept['script'])}"
     return system, user
 
 
-def editor_prompt(brief: str, duration: int, language: str, story: dict) -> tuple[str, str]:
+def critic_prompt(brief: str, duration: int, language: str, story: dict) -> tuple[str, str]:
+    """A read-only review that never writes, so its scores are not its own work."""
+    system, user = editor_prompt(brief, duration, language, story)
+    start, end = system.index("Judge the lines"), system.index("Rewrite rules:")
+    rubric = system[start:end].split("\n", 1)[1].strip()
+    critic = f"""{BASE}
+
+STAGE 3a — CRITIC
+You did not write this script. Read it as a first-time viewer and judge it strictly. Do not rewrite it.
+
+Score each from 0 to 10. A 7 is good; a 9 is rare.
+{rubric}
+- engagement: does it feel like a story with personality and a surprise, rather than a list of events?
+
+Set "rewrite_story" to true only when the story itself is dull, confusing or has no real arc, so that better lines cannot save it.
+
+Return: {{"scores":{{"hook":0,"clarity":0,"pacing":0,"causality":0,"specificity":0,"payoff":0,"accuracy":0,"engagement":0}},"problems":["the line numbers and what is wrong"],"rewrite_story":false,"problem":""}}"""
+    return critic, user
+
+
+def editor_prompt(brief: str, duration: int, language: str, story: dict, critique: dict | None = None) -> tuple[str, str]:
     fmt = VOCAB["formats"][story["format"]]
     mode = story.get("story_mode") or "narrative"
     wlo, whi = word_budget(duration, story["format"], mode)
     if mode == "montage":
-        stage_note = "Rewrite the on-screen captions, then score the captions you return. Return exactly one caption per beat, in the same order."
+        stage_note = "Rewrite the on-screen captions to fix what the critic found. Return exactly one caption per beat, in the same order."
         style = ("- Keep the chosen storytelling mode. A montage film has no voice. Every line stays a short on-screen caption of 1 to 6 words.\n"
                  "- A caption can bring back the opening image in a few words; it never becomes narration or dialogue.")
     else:
-        stage_note = "Rewrite the spoken lines, then score the lines you return. Return exactly one line per beat, in the same order."
+        stage_note = "Rewrite the spoken lines to fix what the critic found. Return exactly one line per beat, in the same order."
         style = ("- Keep the chosen storytelling mode. A narrative film stays narrator voiceover. A dialogue film stays characters talking to each other. Do not mix the two.\n"
                  '- In dialogue mode, rewrite any line that narrates instead of speaking. Remove "he is talking", "she said", "he says", reported speech, stage directions, and narrator framing. Leave only the character\'s own words.\n'
                  "- Keep each line in the same speaker's voice: a character's line stays that character speaking, and a narrator line stays the narrator.\n"
                  "- Write for the ear and end every line with punctuation.")
     system = f"""{BASE}
 
-STAGE 3 — SCRIPT EDITOR
+STAGE 3b — SCRIPT EDITOR
 {stage_note}
 
 {_mode_rules(mode)}
 
-Score each from 0 to 10:
+Judge the lines on these, from 0 to 10:
 - hook: does the first line open a question or a risk the ending must answer?
 - clarity: can a listener follow it once, without seeing it?
 - pacing: does each line raise the stakes or move toward the payoff?
@@ -403,7 +481,7 @@ Score each from 0 to 10:
 - accuracy: are factual claims sound and within the brief?
 
 Rewrite rules:
-- Keep each line tied to the same set, characters and props, so the visuals still match. You may change what the line says about the risk, the want, or the consequence.
+- Keep each line tied to the same set, characters, props and staged change, so the visuals still match. Do not bring in an object that beat does not show. You may change what the line says about the risk, the want, or the consequence.
 - If the hook answers itself, or a middle line only describes the scene, rewrite that line.
 - Keep the opening question alive until the payoff. The second line must not resolve it.
 - Make the turn a short line.
@@ -414,12 +492,22 @@ Rewrite rules:
 - {fmt['guidance']}
 {style}
 - Keep lines that are already strong.
+- Fix the critic's problems when they are listed.
 
-Return: {{"scores":{{"hook":0,"clarity":0,"pacing":0,"causality":0,"specificity":0,"payoff":0,"accuracy":0}},"narration":["line 1","line 2"]}}"""
-    beats = [{"role": b["role"], "narration": b["narration"], "set": b["set"], "cast": b["cast"], "props": b["props"], "speaker": b["speaker"]} for b in story["beats"]]
+Score your rewrite in "after".
+Return: {{"after":{{"hook":0,"clarity":0,"pacing":0,"causality":0,"specificity":0,"payoff":0,"accuracy":0}},"narration":["line 1","line 2"]}}"""
+    names = {x["id"]: x.get("name") or x["id"] for x in [*story["cast"], *story.get("props", [])]}
+    places = {s["id"]: s.get("description") or s["kind"] for s in story.get("sets", [])}
+    beats = [{"line": n + 1, "role": b["role"], "narration": b["narration"], "set": places.get(b["set"], b["set"]), "cast": [names.get(c, c) for c in b["cast"]],
+              "props": [names.get(p, p) for p in b["props"]], "speaker": b["speaker"], "intent": b.get("intent", ""),
+              **({"change": b["change"]} if b.get("change") else {})} for n, b in enumerate(story["beats"])]
     arc = {"logline": story.get("logline", ""), "story_mode": story.get("story_mode") or "narrative", **(story.get("arc") or {})}
     cast = [{"id": m["id"], "name": m["name"], "personality": m.get("personality", "")} for m in story["cast"]]
-    return system, f"Brief: {brief}\nStory arc: {_dump(arc)}\nCast: {_dump(cast)}\nBeats: {_dump(beats)}"
+    user = f"Brief: {brief}\nStory arc: {_dump(arc)}\nCast: {_dump(cast)}\nBeats: {_dump(beats)}"
+    if critique and critique.get("scores"):
+        problems = "\n".join(f"- {p}" for p in critique.get("problems") or [])
+        user += f"\nCritic's scores: {_dump(critique.get('scores') or {})}\nCritic's problems:\n{problems}"
+    return system, user
 
 
 def prop_prompt(prop: dict, palette: dict, look: str) -> tuple[str, str]:
@@ -428,7 +516,8 @@ def prop_prompt(prop: dict, palette: dict, look: str) -> tuple[str, str]:
 STAGE 4 — PROP DESIGNER
 Build one object from 4 to 18 named parts inside a 100 by 100 box. x and y are the top-left of a part, y grows downward, and the object's base rests near y=100.
 
-- Draw the object from the side or front as a clear, recognizable silhouette.
+- Draw the object from the side or front as a clear, recognizable silhouette. Its outline alone, filled in solid black, should be recognizable.
+- Join every part to the body; nothing floats loose. Mix several shapes and at least two colours.
 - List parts back to front. Draw each part whole; overlapping is expected.
 - Use colours that fit the film palette and the object itself.
 - Give at most three parts a motion that suits the object.
@@ -458,11 +547,11 @@ def choreographer_prompt(story: dict, aspect: str, timings: list[float]) -> tupl
     if comp:
         notes = []
         if comp["travel"] == "scroll":
-            notes.append("- This world scrolls sideways on its own. Use one shot per beat and let the engine follow the hero. Moves are relative to the current spot.")
+            notes.append("- This world scrolls sideways on its own. Use one shot per beat and let the engine follow. Vary size and focus between beats to move in and out. Moves are relative to the current spot.")
         if comp["layout"] == "lanes":
-            notes.append("- Characters live on two lanes. Actions only reach targets on the same lane. The camera keeps both lanes in frame.")
+            notes.append("- Characters live on two lanes. Actions only reach targets on the same lane. The camera keeps both lanes in frame and leans toward each shot's focus.")
         if comp["layout"] == "split":
-            notes.append("- Both panes share one camera and change at the same time. Keep the shared subject near the centre.")
+            notes.append("- Each pane frames and acts out its own side. Keep the shared subject near the centre.")
         if comp["world"] == "section":
             notes.append("- In a section world the engine places each beat's cast on the surface or in that beat's chamber. Block them close together and do not move between levels.")
         if pacing == "fast":
@@ -479,7 +568,7 @@ STAGE 5 — CHOREOGRAPHER
 Turn each beat into blocking, camera shots and actions timed to spoken words. Return one entry per beat, in order.
 
 WORLD
-The world persists. A character or prop stays where it was left until an action moves it. When a beat has no characters, the prop is the subject: focus the camera on it and give it a visible action. Only give blocking when something first appears in a set or when the scene deliberately resets. {staging}
+The world persists. A character or prop stays where it was left until an action moves it. When a beat has no characters, the prop is the subject: focus the camera on it and give it a visible action. Give blocking when something first appears in a set or when the scene deliberately resets. When several beats share a set, walk characters to new marks so they do not stand in one spot for the whole run. {staging}
 marks: {_opts('marks')}
 depths: {_opts('depths')}
 "on" places a small prop on a surface ({", ".join(VOCAB['surfaces'])}). "hidden": true keeps it off screen until an enter or appear action.
@@ -490,7 +579,7 @@ Plan coverage for each run of beats in the same set as one sequence. Use these p
 - One shot per beat; add a second shot only when the beat is longer than 3.5 seconds and the cut reveals something.
 - Camera motion does not advance the story. Each beat must change the subject: the object moves, opens, grows, breaks, appears, or the character acts on it. A feeling or a new camera move is not enough.
 - Focus the character or object that changes in this beat. The next beat shows the next story moment, not the same pose with a new camera move.
-- Do not repeat the same size and focus on consecutive shots.
+- Do not repeat the same size and focus within the next three shots. Use "all" only for an opening or a rare group view.
 - No shot may hold the same picture for more than 4 seconds. If a beat runs longer, cut to the next change.
 - Open a new set on wide or full. Use close for emotion and insert for a prop detail.
 - The first shot of the film must move.
@@ -508,6 +597,7 @@ angle:
 {comp_text}EVENTS
 - "at" is a word copied exactly from that beat's narration. The action lands on that word.
 - List events in spoken order. Use 1 to 5 per beat. Every beat has at least one visible change.
+- When a beat has a "change", one event must act it out with that subject and action.
 - The first beat has an event within its first two words.
 - Actions must follow from the world: a character can only put_down, give or throw what they hold.
 - Leave the last moment of a beat to settle.
@@ -540,9 +630,9 @@ Return:
         "story_mode": story.get("story_mode") or "narrative",
         "motif": story["motif"],
         "cast": [{"id": m["id"], "kind": m["kind"], "personality": m["personality"]} for m in story["cast"]],
-        "sets": [{"id": s["id"], "kind": s["kind"], "time": s["time"]} for s in story["sets"]],
-        "props": [{"id": p["id"], "kind": p["kind"], "size": p["size"], "name": p["name"]} for p in story["props"]],
-        "beats": [{**{k: b[k] for k in ("role", "narration", "set", "cast", "props", "speaker", "intent")}, "seconds": round(t, 1)}
+        "sets": [{"id": s["id"], "kind": s["kind"], "time": s["time"], "about": s.get("description", "")} for s in story["sets"]],
+        "props": [{"id": p["id"], "kind": p["kind"], "size": p["size"], "name": p["name"], "about": p.get("description", "")} for p in story["props"]],
+        "beats": [{**{k: b[k] for k in ("role", "narration", "set", "cast", "props", "speaker", "intent", "change") if k in b}, "seconds": round(t, 1)}
                   for b, t in zip(story["beats"], timings)],
     }
     if comp:

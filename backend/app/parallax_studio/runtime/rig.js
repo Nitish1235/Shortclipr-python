@@ -142,6 +142,14 @@
         present:       { aL: 0.18, eL: -0.18, aR: 0.85, eR: -0.75, handL: 'open',       handR: 'open', tilt: 0.04 },
         nod:           { aL: 0.16, eL: -0.14, aR: 0.16, eR:  0.14, handL: 'open',       handR: 'open' },
         shake_head:    { aL: 0.16, eL: -0.14, aR: 0.16, eR:  0.14, handL: 'open',       handR: 'open' },
+        strike:        { aL: 0.50, eL: -1.40, aR: 1.55, eR: -0.05, handL: 'fist',       handR: 'fist', lean: 0.16 },
+        eat:           { aL: 0.16, eL: -0.14, aR: 1.20, eR: -2.40, handL: 'open',       handR: 'grip', reachR: 30 },
+        lift:          { aL: 2.75, eL:  0.30, aR: 2.75, eR: -0.30, handL: 'grip',       handR: 'grip', lookY: -0.6 },
+        workout:       { aL: 1.60, eL:  0.10, aR: 1.60, eR: -0.10, handL: 'fist',       handR: 'fist' },
+        inspect:       { aL: 0.20, eL: -1.10, aR: 0.80, eR: -0.90, handL: 'open',       handR: 'open', lean: 0.22, tilt: 0.14, lookY: 0.7 },
+        climb:         { aL: 2.60, eL:  0.40, aR: 2.60, eR: -0.40, handL: 'grip',       handR: 'grip', stance: 'climb', lookY: -0.7 },
+        swim:          { aL: 1.90, eL: -0.30, aR: 1.90, eR:  0.30, handL: 'open',       handR: 'open', lean: 0.3, stance: 'swim' },
+        hug:           { aL: 0.90, eL: -1.20, aR: 1.20, eR: -0.90, handL: 'open',       handR: 'open', lean: 0.08, tilt: 0.1 },
     };
     // Body stances: hip drop and [kneeX, kneeY, footX, footY] for the back and front legs.
     const STANCES = {
@@ -150,6 +158,8 @@
         floor: { drop: 112, L: [-78, -26, -14, 0], R: [78, -26, 14, 0] },
         kneel: { drop: 72,  L: [-40, -18, -104, 0], R: [84, -78, 86, 0] },
         squat: { drop: 70,  L: [30, -92, -20, 0],  R: [86, -86, 40, 0] },
+        climb: { drop: 20,  L: [-20, -80, -30, -10], R: [70, -130, 60, -60] },
+        swim:  { drop: 30,  L: [-50, -70, -100, -30], R: [-20, -60, -70, -10] },
     };
     const POSE_ALIASES = {
         stand: 'idle', standing: 'idle', rest: 'idle', neutral: 'idle', relaxed: 'idle',
@@ -1755,6 +1765,26 @@
             f.eL = P.eL + c * 0.15; f.eR = P.eR - c * 0.15;
         } else if (name === 'laugh') {
             f.lift = Math.abs(Math.sin(t * 11)) * 6;
+        } else if (name === 'strike') {
+            const k = (pt * 1.8) % 1;
+            const hit = k < 0.35 ? ease(k / 0.35) : 1 - ease((k - 0.35) / 0.65);
+            f.aR = lerp(0.6, P.aR, hit); f.eR = lerp(-1.8, P.eR, hit); f.reachR = 30 * hit; f.lean = lerp(-0.05, P.lean, hit);
+        } else if (name === 'eat') {
+            f.eR = P.eR + Math.sin(t * 7) * 0.25; f.tilt = Math.sin(t * 7) * 0.05;
+        } else if (name === 'workout') {
+            const w = (Math.sin(t * 5) + 1) / 2;
+            f.aL = lerp(0.3, P.aL, w); f.aR = lerp(0.3, P.aR, w);
+            toStance(f, STANCES.squat, (1 - w) * 0.4);
+        } else if (name === 'climb') {
+            const w = Math.sin(t * 5);
+            f.aL = P.aL + w * 0.4; f.aR = P.aR - w * 0.4;
+            f.legR[1] += w * 30; f.legR[3] += w * 25;
+        } else if (name === 'swim') {
+            const w = t * 5;
+            f.aL = 1.5 + Math.sin(w) * 1.1; f.aR = 1.5 - Math.sin(w) * 1.1;
+            f.legL[3] += Math.sin(w * 2) * 15; f.legR[3] -= Math.sin(w * 2) * 15;
+        } else if (name === 'lift') {
+            f.lift = 0; f.eL = P.eL + Math.sin(t * 3) * 0.08; f.eR = P.eR - Math.sin(t * 3) * 0.08;
         } else if (name === 'push' || name === 'pull') {
             f.lean += Math.sin(t * 5) * 0.03;
         }
