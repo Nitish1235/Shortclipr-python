@@ -174,6 +174,173 @@ def script_issues(lines: list[str], c: Checker, beats: list[dict] | None = None,
             c.issue("narration: the story has no payoff")
 
 
+STORY_MODES = ("narrative", "dialogue")
+
+
+def story_mode_of(source: dict | None) -> str:
+    mode = _s((source or {}).get("story_mode"), 20).lower().replace(" ", "_").replace("-", "_")
+    if mode in ("narration", "narrator", "voiceover"):
+        return "narrative"
+    if mode in ("characters", "talking", "character_dialogue"):
+        return "dialogue"
+    return mode if mode in STORY_MODES else "narrative"
+
+
+def _story_mode_key(value: Any) -> str:
+    return _s(value, 40).lower().replace(" ", "_").replace("-", "_")
+
+
+def choose_story_mode(options: dict, chosen: dict, checker: Checker | None = None) -> str:
+    requested = _s(options.get("story"), 20).lower() or "auto"
+    if requested in STORY_MODES:
+        return requested
+    raw = chosen.get("story_mode")
+    if raw in (None, ""):
+        return "narrative"
+    key = _story_mode_key(raw)
+    mode = story_mode_of({"story_mode": raw})
+    aliases = {"narration", "narrator", "voiceover", "characters", "talking", "character_dialogue"}
+    if key in STORY_MODES or key in aliases:
+        return mode
+    if checker:
+        checker.issue(f"concept.story_mode: '{_s(raw, 40)}' is not an allowed value")
+    return "narrative"
+
+
+def mode_issues(mode: str, beats: list[dict], cast: list[dict], c: Checker, speech: bool = True) -> None:
+    speakers = [b.get("speaker") for b in beats]
+    spoken = [s for s in speakers if s]
+    silent = [s for s in speakers if not s]
+    if spoken and silent:
+        c.issue("script: do not mix narrator lines and character dialogue in the same film")
+    if mode == "narrative":
+        if spoken:
+            c.issue("script: a narrative film is told by the narrator; do not add character dialogue")
+        return
+    if silent:
+        c.issue("script: a dialogue film has no narrator; every line is spoken by a character")
+    if len(cast) < 2:
+        c.issue("cast: character dialogue needs at least two characters who can speak to each other")
+    if len(set(spoken)) < 2:
+        c.issue("script: character dialogue needs at least two characters speaking to each other")
+    if speech:
+        dialogue_speech_issues(beats, cast, c)
+
+
+_REPORT_VERBS = r"said|says|replied|replies|asked|asks|answered|answers|whispered|whispers|shouted|shouts|told|tells"
+_TALKING = re.compile(r"(?i)\b(?:he|she|they|someone)(?:\s+(?:is|are)|['’]s|['’]re)\s+talking\b")
+_REPORTS = re.compile(rf"(?i)\b(?:he|she|they)\s+(?:{_REPORT_VERBS})\b")
+_NARRATOR = re.compile(
+    r"(?i)(?:\b(?:narrator|voiceover|voice-over)\b|\bin this scene\b|^meanwhile\b|^we see\b|\bthe camera\s+(?:pans|cuts|shows|zooms|drifts|moves|follows|tilts)\b)"
+)
+_STAGE = re.compile(r"(?i)(\[[^\]]+\]|\([^)]*\)|\*[^*]+\*|stage direction)")
+_ACTION = re.compile(
+    r"(?i)^(?:walks|runs|picks|holds|turns|looks|goes|comes|stands|sits|starts|begins|nods|smiles|points|takes|puts|opens|closes)\b"
+)
+_MODAL_NAMES = {"will", "may", "can", "must", "shall", "might", "would", "could", "should"}
+
+
+def _cast_names(cast: list[dict]) -> list[str]:
+    return [m.get("name") or "" for m in cast if m.get("name")]
+
+
+def _name_alt(names: list[str], flags: str = "") -> str:
+    ordered = sorted({n for n in names if n}, key=len, reverse=True)
+    return "|".join(re.escape(n) for n in ordered)
+
+
+def _reports_speech(line: str, names: list[str]) -> bool:
+    if _REPORTS.search(line):
+        return True
+    for name in names:
+        verb = rf"\s+(?:{_REPORT_VERBS})\b"
+        if name.lower() in _MODAL_NAMES:
+            pattern = rf"\b{re.escape(name)}{verb}"
+        else:
+            pattern = rf"(?i)\b{re.escape(name)}{verb}"
+        if re.search(pattern, line):
+            return True
+    return False
+
+
+def _narrates_action(line: str, names: list[str]) -> bool:
+    alt = _name_alt(names)
+    if not alt:
+        return False
+    if re.search(rf"(?i)\b(?:{alt})(?:\s+is|['’]s)\s+talking\b", line):
+        return True
+    if re.match(rf"(?i)^(?:{alt})\s+(?:is|was|are|were)\s+\w+ing\b", line):
+        return True
+    return bool(re.match(rf"(?i)^(?:{alt})\s+(?:walks|runs|picks|holds|turns|looks|goes|comes|stands|sits|starts|begins|nods|smiles|points|takes|puts|opens|closes)\b", line))
+
+
+def raw_dialogue_issues(index: int, raw: Any, c: Checker, names: list[str] | None = None) -> None:
+    """Flag stage directions before cleaning strips labels, brackets, and asterisks."""
+    text = _s(raw, 400)
+    if not text:
+        return
+    where = f"beats[{index}].narration"
+    if _STAGE.search(text):
+        c.issue(f"{where}: dialogue cannot include a stage direction or scene description")
+        return
+    alt = _name_alt(names or [])
+    labeled = re.match(rf"(?i)^(?:{alt})\s*:\s*(.+)$", text) if alt else None
+    if labeled and (_ACTION.search(labeled.group(1)) or _narrates_action(labeled.group(1), names or [])):
+        c.issue(f"{where}: dialogue cannot include a stage direction or scene description")
+
+
+def dialogue_speech_issues(beats: list[dict], cast: list[dict], c: Checker) -> None:
+    """Reject dialogue lines that narrate the scene instead of speaking it."""
+    names = _cast_names(cast)
+    for i, beat in enumerate(beats):
+        line = beat.get("narration") or ""
+        where = f"beats[{i}].narration"
+        if _TALKING.search(line) or (names and re.search(rf"(?i)\b(?:{_name_alt(names)})(?:\s+is|['’]s)\s+talking\b", line)):
+            c.issue(f"{where}: dialogue cannot narrate that someone is talking; write the spoken words")
+        elif _reports_speech(line, names):
+            c.issue(f"{where}: dialogue cannot report what someone said; let that character speak")
+        elif _NARRATOR.search(line):
+            c.issue(f"{where}: dialogue cannot use narrator framing")
+        elif _STAGE.search(line) or _narrates_action(line, names):
+            c.issue(f"{where}: dialogue cannot include a stage direction or scene description")
+
+
+def dialogue_locked(concept: dict | None) -> bool:
+    return _s((concept or {}).get("story"), 20).lower() == "dialogue"
+
+
+def enforce_story_mode(mode: str, beats: list[dict], cast: list[dict], locked: bool = False) -> str:
+    """Coerce a film to one storytelling mode so narration and dialogue never mix."""
+    cast_ids = [m["id"] for m in cast]
+    # Auto may fall back only when dialogue was not locked and two characters cannot talk.
+    if mode == "dialogue" and len(cast_ids) < 2 and not locked:
+        mode = "narrative"
+    if mode == "narrative":
+        for beat in beats:
+            beat["speaker"] = None
+        return mode
+    previous = None
+    for beat in beats:
+        pool = [cid for cid in beat.get("cast") or [] if cid in cast_ids] or cast_ids
+        speaker = beat.get("speaker") if beat.get("speaker") in pool else None
+        if not speaker and pool:
+            speaker = next((cid for cid in pool if cid != previous), pool[0])
+        if speaker and speaker not in beat["cast"] and len(beat["cast"]) < 3:
+            beat["cast"] = [*beat["cast"], speaker]
+        beat["speaker"] = speaker
+        previous = speaker
+    speakers = {b.get("speaker") for b in beats if b.get("speaker")}
+    if len(cast_ids) >= 2 and len(speakers) < 2 and beats:
+        other = next((cid for cid in cast_ids if cid != beats[-1].get("speaker")), None)
+        if other:
+            target = beats[-1]
+            if other not in target["cast"] and len(target["cast"]) < 3:
+                target["cast"] = [*target["cast"], other]
+            if other in target["cast"]:
+                target["speaker"] = other
+    return mode
+
+
 def validate_concept(data: Any, options: dict) -> tuple[dict, list[str]]:
     c = Checker()
     data = _dict(data)
@@ -186,9 +353,12 @@ def validate_concept(data: Any, options: dict) -> tuple[dict, list[str]]:
     chosen = concepts[idx]
     fmt = options["format"] if options["format"] != "auto" else c.enum(chosen.get("format"), VOCAB["formats"], "story", "concept.format")
     look = options["look"] if options["look"] != "auto" else c.enum(chosen.get("look"), VOCAB["looks"], "storybook", "concept.look")
+    story_mode = choose_story_mode(options, chosen, c)
     out = {
         "format": fmt,
         "look": look,
+        "story": _s(options.get("story"), 20).lower() or "auto",
+        "story_mode": story_mode,
         "title": _s(chosen.get("title"), 90, "Untitled"),
         "logline": _s(chosen.get("logline"), 300),
         "hook": _s(chosen.get("hook"), 240),
@@ -312,8 +482,13 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
     names = _names(cast)
     by_name = {_id(m["name"], ""): m["id"] for m in cast}
     beats = []
+    dialogue_script = story_mode_of(concept) == "dialogue" and not (
+        len(cast) < 2 and not dialogue_locked(concept)
+    )
     for i, raw in enumerate(_list(data.get("beats"))[:30]):
         raw = _dict(raw)
+        if dialogue_script:
+            raw_dialogue_issues(i, raw.get("narration"), c, names)
         text = clean_narration(raw.get("narration"), names)
         if not text:
             c.issue(f"beats[{i}].narration: missing")
@@ -374,6 +549,13 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
         c.issue("beats[-1].role: the last beat must be the ending")
         beats[-1]["role"] = "ending"
     motif_hint = _s(_dict(data.get("motif")).get("prop") or data.get("motif"), 40)
+    mode = story_mode_of(concept)
+    declared = data.get("story_mode")
+    if declared not in (None, "") and story_mode_of({"story_mode": declared}) != mode:
+        c.issue(f"story_mode: this film is {mode}; do not switch modes")
+    falls_back = mode == "dialogue" and len(cast) < 2 and not dialogue_locked(concept)
+    mode_issues(mode, beats, cast, c, speech=not falls_back)
+    mode = enforce_story_mode(mode, beats, cast, locked=dialogue_locked(concept))
     script_issues([b["narration"] for b in beats], c, beats, motif_hint, fmt)
 
     motif = _id(_dict(data.get("motif")).get("prop") or data.get("motif"), "")
@@ -387,6 +569,7 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
         "title": _s(data.get("title"), 90, concept["title"]),
         "format": fmt,
         "look": concept["look"],
+        "story_mode": mode,
         "logline": concept["logline"],
         "arc": {k: concept.get(k, "") for k in ("hook", "stakes", "turn", "payoff")},
         "palette": palette,
@@ -412,6 +595,9 @@ def apply_edit(story: dict, data: Any, duration: int) -> tuple[dict, list[str]]:
         c.issue(f"narration: expected {len(story['beats'])} lines, got {len(lines)}")
         return story, c.issues
     names = _names(story["cast"])
+    if story_mode_of(story) == "dialogue":
+        for i, line in enumerate(lines):
+            raw_dialogue_issues(i, line, c, list(names))
     new = [clean_narration(x, names) for x in lines]
     if any(not x for x in new):
         c.issue("narration: every line must have text")
@@ -425,6 +611,8 @@ def apply_edit(story: dict, data: Any, duration: int) -> tuple[dict, list[str]]:
     motif = ""
     if isinstance(story.get("motif"), dict):
         motif = str(story["motif"].get("prop") or "")
+    mode = story_mode_of(story)
+    mode_issues(mode, out["beats"], out.get("cast") or [], c)
     # The editor rewrites lines only, so missing beat roles stay a director check.
     script_issues(new, c, motif=motif)
     scores = _dict(data.get("scores"))

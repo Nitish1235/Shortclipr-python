@@ -58,7 +58,7 @@ async def plan_job(project: dict, artifacts: dict, storage, synthesize_and_uploa
             await progress(10 + round(p * 0.42))
 
         story, film = await plan_film(project, synthesize, tick)
-        plan = {**story, "scenes": [{"index": i, "narration": b["narration"], "set": b["set"]} for i, b in enumerate(story["beats"])]}
+        plan = {**story, "scenes": [{"index": i, "narration": b["narration"], "set": b["set"], "speaker": b.get("speaker")} for i, b in enumerate(story["beats"])]}
         program = {"engine": ENGINE, "film": film, "style": film["look"], "shot_count": len(film["shots"]),
                    "quality_review": {"score": film["checks"]["score"], "issues": film["checks"]["issues"][:10]}}
         audio_object, ts_object = audio["a"], audio["t"]

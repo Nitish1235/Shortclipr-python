@@ -11,7 +11,7 @@ from app.parallax_studio.compiler import align_words, compile_film
 from app.parallax_studio.pipeline import plan_film
 from app.parallax_studio.schema import apply_edit, find_word, validate_choreography, validate_concept, validate_parts, validate_story
 
-OPTS = {"format": "auto", "look": "auto", "captions": True, "sound": True}
+OPTS = {"format": "auto", "look": "auto", "story": "auto", "captions": True, "sound": True}
 CONCEPT = {"concepts": [
     {"title": "The Last Seed", "format": "story", "look": "storybook", "logline": "A girl saves the last seed.",
      "hook": "A seed glows in the dark.", "stakes": "the last seed, and the valley with it", "turn": "the last water is poured",
@@ -46,6 +46,22 @@ def story_raw():
                   {"id": "tree", "name": "Tree", "kind": "tree", "color": "#4f9a55", "accent": "#f2c14e"}],
         "beats": [{"role": r, "narration": n, "set": s, "cast": c, "props": p, "speaker": None, "intent": "change"} for r, n, s, c, p in lines],
     }
+
+
+def dialogue_raw():
+    lines = [
+        ("hook", "Maya, the last seed is fading.", "maya", "home", ["maya", "bolt"], ["seed", "table"]),
+        ("setup", "I can water it, but the can is low.", "bolt", "home", ["maya", "bolt"], ["seed", "can"]),
+        ("rising", "Then run, Bolt. The field is still wet.", "maya", "field", ["maya", "bolt"], ["seed"]),
+        ("turn", "Maya, this is the last water.", "bolt", "field", ["maya", "bolt"], ["seed", "can"]),
+        ("payoff", "Bolt, look. The seed became a tree.", "maya", "field", ["maya", "bolt"], ["tree"]),
+        ("ending", "The seed is gone, Maya, and the valley is green.", "bolt", "field", ["maya", "bolt"], ["tree", "seed"]),
+    ]
+    raw = story_raw()
+    raw["story_mode"] = "dialogue"
+    raw["beats"] = [{"role": r, "narration": n, "set": s, "cast": c, "props": p, "speaker": sp, "intent": "change"}
+                    for r, n, sp, s, c, p in lines]
+    return raw
 
 
 def choreo_raw():
@@ -99,8 +115,10 @@ def test_options_and_detection():
     assert is_parallax({"clip_type": CLIP_TYPE})
     assert not is_parallax({"clip_type": "Story"})
     o = parse_options("Parallax Studio|format:explainer|look:noir|captions:off|sound:on")
-    assert o == {"format": "explainer", "look": "noir", "captions": False, "sound": True}
+    assert o == {"format": "explainer", "look": "noir", "story": "auto", "captions": False, "sound": True}
     assert parse_options("Parallax Studio|format:bogus")["format"] == "auto"
+    assert parse_options("Parallax Studio|story:dialogue")["story"] == "dialogue"
+    assert parse_options("Parallax Studio|story:mixed")["story"] == "auto"
 
 
 def test_prompts_only_offer_engine_vocabulary():
@@ -288,25 +306,35 @@ def test_voice_casting():
     from app.services.voices import catalog_for_prompt, language_code
 
     story, _ = built()
-    story["beats"][1]["speaker"] = "maya"
-    story["beats"][3]["speaker"] = "bolt"
     story["narrator_voice"] = "flux-jack-en"
-    story["cast"][0]["voice"] = "flux-jack-en"
     casting = cast_voices(story, "ai_auto", "English (US)", 1)
-    assert casting["narrator"] == "flux-jack-en" and casting["mode"] == "multi_voice"
-    assert len({casting["narrator"], *casting["characters"].values()}) == 3
+    assert casting["narrator"] == "flux-jack-en" and casting["mode"] == "single_narrator"
+    assert casting["characters"] == {}
     payload = narration_payload(story, casting)
-    assert [s["speaker"] for s in payload["dialogue_segments"]] == ["narrator", "maya", "narrator", "bolt", "narrator", "narrator"]
+    assert [s["speaker"] for s in payload["dialogue_segments"]] == ["narrator"] * len(story["beats"])
     assert " ".join(s["text"] for s in payload["dialogue_segments"]) == payload["narration"]
     assert payload["dialogue_segments"][2]["pause_after_ms"] >= 280
 
-    fixed = cast_voices(story, "flux-kit-en", "English (US)", 1)
-    spoken = narration_payload(story, fixed)
-    assert spoken["voice_id"] == "flux-kit-en"
-    assert len(spoken["dialogue_segments"]) == len(story["beats"])
-    assert spoken["dialogue_segments"][2]["pause_after_ms"] >= 280
-    assert spoken["dialogue_segments"][-1]["pause_after_ms"] == 0
-    assert spoken["dialogue_segments"][3]["speed"] < 1
+    concept, _ = validate_concept(CONCEPT, {**OPTS, "story": "dialogue"})
+    spoken_story, issues = validate_story(dialogue_raw(), concept, 20)
+    assert issues == []
+    spoken_story["cast"][0]["voice"] = "flux-hannah-en"
+    spoken_story["cast"][1]["voice"] = "flux-jack-en"
+    dialogue = cast_voices(spoken_story, "ai_auto", "English (US)", 1)
+    assert dialogue["mode"] == "multi_voice"
+    assert dialogue["characters"]["maya"] != dialogue["characters"]["bolt"]
+    spoken = narration_payload(spoken_story, dialogue)
+    assert [s["speaker"] for s in spoken["dialogue_segments"]] == ["maya", "bolt", "maya", "bolt", "maya", "bolt"]
+    assert "narrator" not in {s["speaker"] for s in spoken["dialogue_segments"]}
+    assert len({s["voice_id"] for s in spoken["dialogue_segments"]}) == 2
+
+    fixed = cast_voices(spoken_story, "flux-kit-en", "English (US)", 1)
+    one = narration_payload(spoken_story, fixed)
+    assert one["voice_id"] == "flux-kit-en"
+    assert len(one["dialogue_segments"]) == len(spoken_story["beats"])
+    assert one["dialogue_segments"][2]["pause_after_ms"] >= 280
+    assert one["dialogue_segments"][-1]["pause_after_ms"] == 0
+    assert one["dialogue_segments"][3]["speed"] < 1
     assert {v["id"] for v in catalog("Spanish")} == {"aura-2-celeste-es", "aura-2-diana-es", "aura-2-javier-es"}
     assert language_code("German") == "de" and language_code("Dutch") == "nl"
     assert any(v["id"].endswith("-es") for v in catalog_for_prompt("Spanish"))
@@ -382,11 +410,10 @@ def test_storytelling_checks():
     raw = story_raw()
     raw["cast"][0]["name"] = "Maya Lee"
     raw["beats"][0]["narration"] = "Welcome to the story of a seed."
-    raw["beats"][1]["speaker"] = "Maya Lee"
-    raw["beats"][2]["speaker"] = "narrator"
     raw["beats"][-1]["role"] = "payoff"
     story, issues = validate_story(raw, concept, 20)
-    assert story["beats"][1]["speaker"] == "maya" and story["beats"][2]["speaker"] is None
+    assert all(beat["speaker"] is None for beat in story["beats"])
+    assert story["story_mode"] == "narrative"
     assert story["beats"][-1]["role"] == "ending"
     assert any("generic introduction" in i for i in issues)
     _, user = prompts.editor_prompt("brief", 20, "English", story)
@@ -504,3 +531,217 @@ def test_named_scene_can_run_without_characters():
     film = compile_film(story, choreo, [], 12, "9:16", 7, OPTS)
     assert film["cast"] == []
     assert film["shots"][-1]["end"] == 12
+
+
+def test_narrative_and_dialogue_stay_separate():
+    concept, issues = validate_concept(CONCEPT, OPTS)
+    assert concept["story_mode"] == "narrative"
+    auto, _ = prompts.concept_prompt("brief", 20, "9:16", "English", OPTS)
+    assert "unless the plot needs characters to speak to each other" in auto
+    assert "do not mix a narrator with character lines" in auto
+
+    story, issues = validate_story(story_raw(), concept, 20)
+    assert issues == []
+    assert story["story_mode"] == "narrative"
+    assert all(beat["speaker"] is None for beat in story["beats"])
+    director, _ = prompts.director_prompt("brief", 20, "9:16", "English", concept)
+    editor, user = prompts.editor_prompt("brief", 20, "English", story)
+    assert "STORYTELLING MODE: narrative" in director and "Do not mix narration and dialogue." in director
+    assert "Set every \"speaker\" to null" in director
+    assert "STORYTELLING MODE: narrative" in editor
+    assert "story_mode" in user
+
+    chosen, _ = validate_concept({**CONCEPT, "concepts": [{**CONCEPT["concepts"][0], "story_mode": "dialogue"}, CONCEPT["concepts"][1]]}, OPTS)
+    assert chosen["story_mode"] == "dialogue"
+    locked, _ = validate_concept(CONCEPT, {**OPTS, "story": "dialogue"})
+    assert locked["story_mode"] == "dialogue"
+    told, told_issues = validate_story(dialogue_raw(), locked, 20)
+    assert told_issues == []
+    assert told["story_mode"] == "dialogue"
+    assert {beat["speaker"] for beat in told["beats"]} == {"maya", "bolt"}
+    director, _ = prompts.director_prompt("Maya and Bolt argue over the last seed", 20, "9:16", "English", locked)
+    editor, _ = prompts.editor_prompt("brief", 20, "English", told)
+    assert "STORYTELLING MODE: dialogue" in director
+    assert "There is no narrator" in director
+    assert "at least two characters" in director
+    assert "STORYTELLING MODE: dialogue" in editor
+    assert "Do not mix the two" in editor
+
+    mixed = story_raw()
+    mixed["beats"][1]["speaker"] = "Maya Lee"
+    mixed["beats"][2]["speaker"] = "narrator"
+    mixed["cast"][0]["name"] = "Maya Lee"
+    cleaned, mixed_issues = validate_story(mixed, concept, 20)
+    assert any("mix narrator lines and character dialogue" in i for i in mixed_issues)
+    assert any("narrative film" in i for i in mixed_issues)
+    assert all(beat["speaker"] is None for beat in cleaned["beats"])
+
+    voiced = dialogue_raw()
+    voiced["beats"][2]["speaker"] = None
+    spoken, voice_issues = validate_story(voiced, locked, 20)
+    assert any("mix narrator lines and character dialogue" in i for i in voice_issues)
+    assert any("dialogue film has no narrator" in i for i in voice_issues)
+    assert all(beat["speaker"] for beat in spoken["beats"])
+
+    switched = dialogue_raw()
+    _, switch_issues = validate_story(switched, concept, 20)
+    assert any("narrative film" in i for i in switch_issues)
+
+    named = dialogue_raw()
+    named["cast"][0]["name"] = "Maya Lee"
+    named["beats"][0]["speaker"] = "Maya Lee"
+    resolved, named_issues = validate_story(named, locked, 20)
+    assert named_issues == []
+    assert resolved["beats"][0]["speaker"] == "maya"
+
+
+def _one_speaker_raw():
+    raw = dialogue_raw()
+    raw["cast"] = [raw["cast"][0]]
+    for beat in raw["beats"]:
+        beat["cast"] = ["maya"]
+        beat["speaker"] = "maya"
+    return raw
+
+
+def test_auto_accepts_dialogue_aliases_and_locked_dialogue_stays_dialogue():
+    from app.parallax_studio.pipeline import ParallaxPlanError, plan_film
+
+    for alias in ("characters", "talking", "character dialogue", "character_dialogue"):
+        chosen, issues = validate_concept({**CONCEPT, "concepts": [{**CONCEPT["concepts"][0], "story_mode": alias}, CONCEPT["concepts"][1]]}, OPTS)
+        assert chosen["story_mode"] == "dialogue"
+        assert not any("story_mode" in issue for issue in issues)
+
+    locked, _ = validate_concept(CONCEPT, {**OPTS, "story": "dialogue"})
+    director, _ = prompts.director_prompt("Maya and Bolt argue over the last seed", 20, "9:16", "English", locked)
+    assert "Cast: 2 to 4 characters" in director
+    assert "Use no characters" not in director
+    assert "A beat may have no characters" not in director
+    assert "Every beat has the speaking characters on screen" in director
+    narrative, _ = prompts.director_prompt("A paper boat carries a letter", 20, "9:16", "English", validate_concept(CONCEPT, OPTS)[0])
+    assert "Use no characters" in narrative
+    assert "A beat may have no characters" in narrative
+
+    kept, kept_issues = validate_story(_one_speaker_raw(), locked, 20)
+    assert kept["story_mode"] == "dialogue"
+    assert all(beat["speaker"] == "maya" for beat in kept["beats"])
+    assert any("at least two characters" in issue for issue in kept_issues)
+
+    auto, _ = validate_concept({**CONCEPT, "concepts": [{**CONCEPT["concepts"][0], "story_mode": "dialogue"}, CONCEPT["concepts"][1]]}, OPTS)
+    fallen, fallen_issues = validate_story(_one_speaker_raw(), auto, 20)
+    assert auto["story"] == "auto"
+    assert fallen["story_mode"] == "narrative"
+    assert all(beat["speaker"] is None for beat in fallen["beats"])
+    assert any("at least two characters" in issue for issue in fallen_issues)
+
+    async def llm(stage, system, user, max_tokens):
+        if stage == "concept":
+            return CONCEPT
+        if stage in ("director", "director.repair"):
+            return _one_speaker_raw()
+        raise AssertionError(stage)
+
+    async def synth(payload):
+        return []
+
+    project = {"id": "locked", "brief": "Maya and Bolt argue over the last seed", "duration_seconds": 20, "aspect_ratio": "9:16",
+               "language": "English", "clip_type": CLIP_TYPE, "visual_style": "Parallax Studio|story:dialogue"}
+    try:
+        asyncio.run(plan_film(project, synth, llm=llm))
+        raise AssertionError("locked dialogue should fail instead of becoming narration")
+    except ParallaxPlanError as err:
+        assert "Locked dialogue" in str(err)
+
+
+def test_dialogue_rejects_narrative_tags():
+    locked, _ = validate_concept(CONCEPT, {**OPTS, "story": "dialogue"})
+    clean, clean_issues = validate_story(dialogue_raw(), locked, 20)
+    assert clean_issues == []
+    assert clean["story_mode"] == "dialogue"
+    spoken = dialogue_raw()
+    spoken["beats"][1]["narration"] = "You said the can is low."
+    kept, kept_issues = validate_story(spoken, locked, 20)
+    assert kept_issues == []
+    assert kept["beats"][1]["narration"] == "You said the can is low."
+
+    bad_lines = [
+        "He is talking to Bolt about the seed.",
+        "She is talking, and the can is low.",
+        "They are talking, and the can is low.",
+        "He's talking to Bolt about the seed.",
+        "They're talking, and the can is low.",
+        "Maya is talking to Bolt about the seed.",
+        "He said that the field is still wet.",
+        "She said the last water is gone.",
+        "Maya said the seed became a tree.",
+        "Bolt, he says the valley is green.",
+        "She replies that the seed is gone.",
+        "Maya walks to the table and picks up the seed.",
+        "Maya: walks to the table.",
+        "(whispering) The can is almost empty.",
+        "Meanwhile the narrator watches the seed fade.",
+    ]
+    for line in bad_lines:
+        raw = dialogue_raw()
+        raw["beats"][1]["narration"] = line
+        _, issues = validate_story(raw, locked, 20)
+        assert any("dialogue cannot" in issue for issue in issues), (line, issues)
+
+    edited, edit_issues = apply_edit(clean, {"narration": [
+        beat["narration"] if i else "He said that the seed is fading."
+        for i, beat in enumerate(clean["beats"])
+    ]}, 20)
+    assert any("dialogue cannot report what someone said" in issue for issue in edit_issues)
+    assert edited["story_mode"] == "dialogue"
+
+    narrative, _ = validate_concept(CONCEPT, OPTS)
+    told = story_raw()
+    told["beats"][1]["narration"] = "Maya said the last seed was fading."
+    story, issues = validate_story(told, narrative, 20)
+    assert story["story_mode"] == "narrative"
+    assert not any("dialogue cannot" in issue for issue in issues)
+
+    director, _ = prompts.director_prompt("Maya and Bolt argue over the last seed", 20, "9:16", "English", locked)
+    editor, _ = prompts.editor_prompt("brief", 20, "English", clean)
+    assert "he is talking" in director and "she said" in director
+    assert "he is talking" in editor
+
+
+def test_dialogue_keeps_ordinary_spoken_lines():
+    locked, _ = validate_concept(CONCEPT, {**OPTS, "story": "dialogue"})
+    spoken_lines = [
+        "The seed is fading, and nothing is left.",
+        "Maya look at the wet field.",
+        "Maya and Bolt, the can is low.",
+        "Did she say the can is low?",
+        "Did Maya say the can is low?",
+        "Can we see the river from here?",
+        "Hold the camera, Bolt, and wait.",
+        "Bolt: I can water it, but the can is low.",
+    ]
+    for line in spoken_lines:
+        raw = dialogue_raw()
+        raw["beats"][1]["narration"] = line
+        story, issues = validate_story(raw, locked, 20)
+        assert issues == [], (line, issues)
+        assert story["story_mode"] == "dialogue"
+
+    named = dialogue_raw()
+    named["cast"][0]["name"] = "Will"
+    named["cast"][1]["name"] = "May"
+    for line in ("I will say the truth to May.", "You may say no to Will now."):
+        raw = {**named, "cast": [dict(named["cast"][0]), dict(named["cast"][1])], "beats": [dict(b) for b in named["beats"]]}
+        raw["beats"][1]["narration"] = line
+        _, issues = validate_story(raw, locked, 20)
+        assert issues == [], (line, issues)
+    reported = {**named, "cast": [dict(named["cast"][0]), dict(named["cast"][1])], "beats": [dict(b) for b in named["beats"]]}
+    reported["beats"][1]["narration"] = "Will said the last seed is gone."
+    _, report_issues = validate_story(reported, locked, 20)
+    assert any("dialogue cannot report what someone said" in issue for issue in report_issues)
+
+    auto, _ = validate_concept({**CONCEPT, "concepts": [{**CONCEPT["concepts"][0], "story_mode": "dialogue"}, CONCEPT["concepts"][1]]}, OPTS)
+    solo = _one_speaker_raw()
+    solo["beats"][1]["narration"] = "Maya said the last seed was fading."
+    fallen, fallen_issues = validate_story(solo, auto, 20)
+    assert fallen["story_mode"] == "narrative"
+    assert not any("dialogue cannot" in issue for issue in fallen_issues)

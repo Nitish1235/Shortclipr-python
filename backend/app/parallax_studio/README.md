@@ -5,9 +5,9 @@ A data-driven 2.5D animation engine. Projects with `clip_type` set to `Parallax 
 ## Flow
 
 1. **Concept**: three ideas are proposed and one is chosen.
-2. **Director**: writes the cast, sets, props, palette and a beat-by-beat script.
-3. **Editor**: rewrites the narration and scores the lines it returns. A weak hook, a missing turn, or an ending that does not answer the opening is sent back.
-4. **Voice and props**: narration is recorded one beat at a time with the shared Deepgram voices, with a pause before the turn and the payoff, while custom props are designed as named parts. AI Auto casts a narrator and a distinct voice for each speaking character; a chosen voice reads every line.
+2. **Director**: writes the cast, sets, props, palette and a beat-by-beat script. The film is either a narrator's story or characters talking to each other.
+3. **Editor**: rewrites the spoken lines and scores them. A weak hook, a missing turn, an ending that does not answer the opening, or a mix of narration and dialogue is sent back.
+4. **Voice and props**: spoken lines are recorded one beat at a time with the shared Deepgram voices, with a pause before the turn and the payoff, while custom props are designed as named parts. A narrative film uses one narrator. A dialogue film gives each speaking character a distinct voice when AI Auto is on; a chosen voice reads every line.
 5. **Choreographer**: plans blocking, camera coverage and actions anchored to spoken words.
 6. **Compiler**: resolves timing, layout, world state, camera, captions and sound cues, then runs rule checks.
 7. **Renderer**: draws the film with a depth camera in headless Chromium and encodes it with FFmpeg.
@@ -29,7 +29,9 @@ Each model stage is validated. Problems are sent back once for repair, and the r
 ## Options
 
 The frontend stores options in `visual_style`:
-`Parallax Studio|format:story|look:storybook|captions:on|sound:on`.
+`Parallax Studio|format:story|look:storybook|story:auto|captions:on|sound:on`.
+
+`story` is `auto`, `narrative` or `dialogue`. Auto keeps a narrator unless the story needs characters to talk to each other. A film never mixes the two modes. In dialogue mode every line is the character's own words. Tags such as "he is talking", "she said", reported speech, stage directions, and narrator framing are rejected and sent back for repair.
 
 The `stickman` look draws stick figures in outlined sets, glides the camera between shots in the same set and uses shorter, larger captions. Each film picks one of six stick figure styles (`stick_styles`), and every figure gets its own proportions, face, hair and clothing details.
 

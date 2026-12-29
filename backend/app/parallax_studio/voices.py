@@ -22,8 +22,9 @@ AGE_FIT = {"child": ("Young",), "teen": ("Young", "Young Adult"), "adult": ("You
 
 
 def cast_voices(story: dict, voice_id: str | None, language: str, seed: int) -> dict:
-    """Assign a narrator and one voice per speaking character."""
+    """Assign a narrator, or one distinct voice per speaking character."""
     speakers = list(dict.fromkeys(b["speaker"] for b in story["beats"] if b.get("speaker")))
+    dialogue = story.get("story_mode") == "dialogue"
     if not is_auto(voice_id):
         chosen = resolve_deepgram_voice_id(voice_id, language)
         return {"narrator": chosen, "characters": {s: chosen for s in speakers}, "mode": "single_narrator"}
@@ -31,11 +32,14 @@ def cast_voices(story: dict, voice_id: str | None, language: str, seed: int) -> 
     pool = catalog(language)
     ids = [v["id"] for v in pool]
     rng = random.Random(seed)
+    members = {m["id"]: m for m in story["cast"]}
     narrator = story.get("narrator_voice")
     if narrator not in ids:
         narrator = rng.choice(ids)
-    members = {m["id"]: m for m in story["cast"]}
-    taken = {narrator}
+    taken: set[str] = set()
+    if not dialogue:
+        taken.add(narrator)
+        speakers = []
     chars: dict[str, str] = {}
     for s in speakers:
         m = members[s]
@@ -51,6 +55,8 @@ def cast_voices(story: dict, voice_id: str | None, language: str, seed: int) -> 
             pick = rng.choice(fit)["id"]
         chars[s] = pick
         taken.add(pick)
+    if dialogue and chars:
+        narrator = next(iter(chars.values()))
     used = {chars[b["speaker"]] if b.get("speaker") else narrator for b in story["beats"]}
     return {"narrator": narrator, "characters": chars, "mode": "multi_voice" if len(used) > 1 else "single_narrator"}
 
@@ -79,7 +85,8 @@ def narration_payload(story: dict, casting: dict) -> dict:
             vid = casting["characters"].get(sp, casting["narrator"]) if sp else casting["narrator"]
             who = sp or "narrator"
         else:
-            vid, who = single, (sp or "narrator")
+            vid = casting["characters"].get(sp, single) if sp else single
+            who = sp or "narrator"
         nxt = story["beats"][i + 1].get("role") if i + 1 < len(story["beats"]) else None
         segments.append({
             "speaker": who,

@@ -14,6 +14,9 @@ def is_parallax(project: dict) -> bool:
     return str(project.get("clip_type") or "") == CLIP_TYPE
 
 
+STORY_MODES = ("auto", "narrative", "dialogue")
+
+
 def parse_options(visual_style: str | None) -> dict:
     """Read the studio options stored in the project's visual_style field."""
     raw: dict[str, str] = {}
@@ -22,9 +25,11 @@ def parse_options(visual_style: str | None) -> dict:
         raw[key.strip()] = value.strip()
     fmt = raw.get("format", "auto")
     look = raw.get("look", "auto")
+    story = raw.get("story", "auto")
     return {
         "format": fmt if fmt in VOCAB["formats"] else "auto",
         "look": look if look in VOCAB["looks"] else "auto",
+        "story": story if story in STORY_MODES else "auto",
         "captions": raw.get("captions", "on") != "off",
         "sound": raw.get("sound", "on") != "off",
     }
