@@ -41,14 +41,21 @@
   }
 
   function cacheLayer(film, layer) {
+    if (film.paneOf) film = film.paneOf;
     const { width: W, height: H, world } = film;
     const z = layer.z;
     // Visible extent in layer units across the allowed camera range.
     const res = world.base * (z === 1 ? 1.0 : z < 1 ? 0.6 : z < 2 ? 0.8 : 0.55);
-    const halfW = Math.min(P.sets.SPAN, W / 2 / world.base + world.panRange / z + 60);
-    const top = z === 1 ? HORIZON - 2 : HORIZON - world.anchorY / world.base - world.tiltRange - 60;
+    let halfW = Math.min(P.sets.SPAN, W / 2 / world.base + world.panRange / z + 60);
+    let top = z === 1 ? HORIZON - 2 : HORIZON - world.anchorY / world.base - world.tiltRange - 60;
     const below = (H - world.anchorY) / world.base - HORIZON;
-    const bottom = z === 1 ? below + world.tiltRange * 0.5 + 60 : z < 1 ? below + world.tiltRange + 60 : HORIZON + 120;
+    let bottom = z === 1 ? below + world.tiltRange * 0.5 + 60 : z < 1 ? below + world.tiltRange + 60 : HORIZON + 120;
+    if (film.ext) {
+      const E = film.ext;
+      halfW = Math.min(P.sets.SPAN, E.reach + E.pan / z + 60);
+      if (z !== 1) top = Math.max(-2900, Math.min(top, E.top - 80));
+      if (z === 1) bottom = Math.min(1400, Math.max(bottom, E.bottom + 60));
+    }
     const c = makeCanvas(halfW * 2 * res, (bottom - top) * res);
     const g = c.getContext('2d');
     g.setTransform(res, 0, 0, res, halfW * res, -top * res);
@@ -58,6 +65,7 @@
 
   // Only the sets in use stay cached, which bounds memory on long films.
   function ensureSet(film, set) {
+    if (film.paneOf) return ensureSet(film.paneOf, set);
     if (set.built) return set.built;
     if (film.liveSets.length >= 2) {
       const old = film.liveSets.shift();
@@ -65,7 +73,11 @@
       old.built = null;
     }
     set.built = P.sets.build(set, film);
-    for (const L of set.built.layers) if (L.draw) L.cache = cacheLayer(film, L);
+    if (film.ext && film.ext.flat) set.built.layers = set.built.layers.filter((L) => L.z >= 1);
+    for (const L of set.built.layers) {
+      if (film.ext && film.ext.noFloor && L.z === 1) { L.draw = null; continue; }
+      if (L.draw) L.cache = cacheLayer(film, L);
+    }
     film.liveSets.push(set);
     return set.built;
   }
@@ -195,17 +207,23 @@
   function cameraAt(film, shot, t, still) {
     const c = shot.camera;
     const u = seg(t, shot.start, shot.end);
-    let q = c.ease === 'snap' ? out(seg(t, shot.start, shot.start + 0.35)) : c.ease === 'linear' ? u : smooth(u);
+    let q = c.ease === 'snap' ? out(seg(t, shot.start, shot.start + 0.35)) : c.ease === 'linear' ? u : c.ease === 'settle' ? smooth(seg(u, 0, 0.5)) : smooth(u);
     const cam = { x: lerp(c.from.x, c.to.x, q), y: lerp(c.from.y, c.to.y, q), zoom: lerp(c.from.zoom, c.to.zoom, q) };
     if (c.ease === 'snap') cam.zoom *= 1 + 0.02 * u;
+    if (shot.paneCam) {
+      const q2 = smooth(u);
+      return { x: shot.paneCam.x + Math.sin(t * 0.7) * 3, y: shot.paneCam.y, zoom: shot.paneCam.zoom * (1 + 0.04 * q2), roll: 0 };
+    }
     if (c.follow) {
       const isActor = !!film.actors[c.follow];
       const s = isActor ? evalActor(film, c.follow, t) : evalProp(film, c.follow, t);
-      cam.x = clamp(s.x + (c.followOffset || 0), -film.world.panRange, film.world.panRange);
+      cam.x = clamp(s.x + (c.followOffset || 0), -film.world.panRange, film.world.panRange) * (film.paneOf ? film.paneFollow : 1);
     }
     const A = ANGLES[c.angle] || ANGLES.eye;
     const tr = film.world.tiltRange;
-    cam.y = clamp(cam.y + A.y, -tr, tr * 0.5); cam.roll = A.roll;
+    if (film.ext && (c.continuous || c.framed)) { cam.y = cam.y + (c.continuous ? 0 : A.y); cam.roll = c.continuous ? 0 : A.roll; }
+    else if (film.ext) { cam.y = clamp(cam.y + A.y, -tr, tr * 0.5); cam.roll = A.roll; }
+    else { cam.y = clamp(cam.y + A.y, -tr, tr * 0.5); cam.roll = A.roll; }
     if (shot.transition === 'glide') {
       const gd = Math.min(0.6, (shot.end - shot.start) * 0.4);
       const prev = film.shots[film.shots.indexOf(shot) - 1];
@@ -234,7 +252,8 @@
 
   function drawShot(film, g, shot, t) {
     const W = film.width, H = film.height;
-    const set = film.setsById[shot.set];
+    const set = film.setsById[shot.look_set || shot.set];
+    const X = film.compose ? P.compose : null;
     const built = ensureSet(film, set);
     const cam = cameraAt(film, shot, t);
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -254,16 +273,36 @@
       }
       const T = layerTransform(film, cam, L.z);
       apply(g, T);
-      if (L.cache) g.drawImage(L.cache.c, L.cache.x, L.cache.y, L.cache.w, L.cache.h);
+      if (L.cache) {
+        g.drawImage(L.cache.c, L.cache.x, L.cache.y, L.cache.w, L.cache.h);
+        if (X) X.extendLayer(film, g, L, T);
+      }
       if (L.live) L.live(g, t);
-      if (L.z === 1.0) drawStage(film, g, shot, t, anchors);
+      if (X && L.z === 2.4) X.windowLight(film, g, built.pal, t);
+      if (X && L.z === 1.3) X.backLight(film, g, shot, t, built.pal);
+      if (L.z === 1.0) {
+        if (X) X.world(film, g, shot, t, built.pal, T);
+        drawStage(film, g, shot, t, anchors);
+      }
     }
     // Effects live on the stage plane but draw over the foreground.
     const T = layerTransform(film, cam, 1.0);
     apply(g, T);
+    if (X) { X.frontLight(film, g, shot, t, anchors); X.focus(film, g, shot, t, anchors); }
     for (const fx of film.effects) if (t >= fx.t && t < fx.t + fx.d && fx.set === shot.set) drawEffect(film, g, fx, t, anchors);
     g.setTransform(1, 0, 0, 1, 0, 0);
-    P.sets.weather(g, set, t, W, H, built.pal);
+    const wet = film.paneWeather && film.paneWeather !== 'clear' ? { weather: film.paneWeather } : set;
+    if (X && film.compose.world === 'section') {
+      const [, sy] = toScreen(T, 0, film.compose.surface || 0);
+      if (wet.weather && wet.weather !== 'clear' && sy > 0) {
+        g.save(); g.beginPath(); g.rect(0, 0, W, clamp(sy, 0, H)); g.clip();
+        if (wet.weather === 'rain' || wet.weather === 'snow') { g.fillStyle = 'rgba(30,40,70,0.28)'; g.fillRect(0, 0, W, sy); }
+        // Thicker strokes keep weather legible in the narrow band above ground.
+        const U = Math.min(W, H) / 1080;
+        g.scale(2 * U, 2 * U); P.sets.weather(g, wet, t, W / (2 * U), H / (2 * U), built.pal);
+        g.restore();
+      }
+    } else P.sets.weather(g, wet, t, W, H, built.pal);
     for (const fx of film.effects) {
       if (fx.kind === 'spotlight' && t >= fx.t && t < fx.t + fx.d && fx.set === shot.set) {
         const a = anchors[fx.target];
@@ -277,18 +316,26 @@
       }
     }
     if (built.pal.night && !built.pal.indoor && film.look !== 'stickman') { g.fillStyle = 'rgba(20,30,80,0.12)'; g.fillRect(0, 0, W, H); }
+    if (X) {
+      X.grade(film, g, shot, t, anchors, T);
+      const keep = film.paneOf || film;
+      if (!film.paneOf) keep.faces = X.faces(film, anchors, T);
+      X.tags(film, g, shot, t, anchors, T);
+    }
     drawLabels(film, g, shot, t, anchors, T);
   }
 
   function drawStage(film, g, shot, t, anchors) {
     const items = [];
     const word = wordAt(film, t);
-    const pal = film.setsById[shot.set].built.pal;
+    const pal = film.setsById[shot.look_set || shot.set].built.pal;
+    const X = film.compose ? P.compose : null;
     const dark = P.luma(pal.indoor ? pal.wall : pal.ground) < 0.35 || (pal.night && !pal.indoor);
     for (const id of shot.cast) {
       const st = evalActor(film, id, t);
       if (st.vis <= 0.01) continue;
       st.dark = dark;
+      if (X) X.actorState(film, id, st, t);
       if (shot.speaker === id) {
         st.lips = word ? P.lips(word, t) : { open: 0, width: 1 };
         st.talk = st.lips.open;
@@ -298,6 +345,7 @@
     for (const id of shot.props) {
       const st = evalProp(film, id, t);
       if (st.held || st.size <= 0.5) continue;
+      if (X) X.propState(film, id, st, t);
       items.push({ y: st.y + (film.objects[id].order || 0), prop: id, st });
     }
     items.sort((a, b) => a.y - b.y);
@@ -308,10 +356,13 @@
         if (st.held) st.heldState = evalProp(film, st.held.id, t);
         g.save();
         if (st.vis < 1) g.globalAlpha = st.vis;
-        const a = P.characters.draw(g, spec, st.x, st.y, st.s * spec.scale, st);
+        const sc = st.s * spec.scale * (st.grow || 1);
+        if (st.aura) P.glow(g, st.x, st.y - 200 * sc, 300 * sc, st.aura[0], st.aura[1]);
+        const a = P.characters.draw(g, spec, st.x, st.y, sc, st);
         g.restore();
         const h = st.y - a.top;
         anchors[it.actor] = { c: [st.x, st.y - h / 2], top: [st.x, a.top], head: a.head, hand: a.hand, h, facing: st.facing };
+        if (X) Object.assign(anchors[it.actor], { regions: a.regions, feet: [st.x, st.y], actor: it.actor, st, sc });
         if (st.held) anchors[st.held.id] = { c: a.hand, top: [a.hand[0], a.hand[1] - 50], h: 80 };
       } else {
         const spec = film.propsById[it.prop];
@@ -334,9 +385,10 @@
             P.props.draw(g, spec, 0, size / 2, size, st);
             g.restore();
           }
-        } else P.props.draw(g, spec, 0, size / 2, size, st);
+        } else P.props.draw(g, st.tint ? { ...spec, color: st.tint, accent: st.tint2 || spec.accent } : spec, 0, size / 2, size, st);
         g.restore();
         anchors[it.prop] = { c: [st.x, by - size / 2], top: [st.x, by - size], h: size };
+        if (X) Object.assign(anchors[it.prop], { prop: it.prop, st, by });
       }
     }
   }
@@ -443,7 +495,7 @@
       let x = W / 2, y = H * 0.16;
       if (a) { [x, y] = toScreen(T, a.top[0], a.top[1]); y -= 50 * unit; }
       x = clamp(x, bw / 2 + 24 * unit, W - bw / 2 - 24 * unit);
-      y = clamp(y, H * 0.1, H * 0.62);
+      y = clamp(y, H * (film.compose && film.compose.captions === 'punch' ? 0.22 : 0.1), H * 0.62);
       g.save(); g.translate(x, y); g.scale(k, k);
       g.beginPath(); P.rr(g, -bw / 2, -bh / 2, bw, bh, bh / 2);
       g.fillStyle = 'rgba(255,252,245,0.95)'; g.fill();
@@ -458,6 +510,7 @@
     if (!film.captions.length) return;
     const cap = film.captions.find((c) => t >= c.s && t < c.e);
     if (!cap) return;
+    if (film.compose && film.compose.captions !== 'standard') { P.compose.captions(film, g, cap, t, film.shots[shotIndex(film, t)]); return; }
     const W = film.width, H = film.height;
     const unit = Math.min(W, H) / 1080;
     const size = (H > W ? 62 : 52) * unit * (film.look === 'stickman' ? 1.2 : 1);
@@ -517,6 +570,7 @@
       fg.fillStyle = fg.createPattern(n, 'repeat'); fg.fillRect(0, 0, W, H);
     }
     film.finish = fin;
+    if (film.compose) P.compose.prepare(film);
     return film;
   }
 
@@ -532,7 +586,8 @@
     const shot = film.shots[i];
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalAlpha = 1;
-    drawShot(film, g, shot, t);
+    const frame = film.compose ? (gg, sh, tt) => P.compose.frame(film, gg, sh, tt) : (gg, sh, tt) => drawShot(film, gg, sh, tt);
+    frame(g, shot, t);
     const tr = shot.transition;
     const td = tr === 'flash' ? 0.25 : 0.4;
     if (i > 0 && tr && tr !== 'cut' && tr !== 'glide' && t < shot.start + td) {
@@ -541,7 +596,9 @@
       const b = film.buf.getContext('2d');
       if (tr === 'flash') { g.fillStyle = `rgba(255,255,255,${1 - u})`; g.fillRect(0, 0, W, H); }
       else {
-        drawShot(film, b, prev, Math.min(t, prev.end - 0.001));
+        const faces = film.faces;
+        frame(b, prev, Math.min(t, prev.end - 0.001));
+        film.faces = faces;
         g.save();
         if (tr === 'fade') { g.globalAlpha = 1 - u; g.drawImage(film.buf, 0, 0); }
         else if (tr === 'slide') g.drawImage(film.buf, -inOut(u) * W, 0);
@@ -561,9 +618,16 @@
     }
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalAlpha = 1;
+    if (film.compose && film.compose.loop && film.duration > 6 && t > film.duration - 0.35) {
+      const faces = film.faces;
+      frame(film.buf.getContext('2d'), film.shots[0], 0.05);
+      film.faces = faces;
+      g.save(); g.globalAlpha = seg(t, film.duration - 0.35, film.duration); g.drawImage(film.buf, 0, 0); g.restore();
+    }
     g.drawImage(film.finish, 0, 0);
+    if (film.compose) P.compose.hud(film, g, shot, t);
     drawCaptions(film, g, t);
   }
 
-  P.film = { prepare, render, layerTransform, cameraAt, evalActor, evalProp };
+  P.film = { prepare, render, layerTransform, toScreen, drawShot, cameraAt, evalActor, evalProp };
 })(typeof window !== 'undefined' ? window : globalThis);

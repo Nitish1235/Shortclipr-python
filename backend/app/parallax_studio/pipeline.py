@@ -11,7 +11,7 @@ from typing import Any, Awaitable, Callable
 from app.core.config import LUNA_MODEL, get_settings
 
 from . import ENGINE, VOCAB, parse_options, prompts
-from .compiler import align_words, beat_spans, compile_film, seed_for
+from .compiler import beat_spans, compile_film, seed_for, story_words
 from .voices import cast_voices, catalog, is_auto, narration_payload
 from .schema import apply_edit, count_words, word_budget, validate_choreography, validate_concept, validate_parts, validate_story
 
@@ -86,7 +86,7 @@ async def run_stage(llm: LLM, stage: str, prompt: tuple[str, str], validate: Cal
 
 
 def _length_gap(story: dict, duration: int) -> float:
-    lo, hi = word_budget(duration, story["format"])
+    lo, hi = word_budget(duration, story["format"], story.get("story_mode") or "narrative")
     words = sum(count_words(b["narration"]) for b in story["beats"])
     return max(0, lo - words, words - hi)
 
@@ -121,9 +121,11 @@ async def plan_film(project: dict, synthesize: Callable[[dict], Awaitable[list[d
 
     concept = await run_stage(llm, "concept", prompts.concept_prompt(brief, duration, aspect, language, options),
                               lambda d: validate_concept(d, options), 3000, report)
+    concept["brief"] = brief[:400]
     await tick(10)
-    story = await run_stage(llm, "director", prompts.director_prompt(brief, duration, aspect, language, concept, voices, variety),
-                            lambda d: validate_story(d, concept, duration), 12000, report)
+    montage = concept.get("story_mode") == "montage"
+    story = await run_stage(llm, "director", prompts.director_prompt(brief, duration, aspect, language, concept, None if montage else voices, variety),
+                            lambda d: validate_story(d, concept, duration), 14000, report)
     if len(story["beats"]) < 2:
         raise ParallaxPlanError("The director stage returned no usable script")
     if options.get("story") == "dialogue":
@@ -153,7 +155,8 @@ async def plan_film(project: dict, synthesize: Callable[[dict], Awaitable[list[d
     casting = cast_voices(story, voice_id, language, seed)
     story["voice_cast"] = casting
     customs = [p for p in story["props"] if p["kind"] == "custom"]
-    tasks = [asyncio.ensure_future(synthesize(narration_payload(story, casting))), *(asyncio.ensure_future(design(p)) for p in customs)]
+    voicing = asyncio.sleep(0, result=([], None)) if story.get("story_mode") == "montage" else synthesize(narration_payload(story, casting))
+    tasks = [asyncio.ensure_future(voicing), *(asyncio.ensure_future(design(p)) for p in customs)]
     try:
         voiced, *_ = await asyncio.gather(*tasks)
     except BaseException:
@@ -164,7 +167,7 @@ async def plan_film(project: dict, synthesize: Callable[[dict], Awaitable[list[d
     timestamps, audio_seconds = voiced if isinstance(voiced, tuple) else (voiced, None)
     await tick(55)
 
-    words, _ = align_words(story["beats"], timestamps, duration, audio_seconds)
+    words, _ = story_words(story, timestamps, duration, audio_seconds)
     timings = [e - s for s, e in beat_spans(words, duration)]
     choreo_prompt = prompts.choreographer_prompt(story, aspect, timings)
     raw = await llm("choreographer", *choreo_prompt, 16000)

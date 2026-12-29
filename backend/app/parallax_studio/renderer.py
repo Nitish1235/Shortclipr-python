@@ -104,6 +104,13 @@ class ParallaxRenderer:
         tempo = float(sound.get("tempo") or 1.0)
         duration = float(film["duration"])
         bed = await asyncio.to_thread(render_soundtrack, film, out.with_suffix(".bed.wav"))
+        if sound.get("montage"):
+            if bed:
+                cmd = [self.ffmpeg, "-y", "-v", "error", "-i", str(bed), "-af",
+                       f"aresample=44100,aformat=channel_layouts=stereo,loudnorm=I=-15:TP=-1.5:LRA=11,aresample=44100,apad,atrim=0:{duration}"]
+            else:
+                cmd = [self.ffmpeg, "-y", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo"]
+            return await self._mix([*cmd, "-t", str(duration), "-c:a", "pcm_s16le", str(out)], out)
         voice = f"[0:a]aresample=44100,aformat=channel_layouts=stereo,atempo={tempo:.4f},apad,atrim=0:{duration}[v]"
         cmd = [self.ffmpeg, "-y", "-v", "error", "-i", str(narration)]
         if bed:
@@ -114,6 +121,9 @@ class ParallaxRenderer:
         else:
             graph = voice + ";[v]loudnorm=I=-15:TP=-1.5:LRA=11,aresample=44100[a]"
         cmd += ["-filter_complex", graph, "-map", "[a]", "-t", str(duration), "-c:a", "pcm_s16le", str(out)]
+        return await self._mix(cmd, out)
+
+    async def _mix(self, cmd: list[str], out: Path) -> Path:
         proc = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE, start_new_session=True)
         try:
             _, err = await asyncio.wait_for(proc.communicate(), timeout=180)

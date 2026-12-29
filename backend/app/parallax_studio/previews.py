@@ -83,6 +83,58 @@ FORMATS = {
     },
 }
 
+# Formats built from composition blocks, apart from FORMATS which the public showcase ships.
+COMPOSED_FORMATS = {
+    "transformation": {
+        "look": "vivid_ink", "palette": ("#6fa8dc", "#ff5a36", "#3a5794"), "set": ("bedroom", "sunset", "clear"),
+        "cast": [_person("kai", age="teen", hair_style="spiky", outfit="tshirt", skin="#f6d2b8", hair="#1c1c24")],
+        "props": [_prop("dumbbell", "dumbbell", "#6a7280", "#ff5a36"), _prop("clock", "clock", "#6fa8dc", "#ffae5c")],
+        "blocking": [("kai", "center"), ("dumbbell", "right"), ("clock", "left")],
+        "events": [("kai", "pose", "hands_on_hips"), ("kai", "feel", "determined")], "effect": None,
+        "composition": {"palette": "dusk_ember", "progression": {"target": "kai", "kind": "build"},
+                        "tracker": {"label": "Day", "start": 1, "max": 100}},
+        "stage": {"progress": 0.7, "count": 62, "focus": {"target": "kai", "region": "arm", "style": "xray"}},
+    },
+    "what_if": {
+        "look": "bold_comic", "palette": ("#3d7bff", "#ffcf33", "#8a5a34"), "set": ("meadow", "day", "clear"),
+        "cast": [_person("ren", outfit="overalls", skin="#c98d64")],
+        "props": [_prop("hammer", "hammer", "#8a5a3a", "#ffcf33"), _prop("crate", "crate", "#b07a4a", "#ffcf33")],
+        "blocking": [("ren", "left"), ("crate", "right"), ("hammer", "center")],
+        "events": [("ren", "pose", "work"), ("ren", "feel", "determined")], "effect": None,
+        "composition": {"palette": "earth_cobalt", "world": {"kind": "section", "material": "earth", "chambers": [{"id": "bunker", "kind": "room"}]}},
+        "stage": {"place": "bunker"},
+    },
+    "comparison": {
+        "look": "flat_modern", "palette": ("#ff5a4a", "#ffd23f", "#3d8bff"), "set": ("city", "day", "clear"),
+        "cast": [_person("ana", hair_style="bob", outfit="jacket")],
+        "props": [_prop("plant", "plant", "#4f9a55", "#ffd23f")],
+        "blocking": [("ana", "left"), ("plant", "right")],
+        "events": [("ana", "pose", "point"), ("ana", "feel", "happy")], "effect": None,
+        "composition": {"palette": "citrus_ink", "layout": "split",
+                        "panes": [{"tag": "Sun", "color": "#ff6a3d"}, {"tag": "Rain", "color": "#3d8bff", "weather": "rain"}]},
+        "stage": {"panes": [{"state": "strong", "caption": "Grows"}, {"state": "weak", "caption": "Wilts"}]},
+    },
+    "how_it_works": {
+        "look": "flat_modern", "palette": ("#ffb020", "#ff3d8b", "#2a2350"), "set": ("factory", "day", "clear"),
+        "cast": [_person("ivi", outfit="jacket", accessory="cap", skin="#c98d64")],
+        "props": [_prop("turbine", "robot_arm", "#ffb020", "#ff3d8b")],
+        "blocking": [("ivi", "left"), ("turbine", "right")],
+        "events": [("ivi", "pose", "present"), ("turbine", "activate", "")], "effect": None,
+        "composition": {"palette": "neon_grid", "lighting": "soft", "tags": [{"id": "turbine", "text": "Arm"}]},
+        "stage": {"focus": {"target": "turbine", "style": "outline"}},
+    },
+    "parallel": {
+        "look": "stickman", "palette": ("#38a3ff", "#ff6b4a", "#1f2a4d"), "set": ("village", "night", "fireflies"),
+        "cast": [_person("mo", outfit="dress", accessory="scarf"), _person("ji", outfit="jacket", accessory="cap")],
+        "props": [_prop("lamp", "lamp", "#ffb347", "#ff6b4a")],
+        "blocking": [("mo", "left"), ("ji", "left"), ("lamp", "right")],
+        "events": [("mo", "pose", "wave"), ("ji", "pose", "point")], "effect": None, "stick": "bean",
+        "composition": {"palette": "midnight_gold", "layout": "lanes", "lanes": {"mo": "top", "ji": "bottom", "lamp": "top"}},
+        "stage": {},
+    },
+}
+PREVIEW_FORMATS = {**FORMATS, **COMPOSED_FORMATS}
+
 LOOK_PALETTES = {
     "storybook": ("#e07a5f", "#f2cc8f", "#81b29a"),
     "bold_comic": ("#ee4266", "#ffd23f", "#2a6fdb"),
@@ -93,11 +145,15 @@ LOOK_PALETTES = {
 }
 
 
+COMPOSED_LOOKS = {"vivid_ink": ("#3d8bff", "#ff5a36", "#3a5794")}
+
+
 def _look_scene(look: str) -> dict:
-    primary, accent, secondary = LOOK_PALETTES[look]
+    colors = LOOK_PALETTES.get(look) or COMPOSED_LOOKS[look]
+    primary, accent, secondary = colors
     return {
         "look": look,
-        "palette": LOOK_PALETTES[look],
+        "palette": colors,
         "set": ("village", "day", "clear"),
         "cast": [_person("sam", hair_style="wavy", outfit="jacket", shirt=primary, accent=accent, skin="#c98d64", hair="#2a1c16")],
         "props": [_prop("sign", "sign", secondary, accent), _prop("plant", "plant", "#4f9a55", accent)],
@@ -119,6 +175,11 @@ def build_preview(name: str, fmt: str, sc: dict) -> dict:
         "beats": [{"role": "setup", "narration": LINE, "set": "stage", "cast": [c["id"] for c in sc["cast"]],
                    "props": [p["id"] for p in sc["props"]], "speaker": None, "intent": ""}],
     }
+    if sc.get("composition"):
+        raw["composition"] = sc["composition"]
+        raw["beats"][0]["stage"] = sc.get("stage") or {}
+    if sc.get("stick"):
+        raw["stick_style"] = sc["stick"]
     story, _ = validate_story(raw, concept, DURATION)
     story["beats"][0]["role"] = "setup"
     events = [{"at": "Here", "actor": a, "do": d, "value": v} for a, d, v in sc["events"]]
@@ -150,6 +211,6 @@ def preview_payload() -> dict:
     return {
         "at": AT,
         "vocabulary": {"looks": VOCAB["looks"], "sets": VOCAB["sets"]},
-        "formats": {fmt: build_preview(fmt, fmt, FORMATS[fmt]) for fmt in VOCAB["formats"]},
+        "formats": {fmt: build_preview(fmt, fmt, PREVIEW_FORMATS[fmt]) for fmt in VOCAB["formats"]},
         "looks": {look: build_preview("look", "story", _look_scene(look)) for look in VOCAB["looks"]},
     }

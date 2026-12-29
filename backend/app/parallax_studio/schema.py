@@ -67,7 +67,13 @@ class Checker:
         return default
 
 
-def word_budget(duration: int, fmt: str) -> tuple[int, int]:
+MONTAGE_WORDS = 1.15
+
+
+def word_budget(duration: int, fmt: str, mode: str = "narrative") -> tuple[int, int]:
+    if mode == "montage":
+        lo, hi = beat_budget(duration, fmt)
+        return max(4, int(duration * 0.35)), max(lo * 3, int(duration * MONTAGE_WORDS * 1.6))
     wps = VOCAB["formats"][fmt]["words_per_second"]
     target = duration * wps
     return int(target * 0.85), int(target * 1.05)
@@ -142,7 +148,7 @@ def _content_words(text: str) -> set[str]:
     return out
 
 
-def script_issues(lines: list[str], c: Checker, beats: list[dict] | None = None, motif: str = "", fmt: str = "") -> None:
+def script_issues(lines: list[str], c: Checker, beats: list[dict] | None = None, motif: str = "", fmt: str = "", mode: str = "") -> None:
     if not lines:
         return
     if re.match(r"(?i)(welcome|hello|hey guys|in this video|today we|did you know|once upon|this is the story|there was once)\b", lines[0]):
@@ -160,7 +166,7 @@ def script_issues(lines: list[str], c: Checker, beats: list[dict] | None = None,
         shared = before & after
         if len(shared) >= 3 and len(shared) / len(before | after) >= 0.6:
             c.issue(f"narration: line {i + 1} restates the line before it; show the next change")
-    if len(lines) >= 2:
+    if len(lines) >= 2 and mode != "montage":
         opened, closed = _content_words(lines[0]), _content_words(lines[-1])
         motif_words = _content_words(motif.replace("_", " "))
         if opened and not (closed & (opened | motif_words)):
@@ -174,7 +180,8 @@ def script_issues(lines: list[str], c: Checker, beats: list[dict] | None = None,
             c.issue("narration: the story has no payoff")
 
 
-STORY_MODES = ("narrative", "dialogue")
+STORY_MODES = ("narrative", "dialogue", "montage")
+MONTAGE_ALIASES = ("silent", "text", "text_and_music", "text_music", "no_voice", "silent_montage")
 
 
 def story_mode_of(source: dict | None) -> str:
@@ -183,6 +190,8 @@ def story_mode_of(source: dict | None) -> str:
         return "narrative"
     if mode in ("characters", "talking", "character_dialogue"):
         return "dialogue"
+    if mode in MONTAGE_ALIASES:
+        return "montage"
     return mode if mode in STORY_MODES else "narrative"
 
 
@@ -190,7 +199,7 @@ def _story_mode_key(value: Any) -> str:
     return _s(value, 40).lower().replace(" ", "_").replace("-", "_")
 
 
-def choose_story_mode(options: dict, chosen: dict, checker: Checker | None = None) -> str:
+def choose_story_mode(options: dict, chosen: dict, checker: Checker | None = None, fmt: str = "") -> str:
     requested = _s(options.get("story"), 20).lower() or "auto"
     if requested in STORY_MODES:
         return requested
@@ -199,8 +208,11 @@ def choose_story_mode(options: dict, chosen: dict, checker: Checker | None = Non
         return "narrative"
     key = _story_mode_key(raw)
     mode = story_mode_of({"story_mode": raw})
-    aliases = {"narration", "narrator", "voiceover", "characters", "talking", "character_dialogue"}
+    aliases = {"narration", "narrator", "voiceover", "characters", "talking", "character_dialogue", *MONTAGE_ALIASES}
     if key in STORY_MODES or key in aliases:
+        # Auto only drops the voice for formats that read well as captions and music.
+        if mode == "montage" and not VOCAB["formats"].get(fmt, {}).get("montage"):
+            return "narrative"
         return mode
     if checker:
         checker.issue(f"concept.story_mode: '{_s(raw, 40)}' is not an allowed value")
@@ -211,6 +223,16 @@ def mode_issues(mode: str, beats: list[dict], cast: list[dict], c: Checker, spee
     speakers = [b.get("speaker") for b in beats]
     spoken = [s for s in speakers if s]
     silent = [s for s in speakers if not s]
+    if mode == "montage":
+        if spoken:
+            c.issue("script: a montage film has no spoken lines; set every speaker to null")
+        for i, beat in enumerate(beats):
+            line = beat.get("narration") or ""
+            if count_words(line) > 9:
+                c.issue(f"beats[{i}].narration: a montage caption is at most 8 words")
+            elif _NARRATOR.search(line) or _TALKING.search(line):
+                c.issue(f"beats[{i}].narration: a montage caption cannot use narrator framing")
+        return
     if spoken and silent:
         c.issue("script: do not mix narrator lines and character dialogue in the same film")
     if mode == "narrative":
@@ -315,7 +337,7 @@ def enforce_story_mode(mode: str, beats: list[dict], cast: list[dict], locked: b
     # Auto may fall back only when dialogue was not locked and two characters cannot talk.
     if mode == "dialogue" and len(cast_ids) < 2 and not locked:
         mode = "narrative"
-    if mode == "narrative":
+    if mode in ("narrative", "montage"):
         for beat in beats:
             beat["speaker"] = None
         return mode
@@ -353,7 +375,8 @@ def validate_concept(data: Any, options: dict) -> tuple[dict, list[str]]:
     chosen = concepts[idx]
     fmt = options["format"] if options["format"] != "auto" else c.enum(chosen.get("format"), VOCAB["formats"], "story", "concept.format")
     look = options["look"] if options["look"] != "auto" else c.enum(chosen.get("look"), VOCAB["looks"], "storybook", "concept.look")
-    story_mode = choose_story_mode(options, chosen, c)
+    story_mode = choose_story_mode(options, chosen, c, fmt)
+    structure = VOCAB["formats"][fmt]["structure"]
     out = {
         "format": fmt,
         "look": look,
@@ -369,8 +392,12 @@ def validate_concept(data: Any, options: dict) -> tuple[dict, list[str]]:
         "why": _s(data.get("why"), 300),
     }
     for key in ("logline", "hook", "stakes", "turn", "payoff", "motif"):
+        if key in ("turn", "payoff") and key not in structure and VOCAB["formats"][fmt].get("composition"):
+            continue
         if not out[key]:
             c.issue(f"concept.{key}: missing")
+    if options.get("palette", "auto") in VOCAB["palettes"]:
+        out["palette"] = options["palette"]
     return out, c.issues
 
 
@@ -485,6 +512,7 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
     dialogue_script = story_mode_of(concept) == "dialogue" and not (
         len(cast) < 2 and not dialogue_locked(concept)
     )
+    mode_in = story_mode_of(concept)
     for i, raw in enumerate(_list(data.get("beats"))[:30]):
         raw = _dict(raw)
         if dialogue_script:
@@ -534,12 +562,13 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
             "props": bp,
             "speaker": speaker,
             "intent": intent,
+            "_raw": raw,
         })
     lo, hi = beat_budget(duration, fmt)
     if not lo <= len(beats) <= hi:
         c.issue(f"beats: {len(beats)} beats; write between {lo} and {hi}")
     words = sum(count_words(b["narration"]) for b in beats)
-    wlo, whi = word_budget(duration, fmt)
+    wlo, whi = word_budget(duration, fmt, mode_in)
     if not wlo * 0.9 <= words <= whi * 1.1:
         c.issue(f"narration: {words} words; the budget is {wlo} to {whi}")
     if beats and beats[0]["role"] != "hook":
@@ -556,7 +585,7 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
     falls_back = mode == "dialogue" and len(cast) < 2 and not dialogue_locked(concept)
     mode_issues(mode, beats, cast, c, speech=not falls_back)
     mode = enforce_story_mode(mode, beats, cast, locked=dialogue_locked(concept))
-    script_issues([b["narration"] for b in beats], c, beats, motif_hint, fmt)
+    script_issues([b["narration"] for b in beats], c, beats, motif_hint, fmt, mode)
 
     motif = _id(_dict(data.get("motif")).get("prop") or data.get("motif"), "")
     if motif not in prop_ids:
@@ -573,7 +602,7 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
         "logline": concept["logline"],
         "arc": {k: concept.get(k, "") for k in ("hook", "stakes", "turn", "payoff")},
         "palette": palette,
-        "music": c.enum(data.get("music"), VOCAB["music_moods"], MUSIC_FOR.get(fmt, "bright"), "music"),
+        "music": c.enum(data.get("music"), VOCAB["music_moods"], MUSIC_FOR.get(fmt) or VOCAB["formats"][fmt].get("music", "bright"), "music"),
         "music_shift": c.enum(data.get("music_shift"), VOCAB["music_moods"], "", "music_shift", required=False) or None,
         "stick_style": c.enum(data.get("stick_style"), VOCAB["stick_styles"], "", "stick_style", required=False) or None,
         "motif": {"prop": motif, "meaning": _s(_dict(data.get("motif")).get("meaning"), 160, concept["motif"])},
@@ -583,6 +612,17 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
         "props": props,
         "beats": beats,
     }
+    from . import composition
+    if mode == "montage":
+        story["narrator_voice"] = ""
+        for m in cast:
+            m["voice"] = ""
+        if story["music"] == "none":
+            story["music"] = VOCAB["formats"][fmt].get("music", "energetic")
+    if composition.wanted(data, concept, mode):
+        composition.validate(data, story, concept, c)
+    for b in beats:
+        b.pop("_raw", None)
     return story, c.issues
 
 
@@ -603,7 +643,7 @@ def apply_edit(story: dict, data: Any, duration: int) -> tuple[dict, list[str]]:
         c.issue("narration: every line must have text")
         return story, c.issues
     words = sum(count_words(x) for x in new)
-    wlo, whi = word_budget(duration, story["format"])
+    wlo, whi = word_budget(duration, story["format"], story_mode_of(story))
     if not wlo * 0.85 <= words <= whi * 1.1:
         c.issue(f"narration: {words} words; the budget is {wlo} to {whi}")
     out = dict(story)
@@ -612,9 +652,12 @@ def apply_edit(story: dict, data: Any, duration: int) -> tuple[dict, list[str]]:
     if isinstance(story.get("motif"), dict):
         motif = str(story["motif"].get("prop") or "")
     mode = story_mode_of(story)
+    if story.get("composition"):
+        from .composition import refresh_keywords
+        refresh_keywords(out)
     mode_issues(mode, out["beats"], out.get("cast") or [], c)
     # The editor rewrites lines only, so missing beat roles stay a director check.
-    script_issues(new, c, motif=motif)
+    script_issues(new, c, motif=motif, mode=mode)
     scores = _dict(data.get("scores"))
     out["review"] = {k: _num(v, 0, 10, 0) for k, v in scores.items() if isinstance(k, str)}
     for key in ("hook", "clarity", "pacing", "causality", "specificity", "payoff"):
@@ -833,11 +876,38 @@ def validate_choreography(data: Any, story: dict) -> tuple[list[dict], list[str]
             c.issue(f"{w}.events: a feeling is not a visible change; move, act on, or change the subject")
         events.sort(key=lambda x: x["at"])
 
+        staging = _staging(raw.get("staging"), beat, story, tokens, c, w)
         expect = []
         for x in _list(raw.get("expect"))[:4]:
             x = _dict(x)
             xid, state = _id(x.get("id"), ""), _s(x.get("state"), 40).lower()
             if xid in everyone and state:
                 expect.append({"id": xid, "state": state})
-        out.append({"blocking": blocking, "shots": shots, "events": events, "expect": expect})
+        entry = {"blocking": blocking, "shots": shots, "events": events, "expect": expect}
+        if staging:
+            entry["staging"] = staging
+        out.append(entry)
     return out, c.issues
+
+
+def _staging(raw: Any, beat: dict, story: dict, tokens: list[str], c: Checker, where: str) -> dict:
+    """The choreographer's timing for this beat's composition blocks."""
+    comp = story.get("composition")
+    raw = _dict(raw)
+    if not comp or not raw:
+        return {}
+    from .composition import focus_of
+    out: dict[str, Any] = {}
+    ids = beat["cast"] + beat["props"]
+    focus = focus_of(raw.get("focus"), ids, [m["id"] for m in story["cast"]], c, f"{where}.staging")
+    if focus:
+        out["focus"] = focus
+    for key in ("focus_at", "cutaway_at", "reveal_at", "count_at"):
+        if raw.get(key) in (None, ""):
+            continue
+        at = find_word(tokens, raw[key])
+        if at is None:
+            c.issue(f"{where}.staging.{key}: '{_s(raw[key], 40)}' is not in the narration")
+            continue
+        out[key] = at
+    return out

@@ -24,7 +24,66 @@
     hospital: '#e3f1ef', stage: '#3a2340', studio: '#dcd6ea', cave: '#3f3946',
   };
 
+  function hsvOf(c) {
+    const [r, g, b] = P.rgb(c).map((v) => v / 255);
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    let h = 0;
+    if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [(h / 6 + 1) % 1, mx ? d / mx : 0, mx];
+  }
+  function fromHsv(h, s, v) {
+    const f = (n) => { const k = (n + h * 6) % 6; return (v - v * s * Math.max(0, Math.min(k, 4 - k, 1))) * 255; };
+    return P.hex(f(5), f(3), f(1));
+  }
+  // Pulls a colour toward a palette hue without greying it out.
+  function hueToward(c, base, amt) {
+    const [h, s, v] = hsvOf(c), [bh, bs, bv] = hsvOf(base);
+    const d = ((h - bh + 1.5) % 1) - 0.5;
+    // Every set colour joins the base's hue family; a little of its own hue remains for variety.
+    const family = (bh + P.clamp(d, -0.5, 0.5) * (1 - amt) * 0.12 + 1) % 1;
+    const sat = P.clamp(P.lerp(s, bs, amt), 0.08, 0.62);
+    const val = P.lerp(v, P.clamp(bv + 0.25 + (v - 0.6) * 0.45, 0.2, 0.88), amt);
+    return fromHsv(family, sat, val);
+  }
+
+  function outdoorTint(c, base) {
+    const [h, s, v] = hsvOf(c), [bh, , bv] = hsvOf(base);
+    const d = ((bh - h + 1.5) % 1) - 0.5;
+    return fromHsv((h + P.clamp(d, -0.04, 0.04) + 1) % 1, Math.min(0.75, s * 1.05), P.lerp(v, P.clamp(bv * 1.3 + (v - 0.6) * 0.5, 0.2, 0.9), 0.35));
+  }
+
+  function composed(set, film, time, sky, indoor) {
+    const C = film.compose.palette, mode = film.compose.lighting;
+    const night = time === 'night', dusk = time === 'sunset' || time === 'dawn';
+    const dark = mode === 'glow' ? 0.42 : mode === 'contrast' ? 0.18 : 0.04;
+    let base = P.mix(C.base, C.shade, dark);
+    if (night) base = P.mix(base, C.shade, indoor ? 0.35 : 0.5);
+    else if (time === 'day' && mode === 'soft') base = P.mix(base, '#ffffff', 0.12);
+    const light = (c) => {
+      // Indoors the room takes the palette; outdoors nature keeps its own hues and is only cooled or warmed.
+      let v = indoor ? hueToward(c, C.base, 0.55) : outdoorTint(c, C.base);
+      if (night) v = P.mix(v, C.shade, indoor ? 0.28 : 0.45);
+      else if (dusk) v = P.mix(v, C.light, 0.12);
+      if (dark && !night) v = P.mix(v, C.shade, dark * 0.7);
+      if (film.look === 'noir' || P.look.name === 'noir') v = P.mix(v, '#20222e', 0.4);
+      return v;
+    };
+    let top = P.mix(sky[0], C.shade, night ? 0.5 : 0.35 + dark * 0.5);
+    let mid = night ? P.mix(sky[1], base, 0.55) : outdoorTint(sky[1], C.base);
+    let low = P.mix(sky[2], night ? base : C.light, night ? 0.6 : 0.55);
+    if (set.kind === 'space') { top = P.mix('#05060f', C.shade, 0.4); mid = C.shade; low = P.mix(C.shade, C.base, 0.5); }
+    if (set.kind === 'underwater') { top = P.mix(base, C.light, 0.3); mid = base; low = C.shade; }
+    const wall = P.mix(hueToward(light(WALL[set.kind] || '#e8dcc8'), C.base, 0.5), base, 0.3);
+    const ground = indoor ? P.shade(light(GROUND[set.kind] || '#8fbf6a'), -0.12) : light(GROUND[set.kind] || '#8fbf6a');
+    const glowLight = C.light;
+    return { time, night, indoor, top, mid, low, light, ground, wall, accent: C.secondary, haze: indoor ? wall : low, key: glowLight };
+  }
+
   function palette(set, film) {
+    if (film.compose) {
+      const time = set.time || 'day';
+      return composed(set, film, time, SKY[time] || SKY.day, P.vocab.sets[set.kind] === 'indoor');
+    }
     const time = set.time || 'day';
     const sky = SKY[time] || SKY.day;
     const tint = set.tint || film.palette.primary;
@@ -175,8 +234,12 @@
     gr.addColorStop(0, pal.top); gr.addColorStop(1, pal.low);
     g.fillStyle = gr; g.fillRect(x, y, w, h);
     g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
-    if (pal.night) { P.disc(g, x + w * 0.7, y + h * 0.3, 22, '#f4efd8'); }
-    else cloud(g, x + w * 0.15, y + h * 0.35, 0.5, 'rgba(255,255,255,0.8)');
+    if (pal.key) {
+      g.fillStyle = P.alpha(pal.key, 0.55); g.fillRect(x, y, w, h);
+      P.disc(g, x + w * 0.72, y + h * 0.3, 26, P.shade(pal.key, 0.6));
+    }
+    if (pal.night && !pal.key) { P.disc(g, x + w * 0.7, y + h * 0.3, 22, '#f4efd8'); }
+    else if (!pal.key) cloud(g, x + w * 0.15, y + h * 0.35, 0.5, 'rgba(255,255,255,0.8)');
     g.fillStyle = pal.light('#7fae7a'); g.beginPath(); g.ellipse(x + w / 2, y + h + 20, w * 0.7, 60, 0, 0, Math.PI * 2); g.fill();
     g.restore();
     g.fillStyle = frame; g.fillRect(x + w / 2 - 5, y, 10, h); g.fillRect(x, y + h / 2 - 5, w, 10);
@@ -208,7 +271,7 @@
   // Returns the static layers for a set. z is depth; 1 is the stage plane.
   function build(set, film) {
     const pal = palette(set, film);
-    const seed = P.strSeed(set.id + set.kind) % 1000;
+    const seed = P.strSeed((set.base || set.id) + set.kind) % 1000;
     const R = P.rng(seed + film.seed);
     const L = pal.light;
     const kind = set.kind;
@@ -220,8 +283,10 @@
       draw(g); setInk = 0;
     }) });
     const horizon = -150;
-    const items = [film.palette.primary, film.palette.accent, film.palette.secondary, '#e9c46a', '#8ab17d'].map(L);
-    const win = pal.night ? '#ffd27a' : L('#cfe6f5');
+    const C = film.compose && film.compose.palette;
+    const items = (C ? [C.base, C.secondary, P.mix(C.base, C.light, 0.4), C.light, P.mix(C.secondary, C.shade, 0.3)]
+      : [film.palette.primary, film.palette.accent, film.palette.secondary, '#e9c46a', '#8ab17d']).map(L);
+    const win = pal.night ? (C ? C.light : '#ffd27a') : L('#cfe6f5');
 
     if (!pal.indoor) {
       add(8, (g) => {
@@ -416,7 +481,7 @@
       if (pal.indoor) {
         g.strokeStyle = P.alpha(P.shade(pal.ground, -0.3), 0.35); g.lineWidth = 3;
         for (let i = -20; i <= 20; i++) { g.beginPath(); g.moveTo(i * 110, horizon); g.lineTo(i * 260, 1400); g.stroke(); }
-        if (kind === 'home' || kind === 'bedroom') { g.fillStyle = P.alpha(film.palette.accent, 0.45); g.beginPath(); g.ellipse(0, 60, 520, 110, 0, 0, Math.PI * 2); g.fill(); }
+        if (kind === 'home' || kind === 'bedroom') { g.fillStyle = C ? P.alpha(P.mix(C.secondary, C.base, 0.45), 0.6) : P.alpha(film.palette.accent, 0.45); g.beginPath(); g.ellipse(0, 60, 520, 110, 0, 0, Math.PI * 2); g.fill(); }
       } else if (kind === 'city') {
         g.fillStyle = L('#5a5d68'); g.fillRect(-SPAN, horizon, SPAN * 2, 70);
         g.fillStyle = L('#e8e0c0'); for (let x = -SPAN; x < SPAN; x += 160) g.fillRect(x, horizon + 30, 80, 8);

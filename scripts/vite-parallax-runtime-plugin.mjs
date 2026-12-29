@@ -3,7 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const runtimeRoot = fileURLToPath(new URL('../backend/app/parallax_studio/runtime/', import.meta.url))
-const FILES = ['core', 'sets', 'props', 'rig', 'characters', 'film']
+const FILES = ['core', 'sets', 'props', 'rig', 'characters', 'film', 'compose']
 const ID = 'virtual:parallax-runtime'
 const RESOLVED = `\0parallax-runtime`
 

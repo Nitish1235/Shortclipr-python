@@ -17,16 +17,42 @@ const formats = [
   { id: 'history', name: 'History', note: 'A dramatic true moment and why it matters.' },
   { id: 'motivation', name: 'Motivation', note: 'One person pushing through a real struggle.' },
   { id: 'promo', name: 'Promo', note: 'A problem, your solution and a call to action.' },
+  { id: 'transformation', name: 'Transformation', note: 'One subject changing over days, with a counter.', fresh: true },
+  { id: 'what_if', name: 'What if', note: 'A chain of problems and fixes in a cross-section world.', fresh: true },
+  { id: 'comparison', name: 'A/B comparison', note: 'Two options side by side, changing together.', fresh: true },
+  { id: 'how_it_works', name: 'How it works', note: 'Cut inside a thing and show each part.', fresh: true },
+  { id: 'parallel', name: 'Parallel story', note: 'Two journeys in one scrolling world.', fresh: true },
 ]
 
+const formatGroups = [
+  { id: 'new', name: 'Short-form' },
+  { id: 'classic', name: 'Classic' },
+]
+const groupOf = (id: string) => formats.find(f => f.id === id && !('fresh' in f) && f.id !== 'auto') ? 'classic' : 'new'
+
 const stories = [
-  { id: 'auto', name: 'Auto', note: 'A narrator tells the story, unless the characters need to talk to each other.' },
+  { id: 'auto', name: 'Auto', note: 'Usually a narrator. Dialogue when characters need to talk, or a silent montage for some short-form ideas.' },
   { id: 'narrative', name: 'Narrative', note: 'A narrator tells the whole story. Characters do not speak.' },
   { id: 'dialogue', name: 'Dialogue', note: 'Characters talk to each other. There is no narrator.' },
+  { id: 'montage', name: 'Montage', note: 'No voice. Short captions, motion and music carry the film.' },
+]
+
+const palettes = [
+  { id: 'dusk_ember', name: 'Dusk ember', swatch: ['#3a5794', '#ffae5c', '#f4efe6', '#ff5a36'] },
+  { id: 'earth_cobalt', name: 'Earth and cobalt', swatch: ['#8a5a34', '#a9dcff', '#3d7bff', '#ffcf33'] },
+  { id: 'midnight_gold', name: 'Midnight gold', swatch: ['#1f2a4d', '#ffb347', '#38a3ff', '#ff6b4a'] },
+  { id: 'clinic_teal', name: 'Clinic teal', swatch: ['#2f6f86', '#ffd2b0', '#ff8a4c', '#ff4d6d'] },
+  { id: 'neon_grid', name: 'Neon grid', swatch: ['#2a2350', '#3fd0ff', '#ffb020', '#ff3d8b'] },
+  { id: 'sunlit_grove', name: 'Sunlit grove', swatch: ['#3f7448', '#fff0b0', '#ff6a4a', '#ffd23f'] },
+  { id: 'coral_sea', name: 'Coral sea', swatch: ['#1f6f9a', '#ffe0a0', '#ff6f59', '#ffe14d'] },
+  { id: 'citrus_ink', name: 'Citrus ink', swatch: ['#39414f', '#ffd166', '#3ecf8e', '#ff7a1a'] },
+  { id: 'rose_twilight', name: 'Rose twilight', swatch: ['#6a3f78', '#ffb36b', '#2ec4b6', '#ffd23f'] },
+  { id: 'sand_indigo', name: 'Sand indigo', swatch: ['#a07e52', '#b4e0ff', '#3f35d6', '#ff3b5c'] },
 ]
 
 const looks = [
   { id: 'auto', name: 'Auto', swatch: ['#7c6cf0', '#f2a93b', '#4fb39a'] },
+  { id: 'vivid_ink', name: 'Vivid ink', swatch: ['#3a5794', '#ffae5c', '#ff5a36'] },
   { id: 'storybook', name: 'Storybook', swatch: ['#f3d9b1', '#e07a5f', '#81b29a'] },
   { id: 'bold_comic', name: 'Bold comic', swatch: ['#ffd23f', '#ee4266', '#1b1b1b'] },
   { id: 'flat_modern', name: 'Flat modern', swatch: ['#dfe7fd', '#4361ee', '#4cc9f0'] },
@@ -43,8 +69,9 @@ const stages = [
   ['Render', 'Layered 2.5D scenes with music and sound effects.'],
 ]
 
-export function buildParallaxStyle(format: string, look: string, captions: boolean, sound: boolean, story = 'auto') {
-  return `${PARALLAX_CLIP_TYPE}|format:${format}|look:${look}|story:${story}|captions:${captions ? 'on' : 'off'}|sound:${sound ? 'on' : 'off'}`
+export function buildParallaxStyle(format: string, look: string, captions: boolean, sound: boolean, story = 'auto', palette = 'auto') {
+  const colour = palette === 'auto' ? '' : `|palette:${palette}`
+  return `${PARALLAX_CLIP_TYPE}|format:${format}|look:${look}${colour}|story:${story}|captions:${captions || story === 'montage' ? 'on' : 'off'}|sound:${sound ? 'on' : 'off'}`
 }
 
 export function describeParallaxStyle(raw: string) {
@@ -52,7 +79,8 @@ export function describeParallaxStyle(raw: string) {
   const format = formats.find(f => f.id === opts.format)?.name ?? 'Auto'
   const look = looks.find(l => l.id === opts.look)?.name ?? 'Auto'
   const story = stories.find(s => s.id === opts.story)?.name ?? 'Auto'
-  return `${format} format · ${look} look · ${story} storytelling`
+  const palette = palettes.find(p => p.id === opts.palette)?.name
+  return `${format} format · ${look} look · ${palette ? `${palette} colours · ` : ''}${story} storytelling`
 }
 
 function OptionPreview({ id, images, mix }: { id: string; images: Record<string, string>; mix: string[] }) {
@@ -68,15 +96,16 @@ const PENDING_DIRECTION = 'parallax.pendingDirection'
 
 function initialDirection() {
   const params = new URLSearchParams(location.search)
-  const fromLink = ['prompt', 'format', 'look', 'story'].some(key => params.has(key))
+  const fromLink = ['prompt', 'format', 'look', 'story', 'palette'].some(key => params.has(key))
   const saved = fromLink ? null : sessionStorage.getItem(PENDING_DIRECTION)
-  const [savedFormat, savedLook, savedStory] = saved?.split('|') ?? []
+  const [savedFormat, savedLook, savedStory, savedPalette] = saved?.split('|') ?? []
   const pick = (options: { id: string }[], value?: string | null) => options.find(o => o.id === value)?.id ?? 'auto'
   return {
     brief: (params.get('prompt')?.trim() || sessionStorage.getItem('parallax.pendingBrief') || '').slice(0, 1600),
     format: pick(formats, params.get('format') ?? savedFormat),
     look: pick(looks, params.get('look') ?? savedLook),
     story: pick(stories, params.get('story') ?? savedStory),
+    palette: pick(palettes, params.get('palette') ?? savedPalette),
   }
 }
 
@@ -95,6 +124,9 @@ export function ParallaxStudioPage({ voices, credits, user, onCreated, navigate,
   const [format, setFormat] = useState(initial.format)
   const [look, setLook] = useState(initial.look)
   const [story, setStory] = useState(initial.story)
+  const [palette, setPalette] = useState(initial.palette)
+  const [formatGroup, setFormatGroup] = useState(() => groupOf(initial.format))
+  const montage = story === 'montage'
   const [captions, setCaptions] = useState(true)
   const [sound, setSound] = useState(true)
   const [language, setLanguage] = useState('English (US)')
@@ -105,14 +137,14 @@ export function ParallaxStudioPage({ voices, credits, user, onCreated, navigate,
   const [error, setError] = useState('')
 
   const previews = useParallaxPreviews(look)
-  const style = buildParallaxStyle(format, look, captions, sound, story)
+  const style = buildParallaxStyle(format, look, captions, sound, story, palette)
   const cost = estimateCredits(PARALLAX_CLIP_TYPE, duration, style)
   const isFreePlan = user.plan.toLowerCase() === 'free'
   const needsUpgrade = isFreePlan || (user.subscriptionStatus !== undefined && user.subscriptionStatus !== 'active') || credits.remaining < cost
   const languages = [...new Set(voices.map(v => v.language).filter(l => l !== 'All'))]
   const family = (l: string) => l.split(' (')[0]
   const visibleVoices = voices.filter(v => v.id === 'ai_auto' || family(v.language) === family(language))
-  const department: Department = format === 'explainer' || format === 'history' ? 'learn' : format === 'promo' || format === 'motivation' ? 'engage' : 'story'
+  const department: Department = ['explainer', 'history', 'how_it_works', 'comparison'].includes(format) ? 'learn' : ['promo', 'motivation', 'transformation'].includes(format) ? 'engage' : 'story'
 
   useEffect(() => {
     if (!visibleVoices.some(v => v.id === voiceId) && visibleVoices[0]) setVoiceId(visibleVoices[0].id)
@@ -120,7 +152,7 @@ export function ParallaxStudioPage({ voices, credits, user, onCreated, navigate,
 
   function toPlans() {
     sessionStorage.setItem('parallax.pendingBrief', brief)
-    sessionStorage.setItem(PENDING_DIRECTION, `${format}|${look}|${story}`)
+    sessionStorage.setItem(PENDING_DIRECTION, `${format}|${look}|${story}|${palette}`)
     navigate('/studio/credits?intent=parallax')
   }
 
@@ -175,10 +207,17 @@ export function ParallaxStudioPage({ voices, credits, user, onCreated, navigate,
           <div className="parallax-fields">
           <fieldset className="parallax-field">
             <legend>Format</legend>
+            <div className="parallax-tabs" role="group" aria-label="Format group">
+              {formatGroups.map(g => (
+                <button type="button" key={g.id} aria-pressed={formatGroup === g.id} className={formatGroup === g.id ? 'active' : ''} onClick={() => setFormatGroup(g.id)}>
+                  {g.name}{format !== 'auto' && groupOf(format) === g.id && formatGroup !== g.id && <span aria-label="(selected format)"> ●</span>}
+                </button>
+              ))}
+            </div>
             <div className="parallax-grid">
-              {formats.map(f => (
+              {formats.filter(f => f.id === 'auto' || groupOf(f.id) === formatGroup).map(f => (
                 <button type="button" key={f.id} aria-pressed={format === f.id} className={`parallax-card ${format === f.id ? 'active' : ''}`} onClick={() => setFormat(f.id)}>
-                  {previews.available && <OptionPreview id={f.id} images={previews.formats} mix={['story', 'explainer', 'history', 'promo']} />}
+                  {previews.available && <OptionPreview id={f.id} images={previews.formats} mix={formatGroup === 'new' ? ['transformation', 'what_if', 'comparison', 'parallel'] : ['story', 'explainer', 'history', 'promo']} />}
                   <b>{f.name}</b><small>{f.note}</small>
                 </button>
               ))}
@@ -186,7 +225,7 @@ export function ParallaxStudioPage({ voices, credits, user, onCreated, navigate,
           </fieldset>
           <fieldset className="parallax-field">
             <legend>Look</legend>
-            <div className="parallax-grid">
+            <div className="parallax-grid four">
               {looks.map(l => (
                 <button type="button" key={l.id} aria-pressed={look === l.id} className={`parallax-card ${look === l.id ? 'active' : ''}`} onClick={() => setLook(l.id)}>
                   {previews.available
@@ -198,8 +237,19 @@ export function ParallaxStudioPage({ voices, credits, user, onCreated, navigate,
             </div>
           </fieldset>
           <fieldset className="parallax-field">
+            <legend>Colours <span className="parallax-legend-note">{palettes.find(p => p.id === palette)?.name ?? 'Picked from your topic'}</span></legend>
+            <div className="parallax-palettes">
+              <button type="button" aria-pressed={palette === 'auto'} className={`parallax-palette auto ${palette === 'auto' ? 'active' : ''}`} onClick={() => setPalette('auto')}>Auto</button>
+              {palettes.map(p => (
+                <button type="button" key={p.id} aria-pressed={palette === p.id} aria-label={p.name} title={p.name} className={`parallax-palette ${palette === p.id ? 'active' : ''}`} onClick={() => setPalette(p.id)}>
+                  {p.swatch.map(c => <i key={c} style={{ background: c }} />)}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className="parallax-field">
             <legend>Storytelling</legend>
-            <div className="parallax-grid">
+            <div className="parallax-grid four">
               {stories.map(s => (
                 <button type="button" key={s.id} aria-pressed={story === s.id} className={`parallax-card ${story === s.id ? 'active' : ''}`} onClick={() => setStory(s.id)}>
                   <b>{s.name}</b><small>{s.note}</small>
@@ -214,9 +264,11 @@ export function ParallaxStudioPage({ voices, credits, user, onCreated, navigate,
           <span className="panel-number">03</span>
           <div className="form-heading"><p className="kicker">PRODUCTION SETUP</p><h2>VOICE, SOUND<br />&amp; FRAME.</h2></div>
           <div className="direction-grid">
-            <fieldset><legend>Voice language</legend><select value={language} onChange={e => setLanguage(e.target.value)}>{languages.map(v => <option key={v}>{v}</option>)}</select></fieldset>
-            <VoicePicker voices={visibleVoices} value={voiceId} onChange={setVoiceId} />
-            <fieldset><legend>Captions</legend><div className="choice-row">{[true, false].map(v => <button type="button" key={String(v)} aria-pressed={captions === v} className={`choice ${captions === v ? 'active' : ''}`} onClick={() => setCaptions(v)}>{v ? 'On' : 'Off'}</button>)}</div></fieldset>
+            <fieldset><legend>{montage ? 'Caption language' : 'Voice language'}</legend><select value={language} onChange={e => setLanguage(e.target.value)}>{languages.map(v => <option key={v}>{v}</option>)}</select></fieldset>
+            {montage
+              ? <fieldset><legend>Voice &amp; captions</legend><small className="parallax-note">Montage has no voice, and its captions are always on.</small></fieldset>
+              : <VoicePicker voices={visibleVoices} value={voiceId} onChange={setVoiceId} />}
+            {!montage && <fieldset><legend>Captions</legend><div className="choice-row">{[true, false].map(v => <button type="button" key={String(v)} aria-pressed={captions === v} className={`choice ${captions === v ? 'active' : ''}`} onClick={() => setCaptions(v)}>{v ? 'On' : 'Off'}</button>)}</div></fieldset>}
             <fieldset><legend>Music &amp; sound effects</legend><div className="choice-row">{[true, false].map(v => <button type="button" key={String(v)} aria-pressed={sound === v} className={`choice ${sound === v ? 'active' : ''}`} onClick={() => setSound(v)}>{v ? 'On' : 'Off'}</button>)}</div></fieldset>
             <fieldset><legend>Duration</legend><div className="choice-row duration-choices">{[15, 30, 45, 60].map(v => <span className="duration-choice" key={v}><button type="button" aria-pressed={duration === v} className={`choice ${duration === v ? 'active' : ''}`} onClick={() => setDuration(v)}>{v} sec</button></span>)}</div>{isFreePlan && <small className="free-duration-note">Choose a Starter, Creator, or Studio plan to generate videos.</small>}</fieldset>
             <fieldset><legend>Frame</legend><div className="choice-row frame-choices">{(['9:16', '1:1', '16:9'] as AspectRatio[]).map(v => <button type="button" key={v} aria-pressed={aspect === v} className={`choice ${aspect === v ? 'active' : ''}`} onClick={() => setAspect(v)}><i className={`frame ${v === '9:16' ? 'vertical' : v === '1:1' ? 'square' : 'wide'}`} />{v}</button>)}</div></fieldset>
@@ -227,7 +279,7 @@ export function ParallaxStudioPage({ voices, credits, user, onCreated, navigate,
           <div>
             <p className="kicker">READY FOR PRODUCTION</p>
             <h2>PARALLAX STUDIO<br />TAKES IT FROM HERE<span>.</span></h2>
-            <p>{describeParallaxStyle(style)}. Captions {captions ? 'on' : 'off'}, music and effects {sound ? 'on' : 'off'}.</p>
+            <p>{describeParallaxStyle(style)}. Captions {captions || montage ? 'on' : 'off'}, music and effects {sound ? 'on' : 'off'}.</p>
           </div>
           <div className="launch-ticket">
             <span>ESTIMATED RENDER TIME</span>

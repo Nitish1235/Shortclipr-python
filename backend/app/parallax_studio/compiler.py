@@ -282,6 +282,8 @@ def build_props(story: dict) -> list[dict]:
 
 
 class Compiler:
+    stage_x = 0.0
+    spread = 1.0
     def __init__(self, story: dict, choreo: list[dict], words: list[list[dict]], duration: float, aspect: str, seed: int, options: dict):
         self.story, self.choreo, self.words = story, choreo, words
         self.duration, self.aspect, self.seed, self.options = duration, aspect, seed, options
@@ -292,7 +294,7 @@ class Compiler:
         separate_colors(self.cast)
         if story["look"] == "stickman":
             build_sticks(story, self.cast, random.Random(seed ^ 0x5EED))
-        self.rules = RuleBook()
+        self.rules = RuleBook(story["format"])
         self.props = build_props(story)
         self.C = {c["id"]: c for c in self.cast}
         self.P = {p["id"]: p for p in self.props}
@@ -309,7 +311,10 @@ class Compiler:
     # ---- layout ----
     def spot(self, mark: str, depth: str) -> tuple[float, float, float]:
         y, s = DEPTH[depth]
-        return round(VOCAB["marks"][mark] * self.world["halfWidth"] * 0.82, 1), y, s
+        return round(self.stage_x + VOCAB["marks"][mark] * self.world["halfWidth"] * 0.82 * self.spread, 1), y, s
+
+    def spot_for(self, eid: str, mark: str, depth: str) -> tuple[float, float, float]:
+        return self.spot(mark, depth)
 
     def width_of(self, eid: str) -> float:
         if eid in self.C:
@@ -351,7 +356,7 @@ class Compiler:
 
     def place(self, eid: str, t: float, x: float, y: float, s: float, set_id: str, hidden: bool = False, lift: float = 0) -> None:
         x, lift = round(x, 1), round(lift, 1)
-        facing = 1 if x <= 0 else -1
+        facing = 1 if x <= self.stage_x else -1
         st = self.state.get(eid)
         if st is None:
             st = self.state[eid] = {"x": x, "y": y, "s": s, "set": set_id, "facing": facing, "visible": not hidden,
@@ -410,7 +415,7 @@ class Compiler:
                 mark = prop_marks[pi % len(prop_marks)]
                 pi += 1
                 depth = "back" if cls == "large" else "front" if cls in ("handheld", "small") else "middle"
-            x, y, s = self.spot(mark, depth)
+            x, y, s = self.spot_for(eid, mark, depth)
             hidden = bool(b and b["hidden"]) or (eid in entering and (eid not in self.state or self.state[eid]["set"] != set_id))
             lift = 0.0
             if eid in self.P:
@@ -447,11 +452,11 @@ class Compiler:
                     self.ev(c, t0, "face", facing=f)
 
     def free_x(self, eid: str, x: float, y: float, taken: list) -> float:
-        lim = self.world["halfWidth"] * 0.78
+        lim = self.world["halfWidth"] * 0.78 * self.spread
         w = self.width_of(eid)
         for step in range(16):
             cand = x + ((step + 1) // 2) * 70 * (1 if step % 2 else -1)
-            if abs(cand) > lim and step:
+            if abs(cand - self.stage_x) > lim and step:
                 continue
             if all(abs(cand - tx) >= (w + tw) * 0.5 or abs(y - ty) > 60 for tx, ty, tw in taken):
                 return round(cand, 1)
@@ -473,8 +478,8 @@ class Compiler:
                 continue
             facing = m["facing"]
             nx = (sa["x"] + need) if mover == b else (sb["x"] - need)
-            lim = self.world["halfWidth"] * 0.85
-            nx = max(-lim, min(lim, nx))
+            lim = self.world["halfWidth"] * 0.85 * self.spread
+            nx = max(self.stage_x - lim, min(self.stage_x + lim, nx))
             end = self.walk(mover, start, nx, end=t1)
             m["facing"] = facing
             self.ev(mover, end, "face", facing=facing)
@@ -587,14 +592,15 @@ class Compiler:
                     self.walk(a, t, self.spot(e["to"], "middle")[0], end=end)
                 return
             x, y, s = self.spot(e["to"] or "center", "middle") if e["to"] else (st["x"], st["y"], st["s"])
-            edge = -1 if x <= 0 else 1
-            self.ev(a, t, "place", x=edge * (self.world["halfWidth"] + 220), y=y, s=s, facing=-edge)
+            edge = -1 if x <= self.stage_x else 1
+            ex = self.stage_x + edge * (self.world["halfWidth"] + 220)
+            self.ev(a, t, "place", x=ex, y=y, s=s, facing=-edge)
             self.ev(a, t, "show", on=True, d=0.001)
-            st.update(x=edge * (self.world["halfWidth"] + 220), y=y, s=s, visible=True)
+            st.update(x=ex, y=y, s=s, visible=True)
             self.walk(a, t, x, run=True, end=end)
         elif do == "exit":
-            edge = -1 if st["x"] <= 0 else 1
-            t2 = self.walk(a, t, edge * (self.world["halfWidth"] + 260), run=True, end=end)
+            edge = -1 if st["x"] <= self.stage_x else 1
+            t2 = self.walk(a, t, self.stage_x + edge * (self.world["halfWidth"] + 260), run=True, end=end)
             self.ev(a, t2, "show", on=False, d=0.001)
             st["visible"] = False
         elif do == "pose":
@@ -783,7 +789,7 @@ class Compiler:
             cx = (min(xs) + max(xs)) / 2 if xs else 0
             span = (max(xs) - min(xs) + 300) if xs else 300
             zoom = min(zoom, max(1.0, (self.W / base) / span)) if focus == "all" else zoom
-            return {"x": cx * 0.6, "y": 0.0, "zoom": zoom}
+            return {"x": self.stage_x + (cx - self.stage_x) * 0.6, "y": 0.0, "zoom": zoom}
         if focus in self.P:
             h = self.height_of(focus)
             # Fit the prop to a sensible share of the frame.
@@ -839,15 +845,25 @@ class Compiler:
         return cam
 
     # ---- main ----
+    def begin_beat(self, bi: int, beat: dict, ch: dict, t0: float, t1: float) -> None:
+        self.stage(bi, beat, ch, t0)
+
+    def shot_cuts(self, bi: int, beat: dict, cuts: list, t1: float) -> list:
+        return self.split_long_shots(cuts, t1)
+
+    def shot_camera(self, bi: int, beat: dict, s: dict, cam: dict, tr: str, cs: float, ce: float) -> tuple[dict, str]:
+        return cam, tr
+
     def compile(self) -> dict:
         spans = beat_spans(self.words, self.duration)
+        self.spans = spans
         prev_set = None
         prev_shot = None
         for bi, (beat, ch) in enumerate(zip(self.story["beats"], self.choreo)):
             t0, t1 = spans[bi]
             words = self.words[bi]
             set_id = beat["set"]
-            self.stage(bi, beat, ch, t0)
+            self.begin_beat(bi, beat, ch, t0, t1)
             ids = list(beat["cast"]) + list(beat["props"])
             for c in beat["cast"]:
                 h = self.state[c].get("held")
@@ -881,7 +897,7 @@ class Compiler:
                 ct = words[min(s["at"], len(words) - 1)]["s"]
                 if ct - cuts[-1][0] >= 1.2 and t1 - ct >= 1.2:
                     cuts.append((ct, s))
-            cuts = self.split_long_shots(cuts, t1)
+            cuts = self.shot_cuts(bi, beat, cuts, t1)
 
             pending = []
             for e in events:
@@ -933,6 +949,7 @@ class Compiler:
                 cam = self.camera(s, ids)
                 if tr == "glide" and s["move"] == "snap_zoom":
                     tr = "cut"
+                cam, tr = self.shot_camera(bi, beat, s, cam, tr, cs, ce)
                 if tr in ("whip", "slide", "zoom"):
                     self.cue(cs, "whoosh", 0.8)
                 self.shots.append({"start": round(cs, 3), "end": round(ce, 3), "set": set_id, "beat": bi, "role": beat["role"],
@@ -964,7 +981,9 @@ class Compiler:
                             sh["props"].append(pid)
 
         all_words = [w for ws in self.words for w in ws]
-        captions = self.captions() if self.options.get("captions", True) else []
+        montage = self.story.get("story_mode") == "montage"
+        # A montage has no voice, so its captions are the script and always stay on.
+        captions = self.captions() if self.options.get("captions", True) or montage else []
         film = {
             "engine": ENGINE, "version": 1, "title": self.story["title"], "format": self.story["format"],
             "width": self.W, "height": self.H, "fps": FPS, "duration": self.duration, "seed": self.seed,
@@ -1033,7 +1052,7 @@ class Compiler:
         return out
 
     def _away(self, eid: str) -> str:
-        return "right" if (self.state.get(eid) or {}).get("x", 0) < 0 else "left"
+        return "right" if (self.state.get(eid) or {}).get("x", 0) < self.stage_x else "left"
 
     def fallback_events(self, beat: dict) -> list[dict]:
         props = list(beat.get("props") or [])
@@ -1121,9 +1140,20 @@ def check_film(film: dict, problems: list[str], fixes: list[str]) -> dict:
     return {"issues": issues, "fixes": fixes, "score": max(0, 100 - 8 * len(issues))}
 
 
+def story_words(story: dict, timestamps: list[dict], duration: float, audio_seconds: float | None = None) -> tuple[list[list[dict]], float]:
+    if story.get("story_mode") == "montage":
+        from .staging import montage_words
+        return montage_words(story, duration), 1.0
+    return align_words(story["beats"], timestamps, duration, audio_seconds)
+
+
 def compile_film(story: dict, choreo: list[dict], timestamps: list[dict], duration: float, aspect: str,
                  seed: int, options: dict, audio_seconds: float | None = None) -> dict:
-    words, tempo = align_words(story["beats"], timestamps, duration, audio_seconds)
-    film = Compiler(story, choreo, words, duration, aspect, seed, options).compile()
+    words, tempo = story_words(story, timestamps, duration, audio_seconds)
+    cls: type[Compiler] = Compiler
+    if story.get("composition"):
+        from .staging import ComposedCompiler
+        cls = ComposedCompiler
+    film = cls(story, choreo, words, duration, aspect, seed, options).compile()
     film["sound"]["tempo"] = tempo
     return film
