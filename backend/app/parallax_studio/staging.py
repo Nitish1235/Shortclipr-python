@@ -13,6 +13,9 @@ from .schema import norm_word, tokenize
 BLOCK_SFX = {"count": "tick", "focus": "shimmer", "cut": "swish", "reveal": "rise", "cutaway": "whoosh", "progress": "slide_up"}
 SURFACE = -110.0  # A cross-section's ground line, just under the horizon.
 ROLE_WEIGHT = {"hook": 0.9, "setup": 1.1, "turn": 0.9, "payoff": 1.2, "ending": 1.15}
+# How strongly an action ties a character to the prop it targets.
+HANDLES = {"pick_up": 3.0, "use": 3.0, "sit_on": 3.0, "put_down": 2.0, "move": 1.5, "run": 1.5}
+TOUCHES = ("reach", "push", "pull", "work", "point", "present")
 
 
 def montage_words(story: dict, duration: float) -> list[list[dict]]:
@@ -23,20 +26,42 @@ def montage_words(story: dict, duration: float) -> list[list[dict]]:
     weights = [ROLE_WEIGHT.get(b["role"], 1.0) * (0.8 + 0.06 * min(8, len(tokenize(b["narration"])))) for b in beats]
     total = sum(weights) or 1
     edges, acc = [0.0], 0.0
+    # Too many beats for the usual minimum: share the film out by weight.
+    crowded = 0.6 * len(beats) > duration
+    least = duration / len(beats) * 0.75 if crowded else 0.6
     for i, wgt in enumerate(weights[:-1]):
         acc += wgt
-        edge = round(duration * acc / total / grid) * grid
         remaining = len(beats) - i - 1
-        edge = max(edges[-1] + 0.6, min(edge, duration - 0.6 * remaining))
+        if crowded:
+            edge = max(edges[-1] + least, min(duration * acc / total, duration - least * remaining))
+        else:
+            edge = round(duration * acc / total / grid) * grid
+            edge = max(edges[-1] + 0.6, min(edge, duration - 0.6 * remaining))
+            edge = min(edge, duration)
         edges.append(edge)
     edges.append(duration)
     out = []
+    last = min(duration, round(duration, 3))
     for i, b in enumerate(beats):
         toks = tokenize(b["narration"])
         s0 = edges[i] + (0.05 if i == 0 else 0.1)
         s1 = max(s0 + 0.1, edges[i + 1] - 0.1)
         step = (s1 - s0) / max(1, len(toks))
-        out.append([{"w": tok, "s": round(s0 + k * step, 3), "e": round(s0 + (k + 1) * step - 0.01, 3)} for k, tok in enumerate(toks)])
+        if s1 <= edges[i + 1] and step > 0.01:
+            out.append([{"w": tok, "s": round(s0 + k * step, 3), "e": round(s0 + (k + 1) * step - 0.01, 3)} for k, tok in enumerate(toks)])
+            continue
+        # A short beat scales its padding so its words stay inside it.
+        span = edges[i + 1] - edges[i]
+        s0 = edges[i] + min(0.05 if i == 0 else 0.1, span * (0.075 if i == 0 else 0.15))
+        s1 = edges[i + 1] - min(0.1, span * 0.15)
+        step = (s1 - s0) / max(1, len(toks))
+        gap = min(0.01, step * 0.1)
+        ws = []
+        for k, tok in enumerate(toks):
+            s = min(last, round(s0 + k * step, 3))
+            e = min(last, max(s, round(s0 + (k + 1) * step - gap, 3)))
+            ws.append({"w": tok, "s": s, "e": e})
+        out.append(ws)
     return out
 
 
@@ -51,6 +76,9 @@ class ComposedCompiler(Compiler):
         self.pacing = (fmt.get("pacing") or {}).get("cut", "")
         self.mont = story.get("story_mode") == "montage"
         self.lanes = dict(self.comp.get("lanes") or {})
+        if self.layout == "lanes":
+            self._seat_props()
+        self.start_lanes = dict(self.lanes)
         self.chambers: dict[str, dict] = {}
         self.bridges: list[dict] = []
         self.place_id = "surface"
@@ -87,6 +115,45 @@ class ComposedCompiler(Compiler):
             self.world["panRange"] = round(self.world["panRange"] + self.travel)
         if self.section or self.layout == "lanes":
             self.world["freeY"] = True
+
+    def _seat_props(self) -> None:
+        """Move props the director left unplaced to the lane where they are handled."""
+        loose = [pid for pid in self.comp.get("auto_lanes") or [] if pid in self.P and pid in self.lanes]
+        if not loose:
+            return
+        votes = {pid: {"top": 0.0, "bottom": 0.0} for pid in loose}
+        here = {cid: self.lanes.get(cid, "top") for cid in self.C}
+
+        def vote(pid: str | None, cid: str | None, weight: float) -> None:
+            if pid in votes and cid in here:
+                votes[pid][here[cid]] += weight
+
+        for beat, ch in zip(self.story["beats"], self.choreo):
+            crossing = (beat.get("stage") or {}).get("cross")
+            if crossing in here:
+                here[crossing] = "bottom" if here[crossing] == "top" else "top"
+            for e in ch.get("events") or []:
+                a, do, tg = e.get("actor"), e.get("do"), e.get("target")
+                if not tg or a == tg:
+                    continue
+                if a in self.C and tg in self.P:
+                    if do in HANDLES:
+                        vote(tg, a, HANDLES[do])
+                    elif do == "pose" and e.get("value") in TOUCHES:
+                        vote(tg, a, 0.75)
+                elif a in self.P and tg in self.C and do == "move":
+                    vote(a, tg, 1.5)
+                if do == "effect" and e.get("value") in ("flow", "connect"):
+                    vote(tg, a, 0.5)
+                    vote(a, tg, 0.5)
+            for x in ch.get("expect") or []:
+                if x["state"].startswith("held_by:"):
+                    vote(x["id"], x["state"].split(":", 1)[1].strip(), 1.0)
+        for pid, v in votes.items():
+            now = self.lanes[pid]
+            other = "bottom" if now == "top" else "top"
+            if v[other] > v[now]:
+                self.lanes[pid] = other
 
     def _conditions(self) -> None:
         """Per-beat day, night and weather changes become variants of the same set."""
@@ -154,6 +221,10 @@ class ComposedCompiler(Compiler):
             ch = self.chambers.get(self.place_id)
             return ch["floor"] if ch else SURFACE
         return 0.0
+
+    def rests_on(self, eid: str, on: str) -> bool:
+        # A prop cannot sit on a surface standing on the other lane.
+        return self.layout != "lanes" or self.lanes.get(eid, "top") == self.lanes.get(on, "top")
 
     def flat(self, eid: str | None = None) -> bool:
         return self.layout == "lanes" or self.section
@@ -618,7 +689,7 @@ class ComposedCompiler(Compiler):
         if self.layout == "split":
             compose["split"] = "rows" if self.aspect != "16:9" else "cols"
         if self.layout == "lanes":
-            compose["lanes"] = dict(comp.get("lanes") or {})
+            compose["lanes"] = dict(self.start_lanes)
         film["compose"] = compose
         if comp["captions"] != "standard":
             film["captionY"] = self._caption_y()

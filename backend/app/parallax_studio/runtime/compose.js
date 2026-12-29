@@ -72,6 +72,7 @@
         const ps = (shot.panes || [])[i] || { caption: '', state: 'calm' };
         const v = pv.v, pg = pv.c.getContext('2d');
         v.paneState = ps.state;
+        v.faces = [];
         pg.setTransform(1, 0, 0, 1, 0, 0); pg.globalAlpha = 1;
         if (useCut) cutaway(film, pg, v.width, v.height, useCut, t, useCut.states[i] || useCut.state, pane.color);
         else {
@@ -83,6 +84,7 @@
           vs.transition = 'cut';
           vs.paneCam = paneCamera(v, vs);
           P.film.drawShot(v, pg, vs, t);
+          for (const f of v.faces) film.faces.push({ x: f.x + pv.x, y: f.y + pv.y, r: f.r });
         }
         pg.setTransform(1, 0, 0, 1, 0, 0); pg.globalAlpha = 1;
         tint(pg, v.width, v.height, pane.color);
@@ -773,7 +775,7 @@
       y = Math.max(h, y - h * 0.9);
       for (const p of placed) if (Math.abs(p.x - x) < (p.w + w) / 2 && Math.abs(p.y - y) < h * 1.1) y = p.y - h * 1.15;
       placed.push({ x, y, w });
-      if (!film.paneOf) film.faces.push({ x, y, r: h * 0.6 });
+      film.faces.push({ x, y, r: h * 0.6 });
       g.save();
       g.fillStyle = 'rgba(16,12,24,0.78)'; g.beginPath(); P.rr(g, x - w / 2, y - h / 2, w, h, h / 2); g.fill();
       g.lineWidth = 3 * U; g.strokeStyle = P.luma(tag.color) < 0.3 ? shade(tag.color, 0.5) : tag.color; g.stroke();

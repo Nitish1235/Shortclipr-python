@@ -6,11 +6,12 @@ defaults so a format still looks like itself.
 """
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from . import VOCAB
 from . import palette as colors
-from .schema import _content_words, _dict, _hex, _id, _list, _num, _s, tokenize
+from .schema import _MODAL_NAMES, _STOP, _content_words, _dict, _hex, _id, _list, _num, _s, tokenize
 
 C = VOCAB["composition"]
 MATERIAL_FOR = {
@@ -211,25 +212,6 @@ def validate(raw: dict, story: dict, concept: dict, c) -> None:
             comp["signs"].append({"text": text, "set": sid,
                                   "style": c.enum(s.get("style"), ("board", "plaque", "grid"), "board", f"{w}.signs.style", required=False)})
 
-    # Lane assignment.
-    if layout == "lanes":
-        lanes = {}
-        given = _dict(r.get("lanes"))
-        order = list(dict.fromkeys([*cast, *props]))
-        for i, cid in enumerate(cast):
-            lane = _s(given.get(cid), 10).lower()
-            lanes[cid] = lane if lane in ("top", "bottom") else ("top" if i % 2 == 0 else "bottom")
-        if len(cast) >= 2 and len(set(lanes.values())) == 1:
-            lanes[cast[-1]] = "bottom" if lanes[cast[0]] == "top" else "top"
-        for i, pid in enumerate(props):
-            lane = _s(given.get(pid), 10).lower()
-            if lane in ("top", "bottom"):
-                lanes[pid] = lane
-                continue
-            with_ = [cid for b in story["beats"] if pid in b["props"] for cid in b["cast"]]
-            lanes[pid] = lanes[with_[i % len(with_)]] if with_ else ("top" if i % 2 == 0 else "bottom")
-        comp["lanes"] = {k: lanes[k] for k in order}
-
     n = len(story["beats"])
     chambers = [ch["id"] for ch in comp["chambers"]]
     given_place = any(_s(_dict(b.get("stage")).get("place"), 40) for b in raw_beats)
@@ -320,6 +302,32 @@ def validate(raw: dict, story: dict, concept: dict, c) -> None:
                                        "style": "xray" if target in cast else "glow"}
                 break
 
+    # Lane assignment.
+    if layout == "lanes":
+        lanes = {}
+        given = _dict(r.get("lanes"))
+        order = list(dict.fromkeys([*cast, *props]))
+        for i, cid in enumerate(cast):
+            lane = _s(given.get(cid), 10).lower()
+            lanes[cid] = lane if lane in ("top", "bottom") else ("top" if i % 2 == 0 else "bottom")
+        if len(cast) >= 2 and len(set(lanes.values())) == 1:
+            lanes[cast[-1]] = "bottom" if lanes[cast[0]] == "top" else "top"
+        aliases = _aliases(story["cast"])
+        guessed = []
+        for i, prop in enumerate(story["props"]):
+            pid = prop["id"]
+            lane = _s(given.get(pid), 10).lower()
+            if lane in ("top", "bottom"):
+                lanes[pid] = lane
+                continue
+            guessed.append(pid)
+            owner = _prop_owner(prop, story, comp, aliases)
+            lanes[pid] = lanes[owner] if owner else ("top" if i % 2 == 0 else "bottom")
+        comp["lanes"] = {k: lanes[k] for k in order}
+        if guessed:
+            # The compiler may move these props beside whoever acts on them.
+            comp["auto_lanes"] = guessed
+
     story["composition"] = comp
     colors.apply_to_story(story, system)
     if layout == "split":
@@ -327,6 +335,98 @@ def validate(raw: dict, story: dict, concept: dict, c) -> None:
             for m in story["cast"]:
                 if m["id"] in pane["members"] and m["id"] not in comp["panes"][1 - k]["members"]:
                     m["shirt"] = pane["color"]
+
+
+def _aliases(cast: list[dict]) -> dict[str, list[tuple[str, re.Pattern]]]:
+    """Patterns that find each character named in text."""
+    names: dict[str, set[str]] = {}
+    for m in cast:
+        full = (m.get("name") or "").strip()
+        found = {full, m["id"].replace("_", " ")}
+        found.update(part for part in full.split() if part[:1].isupper())
+        names[m["id"]] = {n.lower(): n for n in sorted(found) if len(n) > 1 and n.lower() not in _STOP}
+    shared = {n for a in names.values() for n in a if sum(n in b for b in names.values()) > 1}
+    out = {}
+    for cid, found in names.items():
+        out[cid] = []
+        for key, name in sorted(found.items()):
+            if key in shared:
+                continue
+            # Names such as "Will" count only when capitalized.
+            modal = key in _MODAL_NAMES
+            word = name[:1].upper() + name[1:] if modal else name
+            out[cid].append((key, re.compile(rf"(?<!\w){re.escape(word)}(?!\w)", 0 if modal else re.I)))
+    return out
+
+
+def _mentions(aliases: list[tuple[str, re.Pattern]], text: str, own: set[str]) -> bool:
+    return bool(text) and any(key not in own and pat.search(text) for key, pat in aliases)
+
+
+def _prop_owner(prop: dict, story: dict, comp: dict, aliases: dict) -> str | None:
+    """The character most tied to a prop across its beats and descriptions."""
+    pid = prop["id"]
+    cast = [m["id"] for m in story["cast"]]
+    if not cast:
+        return None
+    kind = prop.get("kind", "").replace("_", " ").lower()
+    prop_name = (prop.get("name") or "").lower()
+    own = {kind}
+    label = " / ".join([pid.replace("_", " "), prop.get("name") or "", prop.get("description") or "",
+                        *[t["text"] for t in comp.get("tags") or [] if t["id"] == pid]])
+    motif = story.get("motif") or {}
+    score = {cid: 0.0 for cid in cast}
+    for cid in cast:
+        # A prop that is itself named after a character is not owned by naming it.
+        mine = {k for k, _ in aliases[cid] if k == prop_name}
+        if _mentions(aliases[cid], label, own | mine):
+            score[cid] += 4.0
+        elif motif.get("prop") == pid and _mentions(aliases[cid], motif.get("meaning") or "", own):
+            score[cid] += 1.5
+
+    present_any = set()
+    for beat in story["beats"]:
+        if pid not in beat["props"] or not beat["cast"]:
+            continue
+        present = [cid for cid in beat["cast"] if cid in score]
+        if not present:
+            continue
+        present_any.update(present)
+        st = beat.get("stage") or {}
+        focus = (st.get("focus") or {}).get("target")
+        cut = st.get("cutaway") or {}
+        speaker = beat.get("speaker")
+        for cid in present:
+            score[cid] += 2.0 if len(present) == 1 else 1.0 / len(present)
+            if _mentions(aliases[cid], beat.get("intent") or "", own):
+                score[cid] += 1.5
+            if not speaker and _mentions(aliases[cid], beat.get("narration") or "", own):
+                score[cid] += 1.5
+            if cid == speaker:
+                # In dialogue a named character is usually the one being spoken to.
+                score[cid] += 0.5
+            if cid == focus:
+                score[cid] += 0.75
+            if cut.get("target") == pid and cut.get("inset") == cid:
+                score[cid] += 1.0
+
+    for m in story["cast"]:
+        cid = m["id"]
+        if score[cid] <= 0 and cid not in present_any:
+            continue
+        about = m.get("personality") or ""
+        for word in {prop_name, kind} - {"", "custom"}:
+            if re.search(rf"(?<!\w){re.escape(word)}(?!\w)", about, re.I):
+                score[cid] += 1.0
+                break
+        if (comp.get("progression") or {}).get("target") == cid:
+            score[cid] += 0.4
+    best = max(score.values())
+    if best <= 0:
+        return None
+    tied = [cid for cid in cast if score[cid] == best]
+    hero = comp.get("hero")
+    return hero if hero in tied else tied[0]
 
 
 def _panes(raw, story: dict, system: dict, c, prefer) -> list[dict]:

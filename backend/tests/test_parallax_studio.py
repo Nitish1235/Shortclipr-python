@@ -1005,3 +1005,111 @@ def test_studio_page_offers_every_option():
     for key, p in VOCAB["palettes"].items():
         assert all(p[c] in text for c in ("base", "light", "hero", "focus")), key
     assert "id: 'montage'" in text
+
+
+def test_crowded_montage_stays_inside_the_film():
+    from app.parallax_studio.compiler import beat_spans, story_words
+    from app.parallax_studio.staging import montage_words
+
+    # Ordinary films keep their timing.
+    story, _, _ = composed("transformation", "montage")
+    words = montage_words(story, 18)
+    assert [(ws[0]["s"], ws[-1]["e"]) for ws in words] == [
+        (0.05, 2.681), (2.891, 5.471), (5.681, 8.262), (8.472, 11.053), (11.263, 14.541), (14.751, 17.89)]
+    assert [s for s, _ in beat_spans(words, 18)] == [0.0, 2.786, 5.576, 8.367, 11.158, 14.646]
+    narrated, _, _ = composed("transformation")
+    assert [s for s, _ in beat_spans(story_words(narrated, [], 18)[0], 18)] == [0.0, 2.729, 5.529, 8.287, 11.112, 13.671]
+
+    opts = {**OPTS, "format": "transformation", "story": "montage"}
+    concept, _ = validate_concept(CONCEPT, opts)
+    raw = composed_raw("transformation", True)
+    base = raw["beats"]
+    raw["beats"] = [{**base[i % len(base)], "narration": f"Step {i + 1} of the long climb begins" if i % 2 else f"Climb {i + 1}"}
+                    for i in range(34)]
+    crowded, issues = validate_story(raw, concept, 15)
+    assert len(crowded["beats"]) == 30 and any(i.startswith("beats: 30") for i in issues)
+
+    for duration in (15, 10, 6, 2.5):
+        words = montage_words(crowded, duration)
+        prev = 0.0
+        for ws in words:
+            assert ws
+            for w in ws:
+                assert 0 <= prev <= w["s"] <= w["e"] <= duration, (duration, w)
+                prev = w["e"]
+        spans = beat_spans(words, duration)
+        assert len(spans) == 30 and spans[0][0] == 0 and spans[-1][1] == duration
+        for i, (a, b) in enumerate(spans):
+            assert 0 <= a < b <= duration, (duration, i, a, b)
+            assert a <= words[i][0]["s"] < b, (duration, i)
+            if i:
+                assert a == spans[i - 1][1]
+
+    choreo, _ = validate_choreography({"beats": []}, crowded)
+    film = compile_film(crowded, choreo, [], 15, "9:16", 3, opts)
+    assert all(0 <= s["start"] < s["end"] <= 15 for s in film["shots"])
+    assert len(film["captions"]) == 30
+
+
+def test_unplaced_props_share_their_owner_lane():
+    opts = {**OPTS, "format": "parallel", "story": "narrative"}
+    concept, _ = validate_concept(CONCEPT, opts)
+
+    def lanes_for(edit=None, lanes=None):
+        raw = composed_raw("parallel")
+        raw["composition"] = {"layout": "lanes", **({"lanes": lanes} if lanes else {})}
+        if edit:
+            edit(raw)
+        story, _ = validate_story(raw, concept, 18)
+        return story, story["composition"]["lanes"]
+
+    # The table only ever appears with Maya, and the can with Bolt's line.
+    _, lanes = lanes_for()
+    assert lanes == {"maya": "top", "bolt": "bottom", "seed": "top", "table": "top", "can": "bottom", "tree": "top"}
+
+    def together(raw):
+        lines = ["A quiet morning.", "Winds rise slowly.", "Clouds gather overhead.", "Rain falls hard.", "Light returns.", "Night settles in."]
+        for b, line in zip(raw["beats"], lines):
+            b.update(cast=["maya", "bolt"], props=["seed", "can", "tree"], narration=line, intent="change")
+
+    def owned(raw):
+        together(raw)
+        raw["props"][2]["description"] = "Bolt's battered watering can"
+        raw["beats"][1].update(cast=["bolt"], props=["seed"])
+        raw["beats"][0].update(cast=["maya"], props=["seed", "tree"])
+        raw["beats"][2].update(cast=["bolt"])
+        raw["props"][3]["name"] = "Maya's oak"
+
+    _, lanes = lanes_for(owned)
+    assert lanes["can"] == "bottom" and lanes["seed"] == "bottom" and lanes["tree"] == "top"
+
+    def focused(raw):
+        together(raw)
+        raw["beats"][0]["stage"] = {"focus": {"target": "bolt", "region": "arm"}}
+
+    _, lanes = lanes_for(focused)
+    assert lanes["tree"] == "bottom"
+
+    def intent(raw):
+        together(raw)
+        raw["beats"][2].update(props=["tree"], intent="Bolt plants the tree")
+
+    _, lanes = lanes_for(intent)
+    assert lanes["tree"] == "bottom" and lanes["seed"] == "top"
+
+    def compile_with(lanes=None):
+        story, before = lanes_for(together, lanes)
+        beats = [{"shots": [{"size": "medium", "focus": "all", "move": "drift"}],
+                  "events": [{"at": 0, "actor": "maya", "do": "pose", "value": "wave"}]} for _ in story["beats"]]
+        beats[0]["events"].append({"at": 1, "actor": "bolt", "do": "use", "target": "can"})
+        beats[1]["events"].append({"at": 1, "actor": "bolt", "do": "pick_up", "target": "seed"})
+        choreo, _ = validate_choreography({"beats": beats}, story)
+        return before, compile_film(story, choreo, timestamps(story), 18, "9:16", 5, opts)
+
+    before, film = compile_with({"seed": "top"})
+    assert before["can"] == before["seed"] == "top"
+    out = film["compose"]["lanes"]
+    assert out["can"] == "bottom" and out["seed"] == "top" and out["tree"] == before["tree"]
+    assert out["maya"] == "top" and out["bolt"] == "bottom"
+    assert abs(film["objects"]["can"]["y"] - film["actors"]["bolt"]["y"]) < 30
+    assert abs(film["objects"]["seed"]["y"] - film["actors"]["maya"]["y"]) < 30

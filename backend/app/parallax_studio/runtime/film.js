@@ -318,8 +318,8 @@
     if (built.pal.night && !built.pal.indoor && film.look !== 'stickman') { g.fillStyle = 'rgba(20,30,80,0.12)'; g.fillRect(0, 0, W, H); }
     if (X) {
       X.grade(film, g, shot, t, anchors, T);
-      const keep = film.paneOf || film;
-      if (!film.paneOf) keep.faces = X.faces(film, anchors, T);
+      // Pane views keep their own faces here; compose.frame moves them onto the full frame.
+      film.faces = X.faces(film, anchors, T);
       X.tags(film, g, shot, t, anchors, T);
     }
     drawLabels(film, g, shot, t, anchors, T);

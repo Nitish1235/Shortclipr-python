@@ -127,13 +127,20 @@ def align_words(beats: list[dict], timestamps: list[dict], duration: float, audi
 
 
 def beat_spans(words: list[list[dict]], duration: float) -> list[tuple[float, float]]:
+    cuts = [min((words[i - 1][-1]["e"] + words[i][0]["s"]) / 2, words[i][0]["s"]) for i in range(1, len(words))]
+    n = len(words)
     starts = [0.0]
-    for i in range(1, len(words)):
-        gap_mid = (words[i - 1][-1]["e"] + words[i][0]["s"]) / 2
-        starts.append(max(starts[-1] + 0.5, min(gap_mid, words[i][0]["s"])))
-    # Keep every beat at least a little long if the narration ran out of room.
-    for i in range(len(starts) - 1, 0, -1):
-        starts[i] = min(starts[i], (starts[i + 1] if i + 1 < len(starts) else duration) - 0.4)
+    if n and duration < 0.6 * n:
+        # Too many beats for the usual spacing: follow the words with a shorter minimum.
+        least = min(0.4, duration / n * 0.5)
+        for i, cut in enumerate(cuts, 1):
+            starts.append(max(starts[-1] + least, min(cut, duration - least * (n - i))))
+    else:
+        for cut in cuts:
+            starts.append(max(starts[-1] + 0.5, cut))
+        # Keep every beat at least a little long if the narration ran out of room.
+        for i in range(len(starts) - 1, 0, -1):
+            starts[i] = min(starts[i], (starts[i + 1] if i + 1 < len(starts) else duration) - 0.4)
     return [(round(starts[i], 3), round(starts[i + 1] if i + 1 < len(starts) else duration, 3)) for i in range(len(starts))]
 
 
@@ -316,6 +323,9 @@ class Compiler:
     def spot_for(self, eid: str, mark: str, depth: str) -> tuple[float, float, float]:
         return self.spot(mark, depth)
 
+    def rests_on(self, eid: str, on: str) -> bool:
+        return True
+
     def width_of(self, eid: str) -> float:
         if eid in self.C:
             return 190 * self.C[eid]["scale"]
@@ -422,9 +432,10 @@ class Compiler:
                 on = b.get("on") if b else None
                 if not on and self.P[eid]["cls"] in ("handheld", "small"):
                     surfaces = [o for o in beat["props"] if o != eid and o in self.state and self.state[o]["set"] == set_id
-                                and self.P[o]["kind"] in ("table", "desk", "counter") and (not b or abs(self.state[o]["x"] - x) < 160)]
+                                and self.P[o]["kind"] in ("table", "desk", "counter") and self.rests_on(eid, o)
+                                and (not b or abs(self.state[o]["x"] - x) < 160)]
                     on = surfaces[0] if surfaces else None
-                if on and on in self.state and self.state[on]["set"] == set_id:
+                if on and on in self.state and self.state[on]["set"] == set_id and self.rests_on(eid, on):
                     o = self.state[on]
                     x, y, s = o["x"] + (self.rng.uniform(-0.2, 0.2) * self.P[on]["size"] * o["s"]), o["y"] + 0.5, o["s"]
                     lift = self.P[on]["size"] * VOCAB["surfaces"][self.P[on]["kind"]]
