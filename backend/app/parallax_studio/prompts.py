@@ -18,7 +18,7 @@ from . import VOCAB
 from .rules import RULES, prompt_text
 from .schema import beat_budget, word_budget
 
-PROMPT_VERSION = "parallax-8"
+PROMPT_VERSION = "parallax-9"
 
 
 def _opts(key: str) -> str:
@@ -42,6 +42,42 @@ BASE = (
 )
 
 
+def _story_choice(options: dict) -> str:
+    requested = options.get("story") or "auto"
+    if requested == "narrative":
+        return (
+            "STORYTELLING: narrative. A narrator tells the whole film. Do not choose character dialogue."
+        )
+    if requested == "dialogue":
+        return (
+            "STORYTELLING: dialogue. Characters talk to each other for the whole film. "
+            "There is no narrator. Keep it a story: the exchange advances the want, the obstacle and the change."
+        )
+    return (
+        "STORYTELLING: choose one mode for the whole film.\n"
+        "- narrative: a narrator tells the story. Use this unless the plot needs characters to speak to each other.\n"
+        "- dialogue: characters talk to each other. Use this only when the story cannot move unless they speak to one another, "
+        "such as a disagreement, a bargain, a warning, or a shared decision.\n"
+        "Do not choose dialogue to decorate a weak story, and do not mix a narrator with character lines."
+    )
+
+
+def _mode_rules(mode: str) -> str:
+    if mode == "dialogue":
+        return """STORYTELLING MODE: dialogue
+- Characters talk to each other. There is no narrator and no voiceover.
+- Every beat has a character "speaker". At least two characters speak across the film.
+- Each line is that speaker's own words, addressed to someone else in the scene.
+- The exchange still tells a story: the want, the obstacle, the turn and the payoff move through what they say and do.
+- Do not write a narrator line, a scene description, or a line that reports what a character said.
+- Do not mix narration and dialogue."""
+    return """STORYTELLING MODE: narrative
+- A narrator tells the whole story. Keep the existing narrator voiceover.
+- Set every "speaker" to null. Do not insert character dialogue, quoted speech, or a character answering another character.
+- The narrator can name the want, the risk and the change. Characters act; they do not speak the script.
+- Do not mix narration and dialogue."""
+
+
 def concept_prompt(brief: str, duration: int, aspect: str, language: str, options: dict) -> tuple[str, str]:
     fmts = [options["format"]] if options["format"] != "auto" else list(VOCAB["formats"])
     looks = [options["look"]] if options["look"] != "auto" else list(VOCAB["looks"])
@@ -55,6 +91,7 @@ Formats:
 {fmt_text}
 Looks: {", ".join(looks)}
 Choose "stickman" only when the brief asks for stick figures or a simple comic style.
+{_story_choice(options)}
 
 A strong concept:
 - can be told in {duration} seconds with one idea;
@@ -73,7 +110,7 @@ TOPIC
 Choose the concept whose opening makes the next line necessary. Prefer specific over generic.
 
 Return:
-{{"concepts":[{{"title":"...","format":"...","look":"...","logline":"one sentence","hook":"the opening image and line","stakes":"what is wanted or unknown","turn":"the moment things change","payoff":"the closing image","motif":"the object and what it stands for"}}],"chosen":0,"why":"one sentence"}}"""
+{{"concepts":[{{"title":"...","format":"...","look":"...","story_mode":"narrative","logline":"one sentence","hook":"the opening image and line","stakes":"what is wanted or unknown","turn":"the moment things change","payoff":"the closing image","motif":"the object and what it stands for"}}],"chosen":0,"why":"one sentence"}}"""
     user = f"Brief: {brief}\nDuration: {duration} seconds\nAspect ratio: {aspect}\nNarration language: {language}"
     return system, user
 
@@ -90,18 +127,35 @@ def director_prompt(brief: str, duration: int, aspect: str, language: str, conce
     prop_text = "\n".join(f"- {s}: {', '.join(ks)}" for s, ks in props_by_size.items())
     outdoor = ", ".join(k for k, v in VOCAB["sets"].items() if v == "outdoor")
     indoor = ", ".join(k for k, v in VOCAB["sets"].items() if v == "indoor")
+    mode = concept.get("story_mode") or "narrative"
     if voices:
         menu = "\n".join(f"- {v['id']}: {v['name']}, {v['gender']}, {v['age_group']}, {v['accent']}. {v['description']}" for v in voices)
-        voice_text = f"""
+        if mode == "dialogue":
+            voice_text = f"""
 VOICE CASTING
-Choose "narrator_voice" and each character's "voice" from this list. Give every character who speaks a different voice from the narrator and from each other, matched to their age, gender and personality.
-Characters speak only when the topic is a conversation or a spoken line is truly theirs. Otherwise the narrator tells the whole film.
+Choose each speaking character's "voice" from this list. Give every character who speaks a different voice, matched to their age, gender and personality. Do not cast a narrator.
 {menu}
 """
-        voice_field, narrator_field = '"voice":"voice_id",', '"narrator_voice":"voice_id",'
+            voice_field, narrator_field = '"voice":"voice_id",', ""
+        else:
+            voice_text = f"""
+VOICE CASTING
+Choose "narrator_voice" from this list. The narrator reads every line. Do not give characters spoken lines.
+{menu}
+"""
+            voice_field, narrator_field = "", '"narrator_voice":"voice_id",'
     else:
-        voice_text = "\nDIALOGUE\nOne voice reads every line. Characters may still speak their own lines; keep each one short and clearly theirs.\n"
+        voice_text = (
+            "\nVOICE\nOne voice reads every character line. Keep each line short and clearly that character's own words.\n"
+            if mode == "dialogue" else
+            "\nVOICE\nOne narrator reads every line.\n"
+        )
         voice_field, narrator_field = "", ""
+    speaker_rule = (
+        '- Set "speaker" to the character id who says the line. Never use null, and never write a narrator line. A spoken line is that character\'s own words, with no name prefix or quotation marks.'
+        if mode == "dialogue" else
+        '- Set every "speaker" to null. The narrator tells every line. Do not write character dialogue.'
+    )
     variety_text = f"\n- Fresh casting for this film: unless the brief says otherwise, lean toward {variety}." if variety else ""
     look_rules = "\n".join(f"- {r}" for r in RULES["look"])
     if concept.get("look") == "stickman":
@@ -114,6 +168,8 @@ Characters speak only when the topic is a conversation or a spoken line is truly
 
 STAGE 2 — DIRECTOR
 Write the film bible and the beat-by-beat script for the chosen concept.
+
+{_mode_rules(mode)}
 
 FORMAT: {fmt['label']}
 {fmt['guidance']}
@@ -137,11 +193,11 @@ SCRIPT RULES
 - Every important noun in a beat is a character, a set or a prop listed in that beat.
 - Write for the ear: short sentences, active verbs, no parentheses, no emoji, no stage directions. End every line with punctuation.
 - Spell out symbols and abbreviations the way they should be spoken.
-- Set "speaker" to a character id only when that character says the line aloud; otherwise null for the narrator. A spoken line is that character's own words, with no name prefix or quotation marks.
+{speaker_rule}
 
 WORLD RULES
 - Ids are short lowercase words with underscores and are unique across cast and props.
-- Cast: 0 to 4 characters, at most 3 in one beat. Use no characters when the topic's subject is an object, a place, or a journey and no person is named. A thin topic may invent a character when the story needs one. Never add a presenter or mascot. When there are characters, design each one for this topic; vary age, build, face, hair and clothing.{variety_text}
+- Cast: 0 to 4 characters, at most 3 in one beat. Use no characters when the topic's subject is an object, a place, or a journey and no person is named. A thin topic may invent a character when the story needs one. Never add a presenter or mascot. When there are characters, design each one for this topic; vary age, build, face, hair and clothing.{variety_text}{" Dialogue mode needs at least two characters, and every beat lists the characters who are speaking or being spoken to." if mode == "dialogue" else ""}
 - Sets: 1 to 4 places. Reuse sets; moving between places should mean something. Stage the place the story names. Open water is "sea", not a street or a dry room. A shore is "beach".
 - A beat may have no characters when its props carry the action. Every beat still lists the set and the props on screen.
 - Props: 2 to 12 objects. Prefer library kinds. Use kind "custom" only for an object the library lacks (at most 3), and give it a size and a precise description.
@@ -172,12 +228,12 @@ props.kind by size:
 - custom: any object; set size to one of {_opts('prop_sizes')}
 
 Return:
-{{"title":"...","palette":{{"primary":"#rrggbb","accent":"#rrggbb","secondary":"#rrggbb"}},"music":"...","music_shift":null,{stick_field}{narrator_field}
+{{"title":"...","story_mode":"{mode}","palette":{{"primary":"#rrggbb","accent":"#rrggbb","secondary":"#rrggbb"}},"music":"...","music_shift":null,{stick_field}{narrator_field}
 "motif":{{"prop":"prop_id","meaning":"..."}},
 "cast":[{{"id":"maya","name":"Maya","kind":"human","species":null,"age":"adult","build":"average","skin":"#rrggbb","hair":"#rrggbb","hair_style":"bob","outfit":"jacket","shirt":"#rrggbb","pants":"#rrggbb","accent":"#rrggbb","accessory":"none","face_shape":"oval","eyes":"round",{voice_field}"personality":"..."}}],
 "sets":[{{"id":"lab","kind":"lab","time":"day","weather":"clear","tint":"#rrggbb","description":"..."}}],
 "props":[{{"id":"flask","name":"Flask","kind":"flask","size":"handheld","color":"#rrggbb","accent":"#rrggbb","description":"..."}}],
-"beats":[{{"role":"hook","narration":"...","set":"lab","cast":["maya"],"props":["flask"],"speaker":null,"intent":"what visibly changes in this beat"}}]}}"""
+"beats":[{{"role":"hook","narration":"...","set":"lab","cast":["maya"],"props":["flask"],"speaker":{"null" if mode != "dialogue" else '"maya"'},"intent":"what visibly changes in this beat"}}]}}"""
     user = f"Brief: {brief}\nDuration: {duration} seconds\nAspect ratio: {aspect}\nConcept: {_dump(concept)}"
     return system, user
 
@@ -185,10 +241,13 @@ Return:
 def editor_prompt(brief: str, duration: int, language: str, story: dict) -> tuple[str, str]:
     fmt = VOCAB["formats"][story["format"]]
     wlo, whi = word_budget(duration, story["format"])
+    mode = story.get("story_mode") or "narrative"
     system = f"""{BASE}
 
 STAGE 3 — SCRIPT EDITOR
-Rewrite the narration, then score the lines you return. Return exactly one line per beat, in the same order.
+Rewrite the spoken lines, then score the lines you return. Return exactly one line per beat, in the same order.
+
+{_mode_rules(mode)}
 
 Score each from 0 to 10:
 - hook: does the first line open a question or a risk the ending must answer?
@@ -209,13 +268,14 @@ Rewrite rules:
 - One clear moment per line. No packed literary phrasing.
 - Total length {wlo} to {whi} words in {language}.
 - {fmt['guidance']}
-- Keep each line in the same speaker's voice: a character's line stays that character speaking.
+- Keep the chosen storytelling mode. A narrative film stays narrator voiceover. A dialogue film stays characters talking to each other. Do not mix the two.
+- Keep each line in the same speaker's voice: a character's line stays that character speaking, and a narrator line stays the narrator.
 - Write for the ear and end every line with punctuation.
 - Keep lines that are already strong.
 
 Return: {{"scores":{{"hook":0,"clarity":0,"pacing":0,"causality":0,"specificity":0,"payoff":0,"accuracy":0}},"narration":["line 1","line 2"]}}"""
     beats = [{"role": b["role"], "narration": b["narration"], "set": b["set"], "cast": b["cast"], "props": b["props"], "speaker": b["speaker"]} for b in story["beats"]]
-    arc = {"logline": story.get("logline", ""), **(story.get("arc") or {})}
+    arc = {"logline": story.get("logline", ""), "story_mode": story.get("story_mode") or "narrative", **(story.get("arc") or {})}
     cast = [{"id": m["id"], "name": m["name"], "personality": m.get("personality", "")} for m in story["cast"]]
     return system, f"Brief: {brief}\nStory arc: {_dump(arc)}\nCast: {_dump(cast)}\nBeats: {_dump(beats)}"
 
@@ -314,6 +374,7 @@ Return:
     bible = {
         "format": story["format"],
         "look": story["look"],
+        "story_mode": story.get("story_mode") or "narrative",
         "motif": story["motif"],
         "cast": [{"id": m["id"], "kind": m["kind"], "personality": m["personality"]} for m in story["cast"]],
         "sets": [{"id": s["id"], "kind": s["kind"], "time": s["time"]} for s in story["sets"]],

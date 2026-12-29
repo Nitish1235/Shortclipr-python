@@ -19,6 +19,12 @@ const formats = [
   { id: 'promo', name: 'Promo', note: 'A problem, your solution and a call to action.' },
 ]
 
+const stories = [
+  { id: 'auto', name: 'Auto', note: 'A narrator tells the story, unless the characters need to talk to each other.' },
+  { id: 'narrative', name: 'Narrative', note: 'A narrator tells the whole story. Characters do not speak.' },
+  { id: 'dialogue', name: 'Dialogue', note: 'Characters talk to each other. There is no narrator.' },
+]
+
 const looks = [
   { id: 'auto', name: 'Auto', swatch: ['#7c6cf0', '#f2a93b', '#4fb39a'] },
   { id: 'storybook', name: 'Storybook', swatch: ['#f3d9b1', '#e07a5f', '#81b29a'] },
@@ -32,20 +38,21 @@ const looks = [
 const stages = [
   ['Concept', 'Three ideas are pitched and the strongest is chosen.'],
   ['Director', 'Cast, places, props and a beat-by-beat script.'],
-  ['Editor', 'The narration is graded and tightened.'],
+  ['Editor', 'The spoken lines are graded and tightened.'],
   ['Choreography', 'Actions and camera moves land on spoken words.'],
   ['Render', 'Layered 2.5D scenes with music and sound effects.'],
 ]
 
-export function buildParallaxStyle(format: string, look: string, captions: boolean, sound: boolean) {
-  return `${PARALLAX_CLIP_TYPE}|format:${format}|look:${look}|captions:${captions ? 'on' : 'off'}|sound:${sound ? 'on' : 'off'}`
+export function buildParallaxStyle(format: string, look: string, captions: boolean, sound: boolean, story = 'auto') {
+  return `${PARALLAX_CLIP_TYPE}|format:${format}|look:${look}|story:${story}|captions:${captions ? 'on' : 'off'}|sound:${sound ? 'on' : 'off'}`
 }
 
 export function describeParallaxStyle(raw: string) {
   const opts = Object.fromEntries(raw.split('|').slice(1).map(part => part.split(':', 2) as [string, string]))
   const format = formats.find(f => f.id === opts.format)?.name ?? 'Auto'
   const look = looks.find(l => l.id === opts.look)?.name ?? 'Auto'
-  return `${format} format · ${look} look`
+  const story = stories.find(s => s.id === opts.story)?.name ?? 'Auto'
+  return `${format} format · ${look} look · ${story} storytelling`
 }
 
 function OptionPreview({ id, images, mix }: { id: string; images: Record<string, string>; mix: string[] }) {
@@ -61,14 +68,15 @@ const PENDING_DIRECTION = 'parallax.pendingDirection'
 
 function initialDirection() {
   const params = new URLSearchParams(location.search)
-  const fromLink = ['prompt', 'format', 'look'].some(key => params.has(key))
+  const fromLink = ['prompt', 'format', 'look', 'story'].some(key => params.has(key))
   const saved = fromLink ? null : sessionStorage.getItem(PENDING_DIRECTION)
-  const [savedFormat, savedLook] = saved?.split('|') ?? []
+  const [savedFormat, savedLook, savedStory] = saved?.split('|') ?? []
   const pick = (options: { id: string }[], value?: string | null) => options.find(o => o.id === value)?.id ?? 'auto'
   return {
     brief: (params.get('prompt')?.trim() || sessionStorage.getItem('parallax.pendingBrief') || '').slice(0, 1600),
     format: pick(formats, params.get('format') ?? savedFormat),
     look: pick(looks, params.get('look') ?? savedLook),
+    story: pick(stories, params.get('story') ?? savedStory),
   }
 }
 
@@ -86,6 +94,7 @@ export function ParallaxStudioPage({ voices, credits, user, onCreated, navigate,
   const [brief, setBrief] = useState(initial.brief)
   const [format, setFormat] = useState(initial.format)
   const [look, setLook] = useState(initial.look)
+  const [story, setStory] = useState(initial.story)
   const [captions, setCaptions] = useState(true)
   const [sound, setSound] = useState(true)
   const [language, setLanguage] = useState('English (US)')
@@ -96,7 +105,7 @@ export function ParallaxStudioPage({ voices, credits, user, onCreated, navigate,
   const [error, setError] = useState('')
 
   const previews = useParallaxPreviews(look)
-  const style = buildParallaxStyle(format, look, captions, sound)
+  const style = buildParallaxStyle(format, look, captions, sound, story)
   const cost = estimateCredits(PARALLAX_CLIP_TYPE, duration, style)
   const isFreePlan = user.plan.toLowerCase() === 'free'
   const needsUpgrade = isFreePlan || (user.subscriptionStatus !== undefined && user.subscriptionStatus !== 'active') || credits.remaining < cost
@@ -111,7 +120,7 @@ export function ParallaxStudioPage({ voices, credits, user, onCreated, navigate,
 
   function toPlans() {
     sessionStorage.setItem('parallax.pendingBrief', brief)
-    sessionStorage.setItem(PENDING_DIRECTION, `${format}|${look}`)
+    sessionStorage.setItem(PENDING_DIRECTION, `${format}|${look}|${story}`)
     navigate('/studio/credits?intent=parallax')
   }
 
@@ -162,7 +171,7 @@ export function ParallaxStudioPage({ voices, credits, user, onCreated, navigate,
 
         <section className="direction-panel numbered-panel">
           <span className="panel-number">02</span>
-          <div className="form-heading"><p className="kicker">DIRECTION</p><h2>FORMAT &amp; LOOK.</h2></div>
+          <div className="form-heading"><p className="kicker">DIRECTION</p><h2>FORMAT, LOOK<br />&amp; STORY.</h2></div>
           <div className="parallax-fields">
           <fieldset className="parallax-field">
             <legend>Format</legend>
@@ -184,6 +193,16 @@ export function ParallaxStudioPage({ voices, credits, user, onCreated, navigate,
                     ? <OptionPreview id={l.id} images={previews.looks} mix={['storybook', 'bold_comic', 'noir', 'stickman']} />
                     : <i className="parallax-swatch" aria-hidden="true">{l.swatch.map(c => <em key={c} style={{ background: c }} />)}</i>}
                   <b>{l.name}</b>
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className="parallax-field">
+            <legend>Storytelling</legend>
+            <div className="parallax-grid">
+              {stories.map(s => (
+                <button type="button" key={s.id} aria-pressed={story === s.id} className={`parallax-card ${story === s.id ? 'active' : ''}`} onClick={() => setStory(s.id)}>
+                  <b>{s.name}</b><small>{s.note}</small>
                 </button>
               ))}
             </div>

@@ -174,6 +174,77 @@ def script_issues(lines: list[str], c: Checker, beats: list[dict] | None = None,
             c.issue("narration: the story has no payoff")
 
 
+STORY_MODES = ("narrative", "dialogue")
+
+
+def story_mode_of(source: dict | None) -> str:
+    mode = _s((source or {}).get("story_mode"), 20).lower().replace(" ", "_").replace("-", "_")
+    if mode in ("narration", "narrator", "voiceover"):
+        return "narrative"
+    if mode in ("characters", "talking", "character_dialogue"):
+        return "dialogue"
+    return mode if mode in STORY_MODES else "narrative"
+
+
+def choose_story_mode(options: dict, chosen: dict, checker: Checker | None = None) -> str:
+    requested = _s(options.get("story"), 20).lower() or "auto"
+    if requested in STORY_MODES:
+        return requested
+    raw = chosen.get("story_mode")
+    if checker:
+        return checker.enum(raw, STORY_MODES, "narrative", "concept.story_mode", required=False)
+    return story_mode_of({"story_mode": raw})
+
+
+def mode_issues(mode: str, beats: list[dict], cast: list[dict], c: Checker) -> None:
+    speakers = [b.get("speaker") for b in beats]
+    spoken = [s for s in speakers if s]
+    silent = [s for s in speakers if not s]
+    if spoken and silent:
+        c.issue("script: do not mix narrator lines and character dialogue in the same film")
+    if mode == "narrative":
+        if spoken:
+            c.issue("script: a narrative film is told by the narrator; do not add character dialogue")
+        return
+    if silent:
+        c.issue("script: a dialogue film has no narrator; every line is spoken by a character")
+    if len(cast) < 2:
+        c.issue("cast: character dialogue needs at least two characters who can speak to each other")
+    if len(set(spoken)) < 2:
+        c.issue("script: character dialogue needs at least two characters speaking to each other")
+
+
+def enforce_story_mode(mode: str, beats: list[dict], cast: list[dict]) -> str:
+    """Coerce a film to one storytelling mode so narration and dialogue never mix."""
+    cast_ids = [m["id"] for m in cast]
+    if mode == "dialogue" and len(cast_ids) < 2:
+        mode = "narrative"
+    if mode == "narrative":
+        for beat in beats:
+            beat["speaker"] = None
+        return mode
+    previous = None
+    for beat in beats:
+        pool = [cid for cid in beat.get("cast") or [] if cid in cast_ids] or cast_ids
+        speaker = beat.get("speaker") if beat.get("speaker") in pool else None
+        if not speaker and pool:
+            speaker = next((cid for cid in pool if cid != previous), pool[0])
+        if speaker and speaker not in beat["cast"] and len(beat["cast"]) < 3:
+            beat["cast"] = [*beat["cast"], speaker]
+        beat["speaker"] = speaker
+        previous = speaker
+    speakers = {b.get("speaker") for b in beats if b.get("speaker")}
+    if len(cast_ids) >= 2 and len(speakers) < 2 and beats:
+        other = next((cid for cid in cast_ids if cid != beats[-1].get("speaker")), None)
+        if other:
+            target = beats[-1]
+            if other not in target["cast"] and len(target["cast"]) < 3:
+                target["cast"] = [*target["cast"], other]
+            if other in target["cast"]:
+                target["speaker"] = other
+    return mode
+
+
 def validate_concept(data: Any, options: dict) -> tuple[dict, list[str]]:
     c = Checker()
     data = _dict(data)
@@ -186,9 +257,11 @@ def validate_concept(data: Any, options: dict) -> tuple[dict, list[str]]:
     chosen = concepts[idx]
     fmt = options["format"] if options["format"] != "auto" else c.enum(chosen.get("format"), VOCAB["formats"], "story", "concept.format")
     look = options["look"] if options["look"] != "auto" else c.enum(chosen.get("look"), VOCAB["looks"], "storybook", "concept.look")
+    story_mode = choose_story_mode(options, chosen, c)
     out = {
         "format": fmt,
         "look": look,
+        "story_mode": story_mode,
         "title": _s(chosen.get("title"), 90, "Untitled"),
         "logline": _s(chosen.get("logline"), 300),
         "hook": _s(chosen.get("hook"), 240),
@@ -374,6 +447,12 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
         c.issue("beats[-1].role: the last beat must be the ending")
         beats[-1]["role"] = "ending"
     motif_hint = _s(_dict(data.get("motif")).get("prop") or data.get("motif"), 40)
+    mode = story_mode_of(concept)
+    declared = data.get("story_mode")
+    if declared not in (None, "") and story_mode_of({"story_mode": declared}) != mode:
+        c.issue(f"story_mode: this film is {mode}; do not switch modes")
+    mode_issues(mode, beats, cast, c)
+    mode = enforce_story_mode(mode, beats, cast)
     script_issues([b["narration"] for b in beats], c, beats, motif_hint, fmt)
 
     motif = _id(_dict(data.get("motif")).get("prop") or data.get("motif"), "")
@@ -387,6 +466,7 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
         "title": _s(data.get("title"), 90, concept["title"]),
         "format": fmt,
         "look": concept["look"],
+        "story_mode": mode,
         "logline": concept["logline"],
         "arc": {k: concept.get(k, "") for k in ("hook", "stakes", "turn", "payoff")},
         "palette": palette,
@@ -425,6 +505,8 @@ def apply_edit(story: dict, data: Any, duration: int) -> tuple[dict, list[str]]:
     motif = ""
     if isinstance(story.get("motif"), dict):
         motif = str(story["motif"].get("prop") or "")
+    mode = story_mode_of(story)
+    mode_issues(mode, out["beats"], out.get("cast") or [], c)
     # The editor rewrites lines only, so missing beat roles stay a director check.
     script_issues(new, c, motif=motif)
     scores = _dict(data.get("scores"))
