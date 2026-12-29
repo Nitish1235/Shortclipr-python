@@ -111,31 +111,8 @@
   cursor: pointer;
 }
 .parallax-tabs button.active { background: rgba(37, 99, 235, 0.3); color: #fff; }
-.parallax-tabs button:focus-visible, .parallax-palette:focus-visible { outline: 2px solid var(--sc-blue-light); outline-offset: 2px; }
-.parallax-legend-note { margin-left: 6px; color: var(--sc-muted); font-weight: 400; letter-spacing: 0; }
+.parallax-tabs button:focus-visible { outline: 2px solid var(--sc-blue-light); outline-offset: 2px; }
 .parallax-grid.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .parallax-grid.four .parallax-card { padding: 10px; min-width: 0; }
 @container (max-width: 460px) { .parallax-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.parallax-palettes { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 6px; }
-@container (max-width: 460px) { .parallax-palettes { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; } }
-.parallax-palette {
-  display: flex;
-  width: 100%;
-  height: 32px;
-  padding: 0;
-  overflow: hidden;
-  border: 2px solid var(--sc-border-strong);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.04);
-  color: #e4e4e7;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.parallax-palette.auto { align-items: center; justify-content: center; }
-.parallax-palette i { flex: 1; }
-.parallax-palette i:first-child { flex: 2; }
-.parallax-palette:hover { border-color: rgba(96, 165, 250, 0.7); }
-.parallax-palette.active { border-color: #fff; box-shadow: 0 0 0 2px #3b82f6; color: #fff; }
 .parallax-note { display: block; color: var(--sc-muted); font-size: 13px; line-height: 1.45; }

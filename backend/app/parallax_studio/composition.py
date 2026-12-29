@@ -71,7 +71,6 @@ def wanted(raw: dict, concept: dict, mode: str) -> bool:
         or defaults_for(fmt)
         or VOCAB["looks"].get(look, {}).get("lit")
         or mode == "montage"
-        or any(_hex(v, "") for v in _dict(comp.get("colors")).values())
     )
 
 
@@ -123,6 +122,9 @@ def validate(raw: dict, story: dict, concept: dict, c) -> None:
         return c.enum(src.get(key), C[group], default, f"{where}.{key}", required=False)
 
     model_colors = _dict(r.get("colors"))
+    bad_colors = [k for k in colors.KEYS if model_colors.get(k) not in (None, "") and not colors.HEX.match(str(model_colors.get(k, "")))]
+    if bad_colors:
+        c.issue(f"{w}.colors: {', '.join(bad_colors)} must be #rrggbb")
     system = colors.from_colors(model_colors, story.get("palette") or {})
 
     hero = _id(r.get("hero"), "")

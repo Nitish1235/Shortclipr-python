@@ -809,6 +809,14 @@ def test_model_colors_drive_compose_palette():
     derived = palette.from_colors({"hero": "#336699", "focus": "#ffaa00"}, {"primary": "#112233", "accent": "#445566", "secondary": "#778899"})
     assert derived["hero"] == "#336699"
     assert derived["focus"] == "#ffaa00"
+    _, bad_issues, _ = composed("transformation", comp={"colors": {"hero": "blue", "base": "#1f2a4d"}, "layout": "single", "hero": "maya"})
+    assert any("composition.colors" in i and "hero" in i for i in bad_issues)
+    from app.parallax_studio import previews
+    for fmt, preset_name in (("transformation", "dusk_ember"), ("what_if", "earth_cobalt"),
+                             ("comparison", "citrus_ink"), ("how_it_works", "neon_grid"), ("parallel", "midnight_gold")):
+        got = previews.build_preview(fmt, fmt, previews.COMPOSED_FORMATS[fmt])["compose"]["palette"]
+        want = palette.system(preset_name)
+        assert {k: got[k] for k in palette.KEYS} == {k: want[k] for k in palette.KEYS}, fmt
 
 
 def test_classic_films_stay_uncomposed():
@@ -1016,12 +1024,12 @@ def test_studio_page_offers_every_option():
     if not page.exists():
         pytest.skip("frontend missing")
     text = page.read_text()
-    for group in ("formats", "looks", "palettes"):
+    for group in ("formats", "looks"):
         for key in VOCAB[group]:
             assert f"id: '{key}'" in text, key
-    for key, p in VOCAB["palettes"].items():
-        assert all(p[c] in text for c in ("base", "light", "hero", "focus")), key
     assert "id: 'montage'" in text
+    assert "parallax-palette" not in text
+    assert "|palette:" not in text
 
 
 def test_crowded_montage_stays_inside_the_film():
