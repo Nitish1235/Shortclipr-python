@@ -14,7 +14,8 @@ from typing import Any
 from . import ENGINE, VOCAB
 from .audio import material_sound
 from .rules import RuleBook, reaction_to, separate_colors, stagger
-from .schema import norm_word, tokenize
+from .picture import ROLE_POSES, ROLE_PROPS, named, repeated_pictures, same_camera, verbs_in
+from .schema import covers_change, norm_word, tokenize
 
 SIZES = {"9:16": (1080, 1920), "1:1": (1080, 1080), "16:9": (1920, 1080)}
 FPS = 30
@@ -28,12 +29,17 @@ SFX = {
     "bounce": "boing", "float": "rise", "fall": "thud", "glow": "chime", "activate": "click", "deactivate": "click",
     "break": "crash", "fill": "rise", "pulse": "blip", "wobble": "boing", "move": "whoosh",
     "pick_up": "pop", "put_down": "thud", "give": "pop", "throw": "whoosh", "use": "click", "sit_on": "thud",
+    "ride": "whoosh", "inspect": "question", "strike": "thud", "eat": "tap", "lift": "rise", "workout": "tap", "hug": "heart",
     "jump": "boing", "clap": "clap", "cheer": "party", "surprised": "alert", "scared": "gulp", "think": "question",
     "facepalm": "tap", "phone": "beep", "work": "tap", "push": "thud", "pull": "rise", "dance": "strum", "hands_up": "slide_up",
     "sparkle": "chime", "burst": "pop", "smoke": "puff", "rings": "blip", "flow": "rise", "connect": "blip",
     "highlight": "blip", "confetti": "party", "question": "question", "exclaim": "alert", "hearts": "heart",
     "idea": "idea", "impact": "crash", "speed": "whoosh", "spotlight": "click", "sweat": "drip", "zzz": "puff",
 }
+
+
+PROP_ZOOM = {"full": (1.08, 1.35), "medium": (1.35, 1.75), "close": (1.7, 2.2), "insert": (2.1, 2.6)}
+NEXT_SIZE = {"wide": "medium", "full": "medium", "medium": "close", "close": "full", "insert": "medium"}
 
 
 def seed_for(text: str) -> int:
@@ -54,7 +60,7 @@ def align_words(beats: list[dict], timestamps: list[dict], duration: float, audi
     Returns per-beat word lists and the tempo factor needed to fit the narration.
     """
     tokens = [(bi, tok) for bi, b in enumerate(beats) for tok in tokenize(b["narration"])]
-    ts = []
+    ts, owner = [], []
     for t in timestamps or []:
         try:
             s, e = float(t["start"]), float(t["end"])
@@ -62,6 +68,10 @@ def align_words(beats: list[dict], timestamps: list[dict], duration: float, audi
             continue
         if e >= s:
             ts.append((norm_word(str(t.get("word", ""))), s, e))
+            b = t.get("beat_index")
+            owner.append(b if isinstance(b, int) and not isinstance(b, bool) and 0 <= b < len(beats) else None)
+    # The voice engine tags each word with its beat; grouped segments tag them only roughly.
+    tagged = len(beats) > 1 and all(b is not None for b in owner) and len(set(owner)) >= len(beats) * 0.8
     n = len(tokens)
     times: list[tuple[float, float] | None] = [None] * n
     if ts:
@@ -69,15 +79,40 @@ def align_words(beats: list[dict], timestamps: list[dict], duration: float, audi
             times = [(s, e) for _, s, e in ts]
         else:
             j = 0
-            for i, (_, tok) in enumerate(tokens):
+            for i, (bi, tok) in enumerate(tokens):
                 key = norm_word(tok)
+                if tagged:
+                    while j < len(ts) and owner[j] < bi - 1:
+                        j += 1
                 for k in range(j, min(len(ts), j + 6)):
+                    if tagged and owner[k] > bi + 1:
+                        break
                     if ts[k][0] == key and key:
                         times[i] = (ts[k][1], ts[k][2])
                         j = k + 1
                         break
             matched = sum(t is not None for t in times)
-            if matched < n * 0.5:
+            if matched < n * 0.5 and tagged:
+                times = []
+                by_beat: dict[int, list] = {}
+                for b, item in zip(owner, ts):
+                    by_beat.setdefault(b, []).append(item)
+                for bi, beat in enumerate(beats):
+                    count = len(tokenize(beat["narration"]))
+                    span = by_beat.get(bi)
+                    for m in range(count):
+                        if not span:
+                            times.append(None)
+                            continue
+                        a = span[min(len(span) - 1, int(m * len(span) / count))]
+                        z = span[min(len(span) - 1, max(int(m * len(span) / count), int((m + 1) * len(span) / count) - 1))]
+                        times.append((a[1], max(a[2], z[2])))
+                last_t = ts[0][1]
+                for i, x in enumerate(times):
+                    if x is None or x[1] < last_t:
+                        x = times[i] = (last_t, last_t + 0.08)
+                    last_t = x[1]
+            elif matched < n * 0.5:
                 times = []
                 for i in range(n):
                     a = ts[min(len(ts) - 1, int(i * len(ts) / n))]
@@ -314,6 +349,11 @@ class Compiler:
         self.cues: list[dict] = []
         self.fixes: list[str] = []
         self.problems: list[str] = []
+        self.multi = len(story["beats"]) > 1
+        self.vrng = random.Random(seed ^ 0xB10C)
+        self.used_fallback: list[str] = []
+        self.last_actions: tuple = ()
+        self.still_for: dict[str, int] = {}
 
     # ---- layout ----
     def spot(self, mark: str, depth: str) -> tuple[float, float, float]:
@@ -413,6 +453,12 @@ class Compiler:
         cast_new = [e for e in fresh if e in self.C]
         default_marks = {1: ["center"], 2: ["left", "right"], 3: ["left", "center", "right"]}.get(len(cast_new), ["center"])
         prop_marks = ["right", "left", "far_right", "far_left", "center"]
+        if self.multi and self.vrng.random() < 0.5:
+            flip = {"left": "right", "right": "left", "far_left": "far_right", "far_right": "far_left", "center": "center"}
+            default_marks = [flip[m] for m in default_marks]
+            prop_marks = [flip[m] for m in prop_marks]
+        if self.multi and len(cast_new) == 1 and beat["props"] and self.vrng.random() < 0.5:
+            default_marks = ["left" if prop_marks[0] == "right" else "right"]
         pi = 0
         for eid in fresh:
             b = blocking.get(eid)
@@ -615,11 +661,14 @@ class Compiler:
             self.ev(a, t2, "show", on=False, d=0.001)
             st["visible"] = False
         elif do == "pose":
+            evs = self.actors[a]["events"]
+            if self.multi and evs and evs[-1]["k"] == "move" and not evs[-1].get("instant"):
+                t = max(t, min(end - 0.3, evs[-1]["t"] + evs[-1].get("d", 0)))
             if tg:
                 self.face(a, t, tg)
             self.pose(a, t, e["value"])
             self.cue(t, SFX.get(e["value"]), 0.6)
-            if e["value"] in ("jump", "throw", "reach", "bow"):
+            if e["value"] in ("jump", "throw", "reach", "bow", "strike", "eat"):
                 st["pose"] = "hold" if st.get("held") else "idle"
         elif do == "feel":
             st["emotion"] = e["value"]
@@ -710,6 +759,52 @@ class Compiler:
             seat = self.P[tg]["size"] * VOCAB["seats"].get(kind, 0.45) * o.get("scale", 1) / self.C[a]["scale"]
             self.pose(a, t, "sit", seat=round(seat, 1))
             self.cue(t, material_sound(kind, "thud"), 0.4)
+        elif do in ("ride", "push"):
+            o = self.state[tg]
+            if o.get("holder"):
+                self.face(a, t, tg)
+                self.pose(a, t, "reach")
+                st["pose"] = "hold" if st.get("held") else "idle"
+                return
+            if not o["visible"]:
+                self.ev(tg, t, "appear", d=0.2)
+                o["visible"] = True
+            lim = self.world["halfWidth"] * 0.75 * self.spread
+            mark = e.get("to") or ("left" if o["x"] > self.stage_x else "right")
+            tx = max(self.stage_x - lim, min(self.stage_x + lim, self.spot(mark, "middle")[0]))
+            if abs(tx - o["x"]) < 120:
+                tx = self.stage_x + (-lim if o["x"] > self.stage_x else lim) * 0.8
+            if do == "ride":
+                t = self.walk(a, t, o["x"], o["y"] + 2, o["s"], end=min(end, t + 0.9))
+                seat = self.P[tg]["size"] * 0.45 / self.C[a]["scale"]
+                self.pose(a, t, "sit", seat=round(seat, 1))
+                d = max(0.3, min(1.4, end - t - 0.1))
+                self.ev(a, t, "move", x=tx, y=st["y"], s=st["s"], d=d, instant=True)
+                self.ev(tg, t, "move", x=tx, d=d)
+                st.update(x=tx, facing=1 if tx > o["x"] else -1)
+                o["x"] = tx
+            else:
+                way = 1 if tx > o["x"] else -1
+                off = 95 * o["s"] + self.width_of(tg) * 0.3
+                t = self.walk(a, t, o["x"] - way * off, o["y"] + 2, o["s"], end=min(end, t + 0.9))
+                self.face(a, t, tg)
+                self.pose(a, t, "push")
+                d = max(0.3, min(1.2, end - t - 0.1))
+                self.ev(tg, t, "move", x=tx, d=d)
+                # Keep the pushing pose while walking behind the prop.
+                self.ev(a, t, "move", x=tx - way * off, y=st["y"], s=st["s"], d=d, instant=True)
+                st["x"] = tx - way * off
+                o["x"] = tx
+                self.pose(a, min(end - 0.02, t + d + 0.1), "hold" if st.get("held") else "idle")
+            self.cue(t, SFX.get(do), 0.6)
+        elif do == "inspect":
+            o = self.state[tg]
+            if not o.get("holder"):
+                t = self.approach(a, tg, t, end, gap=80)
+            else:
+                self.face(a, t, tg)
+            self.pose(a, t, "inspect")
+            self.cue(t, SFX["inspect"], 0.4)
         elif do == "use":
             o = self.state[tg]
             if o.get("holder") != a:
@@ -775,10 +870,15 @@ class Compiler:
                 if st["lift"] <= 0:
                     self.ev(pid, t, "float", lift=160.0, d=0.001)
                 st["lift"] = 0
+            if self.multi and (do == "activate" and st["on"] or do == "fill" and st.get("filled") or do == "break" and st.get("broken")):
+                # Already in this state: give the repeat its own visible beat.
+                self.ev(pid, t, "shake" if do == "break" else "pulse", d=0.5)
             self.ev(pid, t, do, **kw)
+            if do == "break": st["broken"] = True
             if do == "appear": st["visible"] = True
             if do == "disappear": st["visible"] = False
             if do == "activate": st["on"] = 1
+            if do == "fill": st["filled"] = True
             if do == "deactivate": st["on"] = 0
             if do == "grow": st["scale"] *= 1.45
             if do == "shrink": st["scale"] *= 0.65
@@ -806,9 +906,32 @@ class Compiler:
             # Fit the prop to a sensible share of the frame.
             want = {"full": 0.3, "medium": 0.4, "close": 0.5, "insert": 0.6}[size]
             zoom = max(1.0, min(2.6, (min(self.W, self.H) * want) / max(1, h * base)))
+            if self.multi:
+                # Each size gets its own band, so small props do not all clamp to the closest view.
+                lo, hi = PROP_ZOOM[size]
+                k = {"handheld": 1.0, "small": 0.9, "medium": 0.6, "furniture": 0.35, "large": 0.1}[self.P[focus]["cls"]]
+                zoom = lo + (hi - lo) * k
+                fit = (min(self.W, self.H) * want * 1.2) / max(1, h * base)
+                zoom = max(lo, min(zoom, fit))
         fx, fy = self.focus_point(focus, size)
         target_y = self.H * (0.42 if self.aspect == "9:16" else 0.45)
         cy = fy - (target_y - anchor) / (base * zoom)
+        if self.multi and focus in self.P and size != "insert":
+            # Keep the head of a character standing beside the prop in frame.
+            for i in visible:
+                if i not in self.C or abs(self.state[i]["x"] - fx) > 0.75 * self.W / 2 / (base * zoom):
+                    continue
+                head, feet = self.state[i]["y"] - self.height_of(i) * 1.05, self.state[i]["y"]
+                zoom = max(1.0, min(zoom, self.H * 0.86 / ((feet - head) * base)))
+                k = base * zoom
+                cy = fy - (target_y - anchor) / k
+                top = cy - anchor / k
+                if head < top + self.H * 0.06 / k:
+                    cy = head - self.H * 0.06 / k + anchor / k
+                feet_y = anchor + (feet - cy) * k
+                if feet_y > self.H * 0.97:
+                    cy += (feet_y - self.H * 0.97) / k
+                break
         return {"x": fx, "y": cy, "zoom": zoom}
 
     def clamp_cam(self, c: dict) -> dict:
@@ -865,6 +988,59 @@ class Compiler:
     def shot_camera(self, bi: int, beat: dict, s: dict, cam: dict, tr: str, cs: float, ce: float) -> tuple[dict, str]:
         return cam, tr
 
+    def own_focus(self, s: dict, beat: dict) -> bool:
+        return not s.get("split")
+
+    def group_shot(self, s: dict, recent: list[dict], beat: dict) -> bool:
+        """Honour a group framing on opening, a new place, or now and then."""
+        if s.get("split") or len(beat["cast"]) + len(beat["props"]) < 2:
+            return False
+        if s["size"] not in ("wide", "full"):
+            return False
+        if not self.shots or not recent:
+            return True
+        return len(self.shots) >= 3 and all(sh["focus"] != "all" and sh["size"] != "wide" for sh in self.shots[-3:])
+
+    def vary_camera(self, bi, beat, s, ids, cam, recent, cs, ce, tr) -> dict:
+        """Check the final framing against the last few shots and move away from repeats."""
+        clash = lambda c: any(same_camera(c, sh["camera"], self.W, self.world["base"]) for sh in recent)
+        if not recent or not clash(cam) or self.settled(bi, s, cs):
+            return cam
+        live = [i for i in ids if self.state[i]["visible"] and not self.state[i].get("holder")]
+        sizes = [NEXT_SIZE[s["size"]], *{"wide": ("close", "full"), "full": ("close", "wide"), "medium": ("wide", "full"),
+                                          "close": ("medium", "wide"), "insert": ("close", "wide")}[s["size"]]]
+        others = [i for i in live if i != s["focus"] and i in self.C] + [i for i in live if i != s["focus"] and i in self.P]
+        # Alternate between changing size and changing subject so the variety is not one fixed cycle.
+        resize = [(s["focus"], z) for z in dict.fromkeys(sizes)]
+        shift = [(o, z) for o in others[:2] for z in dict.fromkeys((s["size"], "medium", "full", "close"))]
+        options = shift + resize if bi % 2 and shift else resize + shift
+        for focus, size in options:
+            trial = {**s, "focus": focus, "size": size, "vary": True}
+            if focus in self.P and focus != s["focus"] and self._crops_heads(beat, trial, ids):
+                continue
+            c2, _ = self.shot_camera(bi, beat, trial, self.camera(trial, ids), tr, cs, ce)
+            if not clash(c2):
+                s.update({k: trial[k] for k in ("focus", "size", "angle")})
+                self.fixes.append(f"beat {bi}: reframed away from a repeated view")
+                return c2
+        return cam
+
+    def _crops_heads(self, beat: dict, s: dict, ids: list[str]) -> bool:
+        f = self.clamp_cam(self.frame(s["focus"], s["size"], ids))
+        k = self.world["base"] * f["zoom"]
+        top = f["y"] - self.world["anchorY"] / k
+        half = self.W / 2 / k
+        for c in beat["cast"]:
+            st = self.state[c]
+            if st["visible"] and abs(st["x"] - f["x"]) < half:
+                head = st["y"] - self.height_of(c)
+                if head < top < st["y"]:
+                    return True
+        return False
+
+    def settled(self, bi: int, s: dict, cs: float) -> bool:
+        return False
+
     def compile(self) -> dict:
         spans = beat_spans(self.words, self.duration)
         self.spans = spans
@@ -882,16 +1058,30 @@ class Compiler:
                     ids.append(h)
 
             events = list(ch["events"])
-            if not events or not any(self.visible(e) for e in events):
+            change = beat.get("change")
+            weak = self.multi and all(e["do"] == "effect" for e in events if self.visible(e))
+            if not events or not any(self.visible(e) for e in events) or weak:
                 events = self.fallback_events(beat) + events
                 self.fixes.append(f"beat {bi}: added a visible change")
+            elif change and not covers_change(change, events):
+                extra = self.change_event(beat)
+                if extra:
+                    extra["at"] = min(1, len(words) - 1) if events else 0
+                    events = sorted([*events, extra], key=lambda e: e["at"])
+                    self.fixes.append(f"beat {bi}: acted out {change['subject']} {change['action']}")
             if bi == 0 and events and events[0]["at"] > 1:
-                events.insert(0, {**self.fallback_events(beat)[0], "at": 0})
+                first = next((e for e in events if self.visible(e)), None)
+                if self.multi and first and first["do"] not in ("appear", "enter", "disappear", "exit"):
+                    events = [{**first, "at": 0}, *[e for e in events if e is not first]]
+                else:
+                    events.insert(0, {**self.fallback_events(beat)[0], "at": 0})
                 self.fixes.append("beat 0: added an opening action")
+            events = self.vary_actions(bi, beat, events)
+            events = self.reblock(bi, beat, ch, events)
 
             # Speakers gesture while talking unless told otherwise.
             sp = beat.get("speaker")
-            if sp and not any(e["actor"] == sp and e["do"] in ("pose", "sit_on", "pick_up", "use") for e in events):
+            if sp and not any(e["actor"] == sp and e["do"] in ("pose", "sit_on", "pick_up", "use", "ride", "push", "inspect") for e in events):
                 if self.state[sp]["pose"] not in (*SEATED, "hold"):
                     self.pose(sp, t0, "talk")
             for c in beat["cast"]:
@@ -936,6 +1126,11 @@ class Compiler:
                     tr = "cut"
                 # Apply this shot's events before framing, so the camera sees where things end up.
                 now = [p for p in pending if cs <= p[0] < ce or (si == 0 and p[0] < cs)]
+                if self.multi and s.get("split") and not any(self.visible(e) for _, e in now):
+                    follow = self.follow_up(beat, events)
+                    if follow:
+                        now = [(cs + 0.1, follow), *now]
+                        self.fixes.append(f"beat {bi}: gave a split shot its own action")
                 for et, e in now:
                     self.act(e, et, t1, set_id, bi)
                     self.react(e, et, t1, beat["cast"], reacted)
@@ -943,7 +1138,13 @@ class Compiler:
                 self.separate(beat["cast"], cs, ce)
                 subject = self.subject_of(now, beat, ids)
                 acted = any(s["focus"] in (e.get("actor"), e.get("target")) for _, e in now if self.visible(e))
-                if subject and (s["focus"] == "all" or s["focus"] not in ids or not acted):
+                recent = [sh for sh in self.shots[-3:] if sh["set"] == set_id]
+                if self.multi and s["focus"] == "all" and self.group_shot(s, recent, beat):
+                    pass
+                elif (self.multi and s["focus"] in ids and subject and not acted
+                      and not any(sh["focus"] == s["focus"] for sh in self.shots[-2:]) and self.own_focus(s, beat)):
+                    pass  # The choreographer chose a fresh subject for this shot.
+                elif subject and (s["focus"] == "all" or s["focus"] not in ids or not acted):
                     s["focus"] = subject
                 if s["focus"] != "all" and not self.state[s["focus"]]["visible"] and not self.state[s["focus"]].get("holder"):
                     alt = [i for i in ids if self.state[i]["visible"]]
@@ -961,6 +1162,8 @@ class Compiler:
                 if tr == "glide" and s["move"] == "snap_zoom":
                     tr = "cut"
                 cam, tr = self.shot_camera(bi, beat, s, cam, tr, cs, ce)
+                if self.multi and not cam.get("continuous"):
+                    cam = self.vary_camera(bi, beat, s, ids, cam, recent, cs, ce, tr)
                 if tr in ("whip", "slide", "zoom"):
                     self.cue(cs, "whoosh", 0.8)
                 self.shots.append({"start": round(cs, 3), "end": round(ce, 3), "set": set_id, "beat": bi, "role": beat["role"],
@@ -1029,9 +1232,14 @@ class Compiler:
             delay += 0.1
 
     def visible(self, event: dict) -> bool:
+        if self.multi and event.get("do") == "pose" and event.get("value") == "idle":
+            return False
         return event.get("do") not in ("feel", "face", "label")
 
     def subject_of(self, events: list, beat: dict, ids: list[str]) -> str | None:
+        change = beat.get("change") or {}
+        if self.multi and change.get("subject") in ids and any(e["actor"] == change["subject"] for _, e in events):
+            return change.get("target") if change.get("target") in self.P and change["action"] in ("use", "pick_up") else change["subject"]
         for _, event in events:
             if not self.visible(event):
                 continue
@@ -1041,6 +1249,14 @@ class Compiler:
                     return sid
             if event.get("actor") in ids:
                 return event["actor"]
+        if self.multi:
+            live = [i for i in ids if self.state.get(i, {}).get("visible")]
+            before = self.shots[-1]["focus"] if self.shots else None
+            order = [change.get("subject"), *named(f"{beat.get('intent', '')} {beat['narration']}",
+                                                   [x for x in self.story["cast"] + self.story["props"] if x["id"] in live]), *live]
+            for i in order:
+                if i in live and i != before:
+                    return i
         if beat["props"]:
             return beat["props"][0]
         return beat["cast"][0] if beat["cast"] else None
@@ -1059,31 +1275,214 @@ class Compiler:
                 nxt = dict(out[-1][1])
                 nxt["size"] = {"wide": "medium", "full": "medium", "medium": "close", "close": "full", "insert": "medium"}.get(out[-1][1]["size"], "medium")
                 nxt["transition"] = "cut"
+                nxt["split"] = True
                 out.append((split_at, nxt))
         return out
 
     def _away(self, eid: str) -> str:
         return "right" if (self.state.get(eid) or {}).get("x", 0) < self.stage_x else "left"
 
-    def fallback_events(self, beat: dict) -> list[dict]:
-        props = list(beat.get("props") or [])
-        if beat["cast"]:
-            actor = beat.get("speaker") or beat["cast"][0]
-            held = (self.state.get(actor) or {}).get("held")
-            small = [p for p in props if p in self.P and self.P[p]["cls"] in ("handheld", "small")
-                     and not (self.state.get(p) or {}).get("holder")]
+    def change_event(self, beat: dict) -> dict | None:
+        """Turn the director's change into one event that fits the current world state."""
+        ch = beat.get("change")
+        if not ch or ch.get("subject") not in self.state:
+            return None
+        a, do, tg = ch["subject"], ch["action"], ch.get("target")
+        if do == "pose":
+            return self._event(a, "pose", tg, ch.get("value") or ROLE_POSES.get(beat["role"], ("point",))[0])
+        return self._fit(a, do, tg, beat)
+
+    def _event(self, a: str, do: str, tg: str | None = None, value: str = "", to: str | None = None) -> dict:
+        return {"at": 0, "actor": a, "do": do, "target": tg, "value": value, "to": to}
+
+    def _fit(self, a: str, do: str, tg: str | None, beat: dict) -> dict:
+        st = self.state[a]
+        if a in self.P:
+            if st.get("holder") and do in ("move", "fall", "float", "disappear", "appear"):
+                do = "glow"
+            if do == "activate" and st.get("on"):
+                do = "pulse"
+            if do == "fill" and st.get("filled"):
+                do = "pulse"
+            if do == "grow" and st.get("scale", 1) > 1.6:
+                do = "glow"
+            if do == "shrink" and st.get("scale", 1) < 0.5:
+                do = "shake"
+            if do == "break" and not (beat.get("change") or {}).get("action") == "break":
+                do = "shake"
+            if do in ("disappear", "break") and not (beat["cast"] or len(beat["props"]) > 1):
+                do = "shrink" if do == "disappear" else "shake"
+            if do == "appear":
+                do = "glow" if st.get("visible") else "appear"
+            if do == "move":
+                return self._event(a, "move", to=self._away(a))
+            return self._event(a, do)
+        props = [p for p in beat["props"] if p in self.state and not self.state[p].get("holder")]
+        prop = tg if tg in props else (props[0] if props else None)
+        held = st.get("held")
+        if do == "pick_up":
+            small = [p for p in props if self.P[p]["cls"] in ("handheld", "small")]
             if small and not held:
-                return [{"at": 0, "actor": actor, "do": "pick_up", "target": small[0], "value": "", "to": None}]
-            if held:
-                return [{"at": 0, "actor": actor, "do": "put_down", "target": None, "value": "", "to": None}]
-            free = next((p for p in props if p in self.P and not (self.state.get(p) or {}).get("holder")), None)
-            if free:
-                return [{"at": 0, "actor": free, "do": "move", "target": None, "value": "", "to": self._away(free)}]
-            return [{"at": 0, "actor": actor, "do": "move", "target": None, "value": "", "to": self._away(actor)}]
-        prop = props[0]
-        if (self.state.get(prop) or {}).get("holder"):
-            return [{"at": 0, "actor": prop, "do": "pulse", "value": "", "target": None, "to": None}]
-        return [{"at": 0, "actor": prop, "do": "move", "target": None, "value": "", "to": self._away(prop)}]
+                return self._event(a, do, tg if tg in small else small[0])
+            do = "use" if prop else "pose"
+        if do == "put_down" and not held:
+            do = "use" if prop else "pose"
+        if do == "throw" and not held:
+            return self._event(a, "pose", tg, "throw")
+        if do == "give":
+            other = tg if tg in self.C else next((c for c in beat["cast"] if c != a), None)
+            if held and other:
+                return self._event(a, do, other)
+            return self._event(a, "pose", other or prop, "present")
+        if do == "sit_on":
+            seat = next((p for p in props if self.P[p]["kind"] in VOCAB["seats"]), None)
+            return self._event(a, do, seat) if seat else self._event(a, "pose", None, "sit_floor")
+        if do == "ride" and (not prop or self.P[prop]["kind"] not in ("car", "bike", "boat", "plane", "rocket", "train", "bus", "custom")
+                             or self.P[prop]["cls"] in ("handheld", "small")):
+            do = "move"
+        if do == "push" and (not prop or self.P[prop]["cls"] == "large"):
+            do = "use" if prop else "pose"
+        if do == "push" and self.P[prop]["cls"] in ("handheld", "small"):
+            do = "use"
+        if do in ("use", "inspect", "push", "ride"):
+            if not prop:
+                return self._event(a, "pose", None, "inspect" if do == "inspect" else "reach")
+            return self._event(a, do, prop, to=self._away(prop) if do in ("push", "ride") else None)
+        if do in ("move", "run"):
+            return self._event(a, do, None, to=self._away(a))
+        if do in ("put_down", "throw"):
+            return self._event(a, do, tg if tg != held else None)
+        if do == "exit":
+            return self._event(a, "exit") if len(beat["cast"]) + len(beat["props"]) > 1 else self._event(a, "move", to=self._away(a))
+        if do == "enter":
+            return self._event(a, "pose", None, "wave")
+        return self._event(a, "pose", tg, self._role_pose(beat, a))
+
+    def _role_pose(self, beat: dict, a: str) -> str:
+        options = [p for p in ROLE_POSES.get(beat["role"], ("point", "present")) if p != self.state[a].get("pose")]
+        return options[self.vrng.randrange(len(options))]
+
+    def fallback_events(self, beat: dict) -> list[dict]:
+        """Act out what the beat says when the choreography left it static."""
+        ev = self.change_event(beat)
+        if ev:
+            return [ev]
+        props = list(beat.get("props") or [])
+        line = f"{beat.get('intent') or ''}. {beat.get('narration') or ''}"
+        items = [x for x in self.story["cast"] + self.story["props"] if x["id"] in beat["cast"] + props]
+        order = named(line, items)
+        who = next((i for i in order if i in self.C), None) or beat.get("speaker") or (beat["cast"][0] if beat["cast"] else None)
+        what = next((i for i in order if i in self.P), None) or (props[0] if props else None)
+        char, prop = verbs_in(beat.get("intent") or "")
+        if not char:
+            char, prop = verbs_in(beat.get("narration") or "")
+        out: list[dict] = []
+        if who and char:
+            if char.startswith("pose:"):
+                out.append(self._event(who, "pose", what, char[5:]))
+                if what and prop not in ("pulse",):
+                    out.append({**self._fit(what, prop, None, beat), "at": 1})
+            else:
+                out.append(self._fit(who, char, what, beat))
+        elif what and prop:
+            out.append(self._fit(what, prop, None, beat))
+        elif who:
+            if what and self.vrng.random() < 0.5:
+                options = ROLE_PROPS.get(beat["role"], ("activate", "move"))
+                out.append(self._fit(what, options[self.vrng.randrange(len(options))], None, beat))
+                out.append({**self._event(who, "pose", what, self._role_pose(beat, who)), "at": 1})
+            else:
+                out.append(self._event(who, "pose", what, self._role_pose(beat, who)))
+        else:
+            options = ROLE_PROPS.get(beat["role"], ("activate", "move"))
+            out.append(self._fit(what, options[self.vrng.randrange(len(options))], None, beat))
+        sig = f"{out[0]['actor']}:{out[0]['do']}:{out[0]['value']}"
+        if self.used_fallback and self.used_fallback[-1] == sig:
+            a = out[0]["actor"]
+            if a in self.C:
+                out[0] = self._event(a, "move", to=self._away(a)) if out[0]["do"] != "move" else self._event(a, "pose", what, self._role_pose(beat, a))
+                if out[0]["do"] == "pose" and out[0]["value"] == sig.rsplit(":", 1)[1]:
+                    out[0]["value"] = "present" if out[0]["value"] != "present" else "look_around"
+            else:
+                out[0] = self._fit(a, "move" if out[0]["do"] != "move" else "spin", None, beat)
+            sig = f"{a}:{out[0]['do']}:{out[0]['value']}"
+        self.used_fallback.append(sig)
+        return out
+
+    def follow_up(self, beat: dict, events: list[dict]) -> dict | None:
+        """A second, smaller action for a shot cut out of a long beat."""
+        busy = [e["actor"] for e in events]
+        for i in beat["props"] + beat["cast"]:
+            if i in self.state and self.state[i].get("visible"):
+                if i in self.C:
+                    if self.state[i]["pose"] in SEATED:
+                        continue
+                    return self._event(i, "pose", None, self._role_pose(beat, i))
+                if i not in busy or not beat["cast"]:
+                    options = ROLE_PROPS.get(beat["role"], ("pulse",))
+                    return self._fit(i, options[self.vrng.randrange(len(options))], None, beat)
+        if busy and busy[0] in self.P and beat["props"]:
+            return self._fit(beat["props"][0], "pulse", None, beat)
+        return None
+
+    def vary_actions(self, bi: int, beat: dict, events: list[dict]) -> list[dict]:
+        """Break up a beat that repeats the previous beat's actions exactly."""
+        if not self.multi:
+            return events
+        sig = tuple((e["actor"], e["do"], e.get("value"), e.get("target")) for e in events if self.visible(e) and e["do"] != "effect")
+        same, self.last_actions = bool(sig) and sig == self.last_actions, sig
+        if not same or beat.get("change"):
+            return events
+        out = list(events)
+        for k, e in enumerate(out):
+            a = e["actor"]
+            if a in self.C and e["do"] == "pose" and e["value"] not in SEATED and self.state.get(a, {}).get("pose") not in SEATED:
+                pose = self._role_pose(beat, a)
+                if pose == e["value"]:
+                    pose = "present" if pose != "present" else "look_around"
+                out[k] = {**e, "value": pose}
+                self.fixes.append(f"beat {bi}: varied a repeated action")
+                return out
+            if a in self.P and e["do"] in ("glow", "activate", "grow", "shrink", "fill", "pulse", "shake", "bounce", "wobble", "spin"):
+                out[k] = {**self._fit(a, "pulse" if e["do"] != "pulse" else "bounce", None, beat), "at": e["at"]}
+                self.fixes.append(f"beat {bi}: varied a repeated action")
+                return out
+        return events
+
+    def reblock(self, bi: int, beat: dict, ch: dict, events: list[dict]) -> list[dict]:
+        """A character who has stood in one spot for a while takes a step to a new mark."""
+        if not self.multi or not self.can_reblock():
+            return events
+        prev = self.story["beats"][bi - 1] if bi else None
+        for c in beat["cast"]:
+            st = self.state[c]
+            moves = any(e["actor"] == c and e["do"] not in ("feel", "face", "label", "effect", "pose") for e in events)
+            seated = st["pose"] in SEATED or any(e["actor"] == c and e["do"] == "pose" and e["value"] in SEATED for e in events)
+            if not prev or prev["set"] != beat["set"] or c not in prev["cast"] or c in ch["blocking"] or moves or seated:
+                self.still_for[c] = 0
+                continue
+            self.still_for[c] = self.still_for.get(c, 0) + 1
+            if self.still_for[c] < 2 or not st["visible"]:
+                continue
+            self.still_for[c] = 0
+            rel = (st["x"] - self.stage_x) / (self.world["halfWidth"] * 0.82)
+            mark = "center" if abs(rel) > 0.3 else ("left" if self.vrng.random() < 0.5 else "right")
+            if len(beat["cast"]) > 1 and mark != "center":
+                other = next(o for o in beat["cast"] if o != c)
+                mark = "left" if self.state[other]["x"] > st["x"] else "right"
+            self.fixes.append(f"beat {bi}: moved {c} to {mark}")
+            mine = [e for e in events if e["actor"] == c and e["do"] == "pose"]
+            step = self._event(c, "move", to=mark)
+            if mine:
+                # Walk over first, then take the pose.
+                events = [step, *[{**e, "at": max(e["at"], 1)} if e is mine[0] else e for e in events]]
+                events.sort(key=lambda e: e["at"])
+            else:
+                events = [step, *events]
+        return events
+
+    def can_reblock(self) -> bool:
+        return True
 
     def captions(self) -> list[dict]:
         out = []
@@ -1148,6 +1547,7 @@ def check_film(film: dict, problems: list[str], fixes: list[str]) -> dict:
         sx = film["width"] / 2 + (x - c["x"]) * world["base"] * c["zoom"]
         if not 0.05 * film["width"] <= sx <= 0.95 * film["width"]:
             issues.append(f"focus {f} leaves the frame at {sh['start']}s")
+    issues += repeated_pictures(film)
     return {"issues": issues, "fixes": fixes, "score": max(0, 100 - 8 * len(issues))}
 
 

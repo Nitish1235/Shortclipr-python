@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from . import VOCAB
+from . import VOCAB, aliases
 
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 SKINS = ["#f6d2b8", "#eab48f", "#c98d64", "#a86e4a", "#7d4e33", "#5a3624"]
@@ -58,13 +58,32 @@ class Checker:
         if len(self.issues) < 40:
             self.issues.append(msg)
 
-    def enum(self, v: Any, allowed, default: str, where: str, required: bool = True) -> str:
+    def enum(self, v: Any, allowed, default: str, where: str, required: bool = True, alias: dict | None = None) -> str:
         key = _s(v, 40).lower().replace(" ", "_").replace("-", "_")
         if key in allowed:
             return key
+        if alias and alias.get(key) in allowed:
+            return alias[key]
         if required or v not in (None, ""):
             self.issue(f"{where}: '{_s(v, 40)}' is not an allowed value")
         return default
+
+
+_SEVERE = (
+    ("picture", 4), ("same staging", 4), ("repeats", 3), ("nothing is on screen", 4), ("missing", 3),
+    ("budget", 3), ("script:", 3), ("dialogue cannot", 3), ("expected", 3), (".intent", 3),
+    ("no turn", 3), ("no payoff", 3), ("restates", 3), ("answer the opening", 3), ("generic", 2),
+    ("unknown set", 3), ("beats:", 3), ("visible", 3), ("still weak", 2), ("not an allowed value", 1),
+)
+
+
+def severity(issues: list[str]) -> int:
+    """Weight findings so a repair that fixes the story beats one that tidies trivia."""
+    total = 0
+    for msg in issues:
+        low = msg.lower()
+        total += next((w for key, w in _SEVERE if key in low), 2)
+    return total
 
 
 MONTAGE_WORDS = 1.15
@@ -81,6 +100,10 @@ def word_budget(duration: int, fmt: str, mode: str = "narrative") -> tuple[int, 
 
 def beat_budget(duration: int, fmt: str) -> tuple[int, int]:
     n = duration / VOCAB["formats"][fmt]["beat_seconds"]
+    if duration <= 16:
+        # Short films still need room for a full arc, so beats are a little quicker.
+        n = duration / min(VOCAB["formats"][fmt]["beat_seconds"], 2.8)
+        return max(4, round(n * 0.9)), max(6, round(n * 1.25))
     return max(4, round(n * 0.8)), max(5, round(n * 1.2))
 
 
@@ -119,6 +142,8 @@ def clean_narration(v: Any, names: tuple[str, ...] = ()) -> str:
     text = " ".join(text.split())
     if len(text) > 1 and text[0] in '"“' and text[-1] in '"”':
         text = text[1:-1].strip()
+    if len(text) > 1 and text.endswith(","):
+        return text  # A comma hands the sentence on to the next beat.
     if text and text.rstrip('"”’\'')[-1:] not in tuple(".!?…。！？।"):
         text = text.rstrip(",;:—–- ") + ("。" if CJK.search(text) else ".")
     return text
@@ -251,7 +276,9 @@ def mode_issues(mode: str, beats: list[dict], cast: list[dict], c: Checker, spee
 
 _REPORT_VERBS = r"said|says|replied|replies|asked|asks|answered|answers|whispered|whispers|shouted|shouts|told|tells"
 _TALKING = re.compile(r"(?i)\b(?:he|she|they|someone)(?:\s+(?:is|are)|['’]s|['’]re)\s+talking\b")
-_REPORTS = re.compile(rf"(?i)\b(?:he|she|they)\s+(?:{_REPORT_VERBS})\b")
+# "She told me everything" and "He asked for more" are ordinary talk.
+_ABOUT_ME = r"(?!\s+(?:me|us|you|for|about|nothing|everything|so)\b)"
+_REPORTS = re.compile(rf"(?i)\b(?:he|she|they)\s+(?:{_REPORT_VERBS})\b{_ABOUT_ME}")
 _NARRATOR = re.compile(
     r"(?i)(?:\b(?:narrator|voiceover|voice-over)\b|\bin this scene\b|^meanwhile\b|^we see\b|\bthe camera\s+(?:pans|cuts|shows|zooms|drifts|moves|follows|tilts)\b)"
 )
@@ -275,7 +302,7 @@ def _reports_speech(line: str, names: list[str]) -> bool:
     if _REPORTS.search(line):
         return True
     for name in names:
-        verb = rf"\s+(?:{_REPORT_VERBS})\b"
+        verb = rf"\s+(?:{_REPORT_VERBS})\b{_ABOUT_ME}"
         if name.lower() in _MODAL_NAMES:
             pattern = rf"\b{re.escape(name)}{verb}"
         else:
@@ -291,9 +318,11 @@ def _narrates_action(line: str, names: list[str]) -> bool:
         return False
     if re.search(rf"(?i)\b(?:{alt})(?:\s+is|['’]s)\s+talking\b", line):
         return True
-    if re.match(rf"(?i)^(?:{alt})\s+(?:is|was|are|were)\s+\w+ing\b", line):
+    if line.rstrip().endswith("?"):
+        return False
+    if re.match(rf"(?i)^(?:{alt})\s+(?:is|are)\s+(?:walking|picking|holding|turning|looking|standing|sitting|nodding|smiling|pointing|taking|putting|opening|closing|entering|leaving|reacting)\b(?!\s+like)", line):
         return True
-    return bool(re.match(rf"(?i)^(?:{alt})\s+(?:walks|runs|picks|holds|turns|looks|goes|comes|stands|sits|starts|begins|nods|smiles|points|takes|puts|opens|closes)\b", line))
+    return bool(re.match(rf"(?i)^(?:{alt})\s+(?:walks|picks|holds|turns|looks|goes|stands|sits|starts|begins|nods|smiles|points|takes|puts|opens|closes)(?!\s+like)\b", line))
 
 
 def raw_dialogue_issues(index: int, raw: Any, c: Checker, names: list[str] | None = None) -> None:
@@ -391,6 +420,9 @@ def validate_concept(data: Any, options: dict) -> tuple[dict, list[str]]:
         "motif": _s(chosen.get("motif"), 160),
         "why": _s(data.get("why"), 300),
     }
+    tone = _s(chosen.get("tone"), 80)
+    if tone:
+        out["tone"] = tone
     for key in ("logline", "hook", "stakes", "turn", "payoff", "motif"):
         if key in ("turn", "payoff") and key not in structure and VOCAB["formats"][fmt].get("composition"):
             continue
@@ -457,7 +489,7 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
     # An empty cast is valid when the props carry the film.
 
     sets = []
-    for i, raw in enumerate(_list(data.get("sets"))[:4]):
+    for i, raw in enumerate(_list(data.get("sets"))[:5]):
         raw = _dict(raw)
         sid = _id(raw.get("id") or raw.get("kind"), f"set{i}")
         if any(s["id"] == sid for s in sets):
@@ -465,8 +497,8 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
         w = f"sets.{sid}"
         sets.append({
             "id": sid,
-            "kind": c.enum(raw.get("kind"), VOCAB["sets"], "studio", f"{w}.kind"),
-            "time": c.enum(raw.get("time") or "day", VOCAB["times"], "day", f"{w}.time"),
+            "kind": c.enum(_set_kind(raw.get("kind")), VOCAB["sets"], "studio", f"{w}.kind"),
+            "time": c.enum(raw.get("time") or "day", VOCAB["times"], "day", f"{w}.time", alias=aliases.TIMES),
             "weather": c.enum(raw.get("weather") or "clear", VOCAB["weather"], "clear", f"{w}.weather"),
             "tint": _hex(raw.get("tint"), palette["primary"]),
             "description": _s(raw.get("description"), 200),
@@ -476,7 +508,7 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
         sets.append({"id": "main", "kind": "studio", "time": "day", "weather": "clear", "tint": palette["primary"], "description": ""})
 
     props, custom = [], 0
-    for i, raw in enumerate(_list(data.get("props"))[:12]):
+    for i, raw in enumerate(_list(data.get("props"))[:14]):
         raw = _dict(raw)
         pid = _id(raw.get("id") or raw.get("name") or raw.get("kind"), f"p{i}")
         if pid in seen:
@@ -486,9 +518,9 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
         kind = c.enum(raw.get("kind"), VOCAB["props"], "custom", f"props.{pid}.kind")
         if kind == "custom":
             custom += 1
-            if custom > 3:
-                c.issue(f"props.{pid}: at most three custom props; use a library kind")
-                kind = "box"
+            if custom > MAX_CUSTOM:
+                c.issue(f"props.{pid}: at most {MAX_CUSTOM} custom props; use a library kind")
+                kind = _library_like(pid, raw) or "box"
         size = VOCAB["props"][kind]
         if kind == "custom":
             size = c.enum(raw.get("size") or "small", VOCAB["prop_sizes"], "small", f"props.{pid}.size")
@@ -522,6 +554,11 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
             c.issue(f"beats[{i}].narration: missing")
             continue
         sid = _id(raw.get("set"), "")
+        if sid and sid not in set_ids:
+            kind = _set_kind(sid)
+            same = [s["id"] for s in sets if s["kind"] == kind]
+            if len(same) == 1:
+                sid = same[0]
         if sid not in set_ids:
             c.issue(f"beats[{i}].set: unknown set '{_s(raw.get('set'), 40)}'")
             sid = beats[-1]["set"] if beats else set_ids[0]
@@ -551,9 +588,11 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
         if speaker and speaker not in bc:
             c.issue(f"beats[{i}].speaker: '{speaker}' is not in this beat's cast")
             speaker = None
+        change = _change(raw.get("change") or (raw.get("intent") if isinstance(raw.get("intent"), dict) else None), bc, bp, i, c)
         intent = _s(raw.get("intent"), 240)
-        if not intent:
-            c.issue(f"beats[{i}].intent: name the subject that changes in this beat")
+        if change and not intent:
+            intent = " ".join(x for x in (change["subject"].replace("_", " "), change["action"].replace("_", " "),
+                                          (change.get("target") or "").replace("_", " ")) if x)
         beats.append({
             "role": c.enum(raw.get("role"), roles, "rising", f"beats[{i}].role"),
             "narration": text,
@@ -564,6 +603,10 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
             "intent": intent,
             "_raw": raw,
         })
+        if change:
+            beats[-1]["change"] = change
+        if not intent:
+            c.issue(f"beats[{i}].intent: name the subject that changes in this beat")
     lo, hi = beat_budget(duration, fmt)
     if not lo <= len(beats) <= hi:
         c.issue(f"beats: {len(beats)} beats; write between {lo} and {hi}")
@@ -571,6 +614,7 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
     wlo, whi = word_budget(duration, fmt, mode_in)
     if not wlo * 0.9 <= words <= whi * 1.1:
         c.issue(f"narration: {words} words; the budget is {wlo} to {whi}")
+    link_sentences(beats, mode_in)
     if beats and beats[0]["role"] != "hook":
         c.issue("beats[0].role: the first beat must be the hook")
         beats[0]["role"] = "hook"
@@ -621,9 +665,141 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
             story["music"] = VOCAB["formats"][fmt].get("music", "energetic")
     if composition.wanted(data, concept, mode):
         composition.validate(data, story, concept, c)
+    staging_issues(story, c)
     for b in beats:
         b.pop("_raw", None)
     return story, c.issues
+
+
+MAX_CUSTOM = 5
+
+
+def _set_kind(value: Any) -> Any:
+    key = _id(value, "")
+    if not key or key in VOCAB["sets"]:
+        return value
+    if key in aliases.SETS:
+        return aliases.SETS[key]
+    words = key.split("_")
+    for word in reversed(words):
+        if word in VOCAB["sets"] and word not in ("room",):
+            return word
+        if word in aliases.SETS and word not in ("room", "plain", "water"):
+            return aliases.SETS[word]
+    return value
+
+
+def _library_like(pid: str, raw: dict) -> str | None:
+    words = re.findall(r"[a-z_]+", f"{pid} {_s(raw.get('name'), 40).lower()}".replace(" ", "_"))
+    for word in reversed(words[0].split("_") if words else []):
+        if word in VOCAB["props"] and word != "custom":
+            return word
+    return None
+
+
+def _change(raw: Any, cast: list[str], props: list[str], i: int, c: Checker) -> dict | None:
+    """The one visible change a beat is about, in the engine's own verbs."""
+    raw = _dict(raw)
+    if not raw:
+        return None
+    subject = _id(raw.get("subject"), "")
+    ids = cast + props
+    if subject not in ids:
+        c.issue(f"beats[{i}].change.subject: '{subject}' is not on screen in this beat")
+        return None
+    verb = _id(raw.get("action"), "")
+    if subject in cast:
+        action = aliases.alias(aliases.CHARACTER, verb, VOCAB["actions"])
+        pose = None if action else aliases.alias(aliases.POSES, verb, VOCAB["poses"])
+        if pose:
+            action = "pose"
+        value = pose or (aliases.alias(aliases.POSES, raw.get("value"), VOCAB["poses"]) if action == "pose" else None)
+        if action in ("feel", "face"):
+            action = None
+    else:
+        action = aliases.alias(aliases.PROP, verb, VOCAB["prop_actions"])
+        value = None
+    if not action:
+        c.issue(f"beats[{i}].change.action: '{verb}' is not a visible action for '{subject}'")
+        return None
+    target = _id(raw.get("target"), "") or None
+    out = {"subject": subject, "action": action, "target": target if target in ids and target != subject else None}
+    if value:
+        out["value"] = value
+    return out
+
+
+def link_sentences(beats: list[dict], mode: str) -> None:
+    """Allow a narrator's sentence to run on into the next beat, but always close it."""
+    run = 0
+    for i, beat in enumerate(beats):
+        line = beat["narration"]
+        if not line.endswith(","):
+            run = 0
+            continue
+        nxt = beats[i + 1] if i + 1 < len(beats) else None
+        if (mode == "narrative" and nxt and run < 1 and nxt["role"] != "ending"
+                and not beat.get("speaker") and not nxt.get("speaker")):
+            run += 1
+            continue
+        beat["narration"] = line[:-1] + "."
+        run = 0
+
+
+def staging_issues(story: dict, c: Checker) -> None:
+    """Flag runs of beats that put the same things in the same place."""
+    comp = story.get("composition") or {}
+    if comp.get("layout") in ("lanes", "split"):
+        return
+    run: list[int] = []
+    last = None
+    for i, b in enumerate(story["beats"]):
+        stage = b.get("stage") or {}
+        key = (b["set"], frozenset(b["cast"]), frozenset(b["props"]), stage.get("place"), repr(stage.get("conditions")))
+        if key == last and not stage.get("cutaway"):
+            run.append(i)
+        else:
+            run = [i]
+        last = key
+        if len(run) == 3 and len(story["beats"]) >= 5:
+            changes = {(story["beats"][j].get("change") or {}).get("subject") for j in run}
+            if None in changes or len(changes) < 2:
+                c.issue(f"beats[{run[0]}..{i}]: same staging for three beats; change the place, who is on screen, "
+                        "the props, or name a different change subject")
+
+
+def validate_script(data: Any, duration: int, concept: dict) -> tuple[list[dict], list[str]]:
+    """The writer's free narrative, which the director later maps onto beats."""
+    c = Checker()
+    scenes = []
+    for raw in _list(_dict(data).get("scenes"))[:8]:
+        raw = _dict(raw)
+        text = raw.get("text")
+        text = "\n".join(" ".join(x.split()) for x in str(text).splitlines() if x.strip())[:2400] if isinstance(text, str) else ""
+        if text:
+            scenes.append({"place": _s(raw.get("place"), 80), "text": text, "change": _s(raw.get("change"), 200)})
+    if len(scenes) < 2:
+        c.issue("scenes: write the story across at least two scenes")
+    words = sum(count_words(s["text"]) for s in scenes)
+    lo, hi = word_budget(duration, concept["format"], story_mode_of(concept))
+    if scenes and not lo * 0.7 <= words <= hi * 1.5:
+        c.issue(f"narration: {words} words; the budget is {lo} to {hi}")
+    return scenes, c.issues
+
+
+REVIEW_KEYS = ("hook", "clarity", "pacing", "causality", "specificity", "payoff")
+
+
+def validate_critique(data: Any) -> tuple[dict, list[str]]:
+    c = Checker()
+    data = _dict(data)
+    scores = {k: _num(v, 0, 10, 0) for k, v in _dict(data.get("scores")).items() if isinstance(k, str)}
+    if len(scores) < 3:
+        c.issue("scores: missing the rubric scores")
+        scores = {}
+    problems = [p for p in (_s(x, 240) for x in _list(data.get("problems"))[:8]) if p]
+    return {"scores": scores, "problems": problems, "rewrite_story": data.get("rewrite_story") is True,
+            "problem": _s(data.get("problem"), 300)}, c.issues
 
 
 def apply_edit(story: dict, data: Any, duration: int) -> tuple[dict, list[str]]:
@@ -648,6 +824,9 @@ def apply_edit(story: dict, data: Any, duration: int) -> tuple[dict, list[str]]:
         c.issue(f"narration: {words} words; the budget is {wlo} to {whi}")
     out = dict(story)
     out["beats"] = [{**b, "narration": n} for b, n in zip(story["beats"], new)]
+    link_sentences(out["beats"], story_mode_of(story))
+    new = [b["narration"] for b in out["beats"]]
+    _edit_matches_staging(story, new, c)
     motif = ""
     if isinstance(story.get("motif"), dict):
         motif = str(story["motif"].get("prop") or "")
@@ -659,11 +838,38 @@ def apply_edit(story: dict, data: Any, duration: int) -> tuple[dict, list[str]]:
     # The editor rewrites lines only, so missing beat roles stay a director check.
     script_issues(new, c, motif=motif, mode=mode)
     scores = _dict(data.get("scores"))
-    out["review"] = {k: _num(v, 0, 10, 0) for k, v in scores.items() if isinstance(k, str)}
-    for key in ("hook", "clarity", "pacing", "causality", "specificity", "payoff"):
-        if key in scores and out["review"].get(key, 0) < 6:
+    before = {k: _num(v, 0, 10, 0) for k, v in scores.items() if isinstance(k, str)}
+    after = {k: _num(v, 0, 10, 0) for k, v in _dict(data.get("after")).items() if isinstance(k, str)}
+    out["critique"] = before
+    out["review"] = after or before
+    if data.get("rewrite_story") is True:
+        out["rewrite_story"] = _s(data.get("problem"), 300, "the story arc is weak")
+    for key in REVIEW_KEYS:
+        if key in out["review"] and out["review"][key] < 6:
             c.issue(f"narration: {key} is still weak; rewrite that part")
     return out, c.issues
+
+
+def _edit_matches_staging(story: dict, lines: list[str], c: Checker) -> None:
+    """A rewrite may not introduce a named subject that this beat does not stage."""
+    names: dict[str, str] = {}
+    for item in [*(story.get("cast") or []), *(story.get("props") or [])]:
+        name = (item.get("name") or item["id"]).lower()
+        if len(name) >= 4 and name not in _COMMON_WORDS:
+            names[item["id"]] = name
+    for i, (beat, line) in enumerate(zip(story["beats"], lines)):
+        shown = set(beat["cast"]) | set(beat["props"])
+        old, now = beat["narration"].lower(), line.lower()
+        for xid, name in names.items():
+            if xid in shown or len(name) < 4:
+                continue
+            pattern = rf"\b{re.escape(name)}\b"
+            if re.search(pattern, now) and not re.search(pattern, old) and xid in {m["id"] for m in story.get("props") or []}:
+                c.issue(f"beats[{i}].narration: '{name}' is not on screen in this beat; keep the staged subjects")
+                break
+
+
+_COMMON_WORDS = {"sign", "time", "light", "door", "hope", "life", "love", "work", "plan", "star", "sun", "heart", "hand"}
 
 
 SHAPES = {"rect", "ellipse", "triangle", "line", "star", "polygon"}
@@ -708,6 +914,13 @@ def validate_parts(data: Any, prop: dict) -> tuple[list[dict], list[str]]:
     span = max(x1 - x0, y1 - y0, 1)
     if span < 40:
         c.issue("parts: the object should fill most of the 0..100 box")
+    if len({p["shape"] for p in parts}) == 1 and len({p["color"] for p in parts}) == 1:
+        c.issue("parts: the silhouette is flat; mix shapes and at least two colours")
+    cells = {(cx, cy) for p in parts for cx in range(int(p["x"] // 10), int((p["x"] + p["w"]) // 10) + 1)
+             for cy in range(int(p["y"] // 10), int((p["y"] + p["h"]) // 10) + 1)}
+    widest = (x1 - x0) * (y1 - y0) / 100 + 1
+    if len(cells) < widest * 0.12:
+        c.issue("parts: the silhouette is sparse and disconnected; join the parts into one readable shape")
     k = 96 / span
     ox = 50 - (x0 + x1) / 2 * k
     oy = 100 - y1 * k
@@ -788,9 +1001,9 @@ def validate_choreography(data: Any, story: dict) -> tuple[list[dict], list[str]
                 continue
             shots.append({
                 "at": at,
-                "size": c.enum(s.get("size"), VOCAB["shot_sizes"], rule["size"], f"{w}.shots[{j}].size"),
+                "size": c.enum(s.get("size"), VOCAB["shot_sizes"], rule["size"], f"{w}.shots[{j}].size", alias=aliases.SHOTS),
                 "focus": focus,
-                "move": c.enum(s.get("move"), VOCAB["camera_moves"], rule["moves"][0], f"{w}.shots[{j}].move"),
+                "move": c.enum(s.get("move"), VOCAB["camera_moves"], rule["moves"][0], f"{w}.shots[{j}].move", alias=aliases.MOVES),
                 "angle": c.enum(s.get("angle"), VOCAB["camera_angles"], "", f"{w}.shots[{j}].angle", required=False) or None,
                 "transition": c.enum(s.get("transition") or "cut", VOCAB["transitions"], "cut", f"{w}.shots[{j}].transition"),
             })
@@ -809,7 +1022,17 @@ def validate_choreography(data: Any, story: dict) -> tuple[list[dict], list[str]
                 at = cursor
             cursor = max(cursor, at)
             actor = _id(e.get("actor"), "")
-            do = _s(e.get("do"), 30).lower()
+            do = _id(e.get("do"), "")
+            if do not in ("effect", "label") and actor in cast:
+                mapped = aliases.alias(aliases.CHARACTER, do, VOCAB["actions"])
+                if not mapped and do and aliases.alias(aliases.POSES, do, VOCAB["poses"]):
+                    mapped = "pose"
+                    e = {**e, "value": do}
+                do = mapped or do
+            elif do not in ("effect", "label") and actor in objs:
+                do = aliases.alias(aliases.PROP, do, VOCAB["prop_actions"]) or do
+            if do == "sit_on" and not e.get("target") and _id(e.get("do"), "") == "sit":
+                do, e = "pose", {**e, "value": "sit"}
             target = _id(e.get("target"), "") or None
             value = _s(e.get("value"), 40)
             to = _s(e.get("to"), 20).lower() or None
@@ -839,18 +1062,25 @@ def validate_choreography(data: Any, story: dict) -> tuple[list[dict], list[str]
                     c.issue(f"{ew}.do: '{do}' is not a character action")
                     continue
                 if do == "pose":
-                    ev["value"] = c.enum(value, VOCAB["poses"], "idle", f"{ew}.value")
+                    ev["value"] = c.enum(value, VOCAB["poses"], "idle", f"{ew}.value", alias=aliases.POSES)
                 elif do == "feel":
-                    ev["value"] = c.enum(value, VOCAB["emotions"], "neutral", f"{ew}.value")
+                    ev["value"] = c.enum(value, VOCAB["emotions"], "neutral", f"{ew}.value", alias=aliases.EMOTIONS)
                 elif do in ("move", "run") and not to and not target:
                     c.issue(f"{ew}: {do} needs `to` or `target`")
                     continue
-                elif do in ("pick_up", "use", "sit_on") and target not in objs:
+                elif do == "inspect" and target not in objs:
+                    ev.update(do="pose", value="inspect")
+                elif do == "push" and target not in objs:
+                    ev.update(do="pose", value="push")
+                elif do in ("pick_up", "use", "sit_on", "ride", "push", "inspect") and target not in objs:
                     c.issue(f"{ew}: {do} needs a prop target")
                     continue
                 elif do == "pick_up" and props[target]["size"] not in ("handheld", "small"):
                     c.issue(f"{ew}: '{target}' is too big to pick up")
                     ev["do"] = "use"
+                elif do == "ride" and props[target]["size"] in ("handheld", "small"):
+                    c.issue(f"{ew}: '{target}' is too small to ride")
+                    ev["do"] = "move"
                 elif do == "sit_on" and props[target]["kind"] not in VOCAB["seats"]:
                     c.issue(f"{ew}: '{target}' is not a seat")
                     ev.update(do="pose", value="sit")
@@ -875,6 +1105,15 @@ def validate_choreography(data: Any, story: dict) -> tuple[list[dict], list[str]
         elif not any(e["do"] not in ("feel", "face", "label") for e in events):
             c.issue(f"{w}.events: a feeling is not a visible change; move, act on, or change the subject")
         events.sort(key=lambda x: x["at"])
+        arrives = {e["actor"] for e in events if e["do"] in ("appear", "enter")}
+        for bid, spot in blocking.items():
+            if spot["hidden"] and bid not in arrives:
+                # Nothing brings this in, so show it from the start.
+                spot["hidden"] = False
+        change = beat.get("change")
+        if change and events and not covers_change(change, events):
+            c.issue(f"{w}.events: act out the beat's change, {change['subject']} {change['action']}"
+                    + (f" {change['target']}" if change.get("target") else ""))
 
         staging = _staging(raw.get("staging"), beat, story, tokens, c, w)
         expect = []
@@ -888,6 +1127,19 @@ def validate_choreography(data: Any, story: dict) -> tuple[list[dict], list[str]
             entry["staging"] = staging
         out.append(entry)
     return out, c.issues
+
+
+def covers_change(change: dict, events: list[dict]) -> bool:
+    subject, target = change["subject"], change.get("target")
+    for e in events:
+        if e["do"] in ("feel", "face", "label", "effect"):
+            continue
+        if e["actor"] == subject and (e["do"] == change["action"] or e.get("value") == change["action"] or (target and e.get("target") == target)
+                                      or change["action"] in ("move", "run") and e["do"] in ("move", "run", "enter")):
+            return True
+        if target and e["actor"] == target and change["action"] != "pose":
+            return True
+    return False
 
 
 def _staging(raw: Any, beat: dict, story: dict, tokens: list[str], c: Checker, where: str) -> dict:

@@ -19,7 +19,7 @@ def role_rule(role: str) -> dict:
 
 
 def prompt_text() -> str:
-    rows = [f"- {r}: {v['size']} shot, {' or '.join(v['moves'])}, {v['angle']} angle. {v['why'].capitalize()}." for r, v in ROLES.items()]
+    rows = [f"- {r}: usually {v['size']}, or a neighbouring size; {' or '.join(v['moves'])}, {v['angle']} angle. {v['why'].capitalize()}." for r, v in ROLES.items()]
     out = ["WHEN TO USE WHAT", *rows]
     for name in ("camera", "motion", "graphics"):
         out += [f"{name.capitalize()}:", *(f"- {x}" for x in RULES[name])]
@@ -53,6 +53,8 @@ class RuleBook:
             move = "hold"
         if move == "snap_zoom" and self.used.get(move, 0) >= self.rare[move]:
             move = "push_in"
+        if move == "hold" and self.last_move == "hold" and not labelled:
+            move = "drift"
         if move == self.last_move and move not in ("follow", "hold"):
             options = [m for m in rule["moves"] if m != move and m != "follow" and (m not in RARE or self.used.get(m, 0) < self.rare[m])]
             move = options[0] if options else ("drift" if move != "drift" else "push_in")

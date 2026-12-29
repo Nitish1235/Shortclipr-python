@@ -187,7 +187,9 @@ def test_a_long_film_advances_instead_of_holding_one_picture():
     film = compile_film(story, choreo, [], 45, "9:16", 3, OPTS)
     assert film["shots"][-1]["end"] == 45
     assert all(shot["end"] - shot["start"] <= 5 for shot in film["shots"])
-    assert all(shot["focus"] != "all" for shot in film["shots"])
+    groups = [i for i, shot in enumerate(film["shots"]) if shot["focus"] == "all"]
+    assert groups and groups[0] == 0 and len(groups) <= len(film["shots"]) // 3
+    assert all(b - a > 3 for a, b in zip(groups, groups[1:]))
     moved = [event for track in list(film["actors"].values()) + list(film["objects"].values()) for event in track["events"]
              if event["k"] in ("hold", "move", "pose", "appear")]
     assert len(moved) >= len(story["beats"])
@@ -220,7 +222,14 @@ def test_pipeline_end_to_end():
         calls.append(stage)
         if stage == "concept":
             return CONCEPT
+        if stage == "writer":
+            lines = [b["narration"] for b in story_raw()["beats"]]
+            return {"scenes": [{"place": "home", "text": " ".join(lines[:3]), "change": "x"},
+                               {"place": "field", "text": " ".join(lines[3:]), "change": "y"}]}
+        if stage == "critic":
+            return {"scores": {"hook": 8, "clarity": 8, "pacing": 8, "causality": 8, "specificity": 8, "payoff": 8}, "problems": []}
         if stage == "director":
+            assert "Story:" in user
             bad = story_raw()
             bad["music"] = "jazz"
             return bad
@@ -311,9 +320,12 @@ def test_voice_casting():
     assert casting["narrator"] == "flux-jack-en" and casting["mode"] == "single_narrator"
     assert casting["characters"] == {}
     payload = narration_payload(story, casting)
-    assert [s["speaker"] for s in payload["dialogue_segments"]] == ["narrator"] * len(story["beats"])
-    assert " ".join(s["text"] for s in payload["dialogue_segments"]) == payload["narration"]
-    assert payload["dialogue_segments"][2]["pause_after_ms"] >= 280
+    segs = payload["dialogue_segments"]
+    assert {s["speaker"] for s in segs} == {"narrator"} and len(segs) < len(story["beats"])
+    assert [b["index"] for s in segs for b in s["beats"]] == list(range(len(story["beats"])))
+    assert " ".join(s["text"] for s in segs) == payload["narration"]
+    before_turn = next(s for s in segs if s["beats"][-1]["index"] == 2)
+    assert before_turn["pause_after_ms"] >= 280
 
     concept, _ = validate_concept(CONCEPT, {**OPTS, "story": "dialogue"})
     spoken_story, issues = validate_story(dialogue_raw(), concept, 20)
@@ -637,6 +649,8 @@ def test_auto_accepts_dialogue_aliases_and_locked_dialogue_stays_dialogue():
     async def llm(stage, system, user, max_tokens):
         if stage == "concept":
             return CONCEPT
+        if stage.startswith("writer"):
+            return {"scenes": []}
         if stage in ("director", "director.repair"):
             return _one_speaker_raw()
         raise AssertionError(stage)
@@ -920,7 +934,7 @@ def test_montage_pipeline_needs_no_voice(monkeypatch, tmp_path):
             return CONCEPT
         if stage.startswith("director"):
             return raw
-        if stage.startswith("editor"):
+        if stage.startswith(("editor", "critic")):
             return {"scores": {"hook": 8, "clarity": 8, "pacing": 8, "causality": 8, "specificity": 8, "payoff": 8, "accuracy": 8},
                     "narration": [b["narration"] for b in raw["beats"]]}
         if stage.startswith("choreographer"):
@@ -1113,3 +1127,162 @@ def test_unplaced_props_share_their_owner_lane():
     assert out["maya"] == "top" and out["bolt"] == "bottom"
     assert abs(film["objects"]["can"]["y"] - film["actors"]["bolt"]["y"]) < 30
     assert abs(film["objects"]["seed"]["y"] - film["actors"]["maya"]["y"]) < 30
+
+
+def test_aliases_land_on_engine_values():
+    from app.parallax_studio import aliases
+    groups = {"SETS": "sets", "TIMES": "times", "SHOTS": "shot_sizes", "MOVES": "camera_moves", "POSES": "poses",
+              "EMOTIONS": "emotions", "CHARACTER": "actions", "PROP": "prop_actions"}
+    for table, group in groups.items():
+        values = getattr(aliases, table).values()
+        assert all(v in VOCAB[group] for v in values), table
+    concept, _ = validate_concept(CONCEPT, OPTS)
+    raw = story_raw()
+    raw["sets"][1].update(kind="field", time="morning")
+    story, issues = validate_story(raw, concept, 20)
+    assert issues == [] and story["sets"][1]["kind"] == "meadow" and story["sets"][1]["time"] == "dawn"
+    choreo_in = choreo_raw()
+    choreo_in["beats"][1]["events"][0]["do"] = "Pick up"
+    choreo_in["beats"][2]["events"][1] = {"at": "field", "actor": "bolt", "do": "wave"}
+    choreo_in["beats"][0]["shots"][0]["size"] = "establishing"
+    choreo, issues = validate_choreography(choreo_in, story)
+    assert issues == []
+    assert choreo[1]["events"][0]["do"] == "pick_up" and choreo[0]["shots"][0]["size"] == "wide"
+    assert any(e["do"] == "pose" and e["value"] == "wave" for e in choreo[2]["events"])
+
+
+def test_change_is_acted_out_and_staging_must_vary():
+    concept, _ = validate_concept(CONCEPT, OPTS)
+    raw = story_raw()
+    raw["beats"][4]["change"] = {"subject": "bolt", "action": "lift", "target": "tree"}
+    raw["beats"][5]["change"] = {"subject": "tree", "action": "jump"}
+    story, issues = validate_story(raw, concept, 20)
+    assert story["beats"][4]["change"] == {"subject": "bolt", "action": "pose", "target": "tree", "value": "lift"}
+    assert any("change.action" in i for i in issues) and "change" not in story["beats"][5]
+    choreo, issues = validate_choreography(choreo_raw(), story)
+    assert any("beat's change" in i for i in issues)
+    film = compile_film(story, choreo, timestamps(story), 20, "9:16", 4, OPTS)
+    assert any(e.get("pose") == "lift" for e in film["actors"]["bolt"]["events"])
+
+    flat = story_raw()
+    for b in flat["beats"]:
+        b.update(set="home", cast=["maya"], props=["seed"])
+    flat["beats"][0]["narration"] = "One tiny seed was all that remained,"
+    story, issues = validate_story(flat, concept, 20)
+    assert any("same staging" in i for i in issues)
+    assert story["beats"][0]["narration"].endswith(",")
+
+
+def test_repeated_pictures_are_reported():
+    from app.parallax_studio.picture import repeated_pictures
+    _, film = built()
+    assert repeated_pictures(film) == []
+    still = json.loads(json.dumps(film))
+    first = still["shots"][0]
+    for sh in still["shots"][1:]:
+        sh.update(set=first["set"], cast=first["cast"], props=first["props"], camera=first["camera"])
+    for track in [*still["actors"].values(), *still["objects"].values()]:
+        track["events"] = []
+        track["visible"] = True
+    assert any("picture repeats" in i for i in repeated_pictures(still))
+
+
+def test_new_physical_actions_compile():
+    concept, _ = validate_concept(CONCEPT, OPTS)
+    raw = story_raw()
+    raw["props"].append({"id": "bike", "name": "Bike", "kind": "bike", "color": "#d05a40", "accent": "#ffffff"})
+    raw["sets"][1]["kind"] = "harbor"
+    for b in raw["beats"]:
+        b["props"] = ["seed", "table", "bike"] if "tree" not in b["props"] else ["bike", "tree"]
+    story, _ = validate_story(raw, concept, 20)
+    acts = [("ride", "bike"), ("push", "table"), ("inspect", "seed"), ("swim", None), ("climb", None), ("workout", None)]
+    choreo, issues = validate_choreography({"beats": [
+        {"shots": [{"size": "medium", "focus": "maya", "move": "drift"}],
+         "events": [{"at": 0, "actor": "maya", "do": do, "target": tg, "to": "right" if tg else None}]}
+        for do, tg in acts]}, story)
+    assert issues == []
+    film = compile_film(story, choreo, timestamps(story), 20, "9:16", 8, OPTS)
+    assert any(e["k"] == "move" for e in film["objects"]["bike"]["events"])
+    assert any(e["k"] == "move" for e in film["objects"]["table"]["events"])
+    poses = {e.get("pose") for e in film["actors"]["maya"]["events"]}
+    assert {"inspect", "swim", "climb", "workout"} <= poses
+    assert film["checks"]["issues"] == []
+
+
+def test_composed_variety():
+    story, _, film = composed("comparison", stages={1: {"panes": [{"state": "strong", "pose": "cheer", "frame": "close"},
+                                                                   {"state": "weak", "pose": "sad"}]}})
+    panes = next(s for s in film["shots"] if s["beat"] == 1)["panes"]
+    assert panes[0]["pose"] == "cheer" and panes[0]["frame"] == "close" and panes[1]["pose"] == "sad"
+    assert len({s["panes"][0]["frame"] for s in film["shots"]}) > 1
+    story, _, film = composed("what_if")
+    places = [b["stage"]["place"] for b in story["beats"]]
+    assert all(not (a == b == c) for a, b, c in zip(places, places[1:], places[2:]))
+    _, _, lanes = composed("parallel")
+    assert len({s["camera"]["to"]["zoom"] for s in lanes["shots"]}) > 1
+    cut = {"cutaway": {"target": "seed", "kind": "gears", "parts": ["Core"]}}
+    story, issues, _ = composed("how_it_works", stages={2: dict(cut), 3: dict(cut)})
+    assert any("repeats the 'gears' cutaway" in i for i in issues)
+    assert story["beats"][3]["stage"]["cutaway"]["kind"] != "gears"
+
+
+def test_edits_and_repairs_are_judged_fairly():
+    from app.parallax_studio.pipeline import keep_edit
+    from app.parallax_studio.schema import beat_budget, severity
+    story, _ = built()
+    lines = [b["narration"] for b in story["beats"]]
+    edited, issues = apply_edit(story, {"narration": lines, "scores": {"hook": 4}}, 20)
+    assert any("still weak" in i for i in issues) and keep_edit(story, edited, issues, 20)
+    off = list(lines)
+    off[0] = "One tiny tree was all that remained."
+    edited, issues = apply_edit(story, {"narration": off}, 20)
+    assert any("not on screen" in i for i in issues) and not keep_edit(story, edited, issues, 20)
+    assert severity(["narration: the story has no turn"]) > severity(["a: 'x' is not an allowed value"] * 2)
+    lo, hi = beat_budget(15, "story")
+    assert lo >= 4 and hi >= 6
+
+
+def test_weak_story_is_redrafted_once():
+    calls = []
+
+    async def llm(stage, system, user, max_tokens):
+        calls.append(stage)
+        if stage == "concept":
+            if calls.count("concept") == 2:
+                assert "no arc" in user
+            return CONCEPT
+        if stage.startswith("writer"):
+            return {"scenes": []}
+        if stage == "critic":
+            weak = calls.count("critic") == 1
+            score = 3 if weak else 8
+            return {"scores": {k: score for k in ("hook", "clarity", "pacing", "causality", "specificity", "payoff")},
+                    "problems": ["line 1 is flat"], "rewrite_story": weak, "problem": "no arc" if weak else ""}
+        if stage.startswith("director"):
+            return story_raw()
+        if stage == "editor":
+            assert "line 1 is flat" in user
+            return {"after": {"hook": 8}, "narration": [b["narration"] for b in story_raw()["beats"]]}
+        if stage.startswith("prop."):
+            return PARTS
+        if stage.startswith("choreographer"):
+            return choreo_raw()
+        raise AssertionError(stage)
+
+    async def synth(_):
+        return timestamps(story_raw())
+
+    doc, film = asyncio.run(plan_film({"id": "p2", "brief": "seed", "duration_seconds": 20}, synth, llm=llm))
+    assert calls.count("concept") == 2 and calls.count("editor") == 1
+    assert doc["report"]["rewrite"] == "no arc" and doc["critique"]["hook"] == 8
+    assert "seed" not in doc["concept"] and film["shots"]
+
+
+def test_alignment_uses_beat_tags_and_palettes_vary():
+    from app.parallax_studio import palette
+    beats = [{"narration": "alpha beta"}, {"narration": "gamma delta"}]
+    stamps = [{"word": "x", "start": 0.0, "end": 1.0, "beat_index": 0}, {"word": "y", "start": 1.0, "end": 2.0, "beat_index": 0},
+              {"word": "z", "start": 6.0, "end": 7.0, "beat_index": 1}]
+    words, _ = align_words(beats, stamps, 10)
+    assert words[1][0]["s"] == 6.0
+    assert len({palette.choose("nothing matching", "story", s) for s in range(3)}) == 3

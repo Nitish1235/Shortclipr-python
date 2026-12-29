@@ -201,6 +201,7 @@ AMBIENCE = {
     "beach": "waves", "underwater": "water", "forest": "birds", "jungle": "birds", "meadow": "birds", "village": "birds",
     "city": "city", "factory": "hum", "lab": "hum", "office": "room", "hospital": "hum", "space": "space",
     "cave": "drips", "mountains": "wind", "snow": "wind", "desert": "wind", "cafe": "room", "shop": "room",
+    "farm": "birds", "harbor": "waves", "gym": "room", "library": "room",
 }
 WEATHER_AMB = {"rain": "rain", "wind": "wind", "snow": "wind", "embers": "fire", "bubbles": "water", "fireflies": "night"}
 

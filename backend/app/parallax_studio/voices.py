@@ -5,6 +5,8 @@ import random
 
 from app.services.voices import DEEPGRAM_VOICES, VOICE_BY_ID, language_code, resolve_deepgram_voice_id
 
+from .schema import tokenize
+
 
 def is_auto(voice_id: str | None) -> bool:
     return str(voice_id or "").strip().lower() in ("", "ai_auto", "auto")
@@ -75,8 +77,27 @@ def _beat_speed(role: str) -> float:
     return {"turn": 0.94, "payoff": 0.96, "ending": 0.96}.get(role, 1.0)
 
 
+def _runs(beats: list[dict], segments: list[dict]) -> list[dict]:
+    """Speak a narrator's beats in continuous runs, pausing only around the turn and payoff."""
+    out: list[dict] = []
+    for i, seg in enumerate(segments):
+        words = max(1, len(tokenize(seg["text"])))
+        last = out[-1] if out else None
+        carried = i > 0 and beats[i - 1]["narration"].endswith(",")
+        role = beats[i].get("role") or ""
+        prev = (beats[i - 1].get("role") or "") if i else ""
+        if last and (carried or (role not in ("turn", "payoff") and prev not in ("hook", "turn", "payoff"))) \
+                and len(last["text"]) + len(seg["text"]) < 900:
+            last["text"] += " " + seg["text"]
+            last["beats"].append({"index": i, "words": words})
+            last["pause_after_ms"] = seg["pause_after_ms"]
+            continue
+        out.append({**seg, "beats": [{"index": i, "words": words}]})
+    return out
+
+
 def narration_payload(story: dict, casting: dict) -> dict:
-    """Speak one beat at a time so the turn and the payoff can land after a pause."""
+    """Voice the script, giving the turn and the payoff a pause to land on."""
     text = " ".join(b["narration"] for b in story["beats"])
     first = story["beats"][0].get("speaker") if story["beats"] else None
     single = casting["characters"].get(first, casting["narrator"]) if first else casting["narrator"]
@@ -98,6 +119,8 @@ def narration_payload(story: dict, casting: dict) -> dict:
             "pause_after_ms": _beat_pause(b.get("role") or "", nxt),
             "beat_index": i,
         })
+    if story.get("story_mode", "narrative") == "narrative":
+        segments = _runs(story["beats"], segments)
     if segments:
         segments[-1]["pause_after_ms"] = 0
     payload = {"narration": text, "dialogue_segments": segments, "narration_mode": casting["mode"]}

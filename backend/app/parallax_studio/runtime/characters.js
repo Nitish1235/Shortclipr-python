@@ -89,7 +89,7 @@
     g.translate(x, y);
     if (st.facing < 0) g.scale(-1, 1);
     g.rotate(h.rot || 0);
-    P.props.draw(g, st.held, 0, size / 2, size, { t: st.t, on: h.on, fill: h.fill });
+    P.props.draw(g, st.held, 0, size / 2, size, { t: st.t, on: h.on, fill: h.fill, fillK: h.fillK });
     g.restore();
   }
 

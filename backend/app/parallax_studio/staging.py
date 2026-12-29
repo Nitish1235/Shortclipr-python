@@ -14,8 +14,12 @@ BLOCK_SFX = {"count": "tick", "focus": "shimmer", "cut": "swish", "reveal": "ris
 SURFACE = -110.0  # A cross-section's ground line, just under the horizon.
 ROLE_WEIGHT = {"hook": 0.9, "setup": 1.1, "turn": 0.9, "payoff": 1.2, "ending": 1.15}
 # How strongly an action ties a character to the prop it targets.
-HANDLES = {"pick_up": 3.0, "use": 3.0, "sit_on": 3.0, "put_down": 2.0, "move": 1.5, "run": 1.5}
+HANDLES = {"pick_up": 3.0, "use": 3.0, "sit_on": 3.0, "ride": 3.0, "push": 3.0, "inspect": 2.0, "put_down": 2.0, "move": 1.5, "run": 1.5}
 TOUCHES = ("reach", "push", "pull", "work", "point", "present")
+
+
+def lerp_(a: float, b: float, t: float) -> float:
+    return a + (b - a) * t
 
 
 def montage_words(story: dict, duration: float) -> list[list[dict]]:
@@ -389,7 +393,7 @@ class ComposedCompiler(Compiler):
             tg = e.get("target")
             other = (self.state[tg].get("holder") or tg) if tg in self.state else None
             if other and other != a and abs(self.state[other]["y"] - self.state[a]["y"]) > 60 and do in (
-                    "pick_up", "put_down", "give", "sit_on", "use", "move", "run", "throw"):
+                    "pick_up", "put_down", "give", "sit_on", "use", "move", "run", "throw", "ride", "push", "inspect"):
                 # Actions stay on their own layer; a far target is pointed at.
                 if a in self.C:
                     self.face(a, t, tg)
@@ -441,7 +445,8 @@ class ComposedCompiler(Compiler):
             if "cutaway_at" in staging:
                 ct = words[min(staging["cutaway_at"], len(words) - 1)]["s"]
             else:
-                ct = t0 if prev_cut or t1 - t0 < 2.6 else t0 + min(1.3, (t1 - t0) * 0.35)
+                # A cutaway after another reopens on the scene first when there is room.
+                ct = t0 if t1 - t0 < 2.6 else t0 + min(1.3, (t1 - t0) * (0.4 if prev_cut else 0.35))
             if ct - t0 < 0.8 or t1 - ct < 1.0:
                 ct = t0
             self.view["cutaways"].append({"t": round(ct, 3), "end": round(t1, 3), "beat": bi, **cut})
@@ -451,13 +456,20 @@ class ComposedCompiler(Compiler):
             else:
                 cuts = [(t0, {**cuts[0][1], "transition": "cut"})]
             return cuts
-        if self.scroll or self.layout == "lanes" or self.pacing == "flow":
+        if self.scroll or self.layout == "lanes":
             cuts = cuts[:1]
+        elif self.pacing == "flow" and len(cuts) > 1:
+            cuts = [cuts[0], *[(ct, {**s, "transition": "glide"}) for ct, s in cuts[1:2]]]
         elif self.pacing == "fast" and len(cuts) == 1 and t1 - t0 > 3.0:
             words = self.words[bi]
             mid = next((w["s"] for w in words if t0 + 1.2 <= w["s"] <= t1 - 1.2), None)
             if mid:
-                cuts = [cuts[0], (mid, {**cuts[0][1], "size": "close", "move": "push_in", "transition": "cut"})]
+                first = cuts[0][1]["size"]
+                size = "full" if first in ("close", "insert") or bi % 3 == 2 else ("close" if bi % 2 else "medium")
+                if size == first:
+                    size = "wide"
+                cuts = [cuts[0], (mid, {**cuts[0][1], "size": size, "move": "push_in" if size != "full" else "pull_out",
+                                        "transition": "cut", "split": True})]
         return super().shot_cuts(bi, beat, cuts, t1)
 
     def subject_of(self, events: list, beat: dict, ids: list[str]) -> str | None:
@@ -486,6 +498,34 @@ class ComposedCompiler(Compiler):
     def _cam_y(self, world_y: float, screen_frac: float, zoom: float) -> float:
         return world_y - (self.H * screen_frac - self.world["anchorY"]) / (self.world["base"] * zoom)
 
+    def can_reblock(self) -> bool:
+        return not (self.flat() or self.scroll or self.layout == "split")
+
+    def own_focus(self, s: dict, beat: dict) -> bool:
+        return super().own_focus(s, beat) and not (beat.get("stage") or {}).get("focus") and self.layout != "split"
+
+    def group_shot(self, s: dict, recent: list[dict], beat: dict) -> bool:
+        if self.flat() or self.scroll or self.layout == "split" or (beat.get("stage") or {}).get("focus"):
+            return False
+        return super().group_shot(s, recent, beat)
+
+    def settled(self, bi: int, s: dict, cs: float) -> bool:
+        return self.layout == "split" or any(c["beat"] == bi and abs(c["t"] - cs) < 0.01 for c in self.view["cutaways"])
+
+    def _tight(self, bi: int, s: dict, base: float, last: float | None, spread: tuple[float, float]) -> float:
+        """A zoom on a travelling camera that changes from beat to beat."""
+        ask = {"wide": 0.0, "full": 0.25, "medium": 0.55, "close": 0.85, "insert": 1.0}[s["size"]]
+        lo, hi = base * spread[0], base * spread[1]
+        z = lo + (hi - lo) * ask
+        if bi == 0:
+            return lo
+        if bi == len(self.story["beats"]) - 1:
+            # Close on a wide view unless the beat before was already wide.
+            return lo if last is None or last > lo + (hi - lo) * 0.3 else (lo + hi) / 2
+        if last is not None and abs(z - last) < (hi - lo) * 0.3:
+            z = hi if last < (lo + hi) / 2 else lo
+        return z
+
     def shot_camera(self, bi, beat, s, cam, tr, cs, ce):
         st = beat.get("stage") or {}
         prev = self.shots[-1] if self.shots else None
@@ -501,8 +541,21 @@ class ComposedCompiler(Compiler):
             share = 0.7 if self.aspect == "9:16" else 0.72
             fit = self.H * share / (bottom - top)
             zoom = max(0.5, min(1.6, fit / self.world["base"]))
-            y = self._cam_y((top + bottom) / 2, 0.42 if self.aspect == "9:16" else 0.4, zoom)
-            cam = self._follow_cam(bi, cam, y, zoom, cs, ce)
+            mid = 0.42 if self.aspect == "9:16" else 0.4
+            y = self._cam_y((top + bottom) / 2, mid, zoom)
+            x = None
+            if self.multi and bi:
+                last = prev["camera"]["to"]["zoom"] if prev else None
+                z = self._tight(bi, s, zoom, last, (1.0, 1.3 if self.aspect == "9:16" else 1.2))
+                f = s["focus"]
+                target = (st.get("focus") or {}).get("target") or f
+                if z > zoom * 1.08 and target in self.state and not st.get("cross"):
+                    _, fy = self.focus_point(target, "medium")
+                    centre = lerp_((top + bottom) / 2, fy, min(0.35, (z / zoom - 1) * 1.1))
+                    y = self._cam_y(centre, mid, z)
+                    x = lerp_(self.stage_x, self.focus_point(target, "medium")[0], 0.3)
+                    zoom = z
+            cam = self._follow_cam(bi, cam, y, zoom, cs, ce, x)
         elif self.section:
             ch = self.chambers.get(self.place_id)
             zoom0 = 1.0
@@ -541,18 +594,41 @@ class ComposedCompiler(Compiler):
             zoom0 = max(0.62, min(top_zoom, self.H * share / ((hi - lo) * self.world["base"]),
                                   self.W * 0.92 / (max(1.0, right - left) * self.world["base"])))
             y = self._cam_y((lo + hi) / 2, mid, zoom0)
+            target = (st.get("focus") or {}).get("target") or s["focus"]
+            if self.multi and bi and not st.get("reveal") and target in self.state:
+                last = prev["camera"]["to"]["zoom"] if prev else None
+                z = self._tight(bi, s, zoom0, last, (1.0, 1.45))
+                if z > zoom0 * 1.08:
+                    fx, fy = self.focus_point(target, "medium")
+                    k = min(0.6, (z / zoom0 - 1) * 1.3)
+                    zoom0 = z
+                    y = self._cam_y(lerp_((lo + hi) / 2, fy, k), mid, zoom0)
+                    cx = lerp_(cx, fx, k)
             cam = self._follow_cam(bi, cam, y, zoom0, cs, ce, cx)
         elif self.scroll:
             zoom0 = min(1.25, cam["from"]["zoom"]) if s["size"] in ("wide", "full", "medium") else 1.35
             y = self._cam_y(-200, 0.5 if self.aspect == "9:16" else 0.52, zoom0)
-            cam = self._follow_cam(bi, cam, y, zoom0, cs, ce)
+            x = None
+            if self.multi:
+                last = prev["camera"]["to"]["zoom"] if prev else None
+                zoom0 = self._tight(bi, s, 1.0, last, (1.0, 1.65))
+                frac = 0.5 if self.aspect == "9:16" else 0.52
+                target = (st.get("focus") or {}).get("target") or s["focus"]
+                if target in self.state and zoom0 > 1.15:
+                    fx, fy = self.focus_point(target, "medium")
+                    y = self._cam_y(lerp_(-200, fy, 0.6), frac, zoom0)
+                    x = lerp_(self.stage_x, fx, 0.5)
+                else:
+                    y = self._cam_y(-200, frac, zoom0)
+            cam = self._follow_cam(bi, cam, y, zoom0, cs, ce, x)
         elif self.layout == "split":
             for k in ("from", "to"):
                 cam[k]["zoom"] = min(cam[k]["zoom"], 1.4)
             cam["angle"] = "eye"
         else:
             ids = beat["cast"] + beat["props"]
-            focus = st.get("focus")
+            focus = st.get("focus") if cs == self.spans[bi][0] or not self.multi else None
+            vary = s.get("vary")
             refocus = False
             if focus and focus["target"] in ids and focus["target"] in self.state and self.state[focus["target"]]["visible"]:
                 if s["focus"] != focus["target"]:
@@ -563,23 +639,32 @@ class ComposedCompiler(Compiler):
                     refocus = True
             prog = (self.comp.get("progression") or {}).get("target")
             if prog in self.C and prog in ids and s["focus"] in self.P and prog == self.comp.get("hero") and not focus \
-                    and self.state[prog]["visible"] and self.P[s["focus"]]["cls"] in ("handheld", "small"):
+                    and self.state[prog]["visible"] and self.P[s["focus"]]["cls"] in ("handheld", "small") \
+                    and not vary and not (prev and prev["focus"] == prog):
                 # A growing hero stays the subject over small hand props.
                 s["focus"] = prog
                 refocus = True
+            if self.multi and self.pacing == "fast" and not vary and not focus and bi % 4 == 2 and s["focus"] in self.C \
+                    and s["size"] in ("full", "medium") and not any(sh["size"] == "close" for sh in self.shots[-3:]):
+                # A fast cut now and then lands on the face.
+                s["size"] = "close"
+                refocus = True
             if refocus:
                 cam = self.camera(s, ids)
-            if s["focus"] in self.P and ids and not cam.get("follow") and s["size"] in ("full", "medium"):
+            if s["focus"] in self.P and ids and not cam.get("follow") and s["size"] in ("full", "medium") and not vary:
                 # Pull a half-cropped character fully into the frame.
                 for cid in beat["cast"]:
                     cst = self.state.get(cid)
                     if not cst or not cst["visible"]:
                         continue
                     if any(abs(abs(cst["x"] - cam[k]["x"]) - self.W / 2 / (self.world["base"] * cam[k]["zoom"])) < 140 for k in ("from", "to")):
-                        s["size"] = "wide"
+                        s["size"] = "close" if prev and prev["size"] == "wide" else "wide"
                         cam = self.camera(s, [s["focus"], cid])
                         break
-            if prog and s["focus"] == prog and s["size"] == "close" and prog in self.C:
+            closed = any(sh["size"] == "close" for sh in self.shots[-3:])
+            if prog and s["focus"] == prog and s["size"] == "close" and prog in self.C and not vary \
+                    and (not self.multi or closed or bi == 0 or beat["role"] in ("payoff", "ending")) \
+                    and not (prev and prev["size"] == "medium" and prev["focus"] == prog):
                 # Whole-body framing keeps the visible change readable.
                 s["size"] = "medium"
                 cam = self.camera(s, ids)
@@ -603,7 +688,8 @@ class ComposedCompiler(Compiler):
                     cam["angle"] = "eye"
             sg = next((x for x in self.signs if x["set"] == beat["set"]), None)
             who = self.state.get(s["focus"])
-            if sg and who and not cam.get("follow") and s["size"] != "insert" and s["focus"] in self.C:
+            show_sign = not self.multi or (bi % 3 == 0 or bi == len(self.story["beats"]) - 1 or not same) and cs == self.spans[bi][0]
+            if sg and who and show_sign and not vary and not cam.get("follow") and s["size"] != "insert" and s["focus"] in self.C:
                 off = sg["x"] - who["x"]
                 if abs(off) < self.world["halfWidth"] * 1.4:
                     # Frame the sign, the subject and any small prop beside them together.
@@ -626,7 +712,7 @@ class ComposedCompiler(Compiler):
             tr = "fade" if prev and cs == self.spans[bi][0] else tr
         if self.pacing == "fast" and tr == "fade":
             tr = "cut"
-        if self.mont and prev and tr != "glide" and not cam.get("continuous"):
+        if self.mont and prev and tr != "glide" and not cam.get("continuous") and not s.get("vary"):
             self.cue(cs, BLOCK_SFX["cut"], 0.45)
         return cam, tr
 

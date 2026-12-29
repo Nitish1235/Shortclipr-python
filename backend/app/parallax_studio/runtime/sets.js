@@ -17,11 +17,12 @@
     jungle: '#4f8a45', ruins: '#b9a47e', home: '#c49a6c', kitchen: '#d9d2c4', bedroom: '#b98f6a',
     office: '#9aa3b2', classroom: '#c8a77e', lab: '#c9d6dc', shop: '#c7b299', cafe: '#a87b56',
     castle: '#8f8a86', factory: '#7d838c', hospital: '#d6e4e6', stage: '#7a4a32', studio: '#c9c3d6', cave: '#5d5560',
+    farm: '#b99a5a', harbor: '#a88a68', gym: '#4e5563', library: '#8a5e42',
   };
   const WALL = {
     home: '#efd9bd', kitchen: '#f3e6c8', bedroom: '#d9d3ec', office: '#dfe5ec', classroom: '#e9e2c4',
     lab: '#e4eef2', shop: '#f1dcc8', cafe: '#e8cfb0', castle: '#a9a39c', factory: '#9aa2ab',
-    hospital: '#e3f1ef', stage: '#3a2340', studio: '#dcd6ea', cave: '#3f3946',
+    hospital: '#e3f1ef', stage: '#3a2340', studio: '#dcd6ea', cave: '#3f3946', gym: '#d5d9e0', library: '#d9c3a0',
   };
 
   function hsvOf(c) {
@@ -40,7 +41,7 @@
     const [h, s, v] = hsvOf(c), [bh, bs, bv] = hsvOf(base);
     const d = ((h - bh + 1.5) % 1) - 0.5;
     // Every set colour joins the base's hue family; a little of its own hue remains for variety.
-    const family = (bh + P.clamp(d, -0.5, 0.5) * (1 - amt) * 0.12 + 1) % 1;
+    const family = (bh + P.clamp(d, -0.5, 0.5) * (1 - amt) * 0.4 + 1) % 1;
     const sat = P.clamp(P.lerp(s, bs, amt), 0.08, 0.62);
     const val = P.lerp(v, P.clamp(bv + 0.25 + (v - 0.6) * 0.45, 0.2, 0.88), amt);
     return fromHsv(family, sat, val);
@@ -61,7 +62,7 @@
     else if (time === 'day' && mode === 'soft') base = P.mix(base, '#ffffff', 0.12);
     const light = (c) => {
       // Indoors the room takes the palette; outdoors nature keeps its own hues and is only cooled or warmed.
-      let v = indoor ? hueToward(c, C.base, 0.55) : outdoorTint(c, C.base);
+      let v = indoor ? hueToward(c, C.base, 0.4) : outdoorTint(c, C.base);
       if (night) v = P.mix(v, C.shade, indoor ? 0.28 : 0.45);
       else if (dusk) v = P.mix(v, C.light, 0.12);
       if (dark && !night) v = P.mix(v, C.shade, dark * 0.7);
@@ -73,7 +74,7 @@
     let low = P.mix(sky[2], night ? base : C.light, night ? 0.6 : 0.55);
     if (set.kind === 'space') { top = P.mix('#05060f', C.shade, 0.4); mid = C.shade; low = P.mix(C.shade, C.base, 0.5); }
     if (set.kind === 'underwater') { top = P.mix(base, C.light, 0.3); mid = base; low = C.shade; }
-    const wall = P.mix(hueToward(light(WALL[set.kind] || '#e8dcc8'), C.base, 0.5), base, 0.3);
+    const wall = P.mix(hueToward(light(WALL[set.kind] || '#e8dcc8'), C.base, 0.4), base, 0.25);
     const ground = indoor ? P.shade(light(GROUND[set.kind] || '#8fbf6a'), -0.12) : light(GROUND[set.kind] || '#8fbf6a');
     const glowLight = C.light;
     return { time, night, indoor, top, mid, low, light, ground, wall, accent: C.secondary, haze: indoor ? wall : low, key: glowLight };
@@ -271,8 +272,9 @@
   // Returns the static layers for a set. z is depth; 1 is the stage plane.
   function build(set, film) {
     const pal = palette(set, film);
-    const seed = P.strSeed((set.base || set.id) + set.kind) % 1000;
+    const seed = P.strSeed((set.base || set.id) + set.kind + ':' + (film.seed || 0)) % 1000;
     const R = P.rng(seed + film.seed);
+    const layout = seed % 3;
     const L = pal.light;
     const kind = set.kind;
     const layers = [];
@@ -310,7 +312,7 @@
             g.beginPath(); g.moveTo(i * 300, -2600); g.lineTo(i * 300 + 120, -2600); g.lineTo(i * 300 + 400, 0); g.lineTo(i * 300 + 100, 0); g.fill();
           }
         } else {
-          const sx = pal.time === 'sunset' ? -260 : 300;
+          const sx = (pal.time === 'sunset' ? -260 : 300) * (seed % 2 ? -1 : 1) + (seed % 120);
           const sy = pal.time === 'sunset' || pal.time === 'dawn' ? -420 : -900;
           const sc = pal.night ? '#f3eed6' : pal.time === 'day' ? '#fff4c2' : '#ffd59a';
           P.glow(g, sx, sy, 320, sc, 0.45);
@@ -336,6 +338,8 @@
           case 'mountains': case 'snow': ridge(g, horizon, 900, F(kind === 'snow' ? '#b8c8de' : '#7f8fb0'), seed, 420, true); ridge(g, horizon, 500, F('#9aa8c4'), seed + 2, 300, true); break;
           case 'desert': ridge(g, horizon, 260, F('#d9a066'), seed, 500); break;
           case 'beach': g.fillStyle = F('#3d9cc9'); g.fillRect(-SPAN, horizon - 220, SPAN * 2, 600); ridge(g, horizon - 220, 80, F('#7aa58a'), seed, 600); break;
+          case 'harbor': g.fillStyle = F('#3d8cb9'); g.fillRect(-SPAN, horizon - 240, SPAN * 2, 600); for (const s of nearSpots) house(g, s.x, horizon - 230, 0.8, F('#e8e0d0'), F('#b05a4a'), win); break;
+          case 'farm': ridge(g, horizon, 220, F('#a9c47a'), seed, 460); for (const s of midSpots) { g.fillStyle = F('#c9b060'); g.fillRect(s.x, horizon - 90 - s.r * 40, 220, 120); } break;
           case 'sea': g.fillStyle = F('#1a628c'); g.fillRect(-SPAN, horizon - 280, SPAN * 2, 700); ridge(g, horizon - 280, 70, F('#24556e'), seed, 520); break;
           case 'space': ridge(g, horizon, 300, '#3a3560', seed, 400, true); break;
           case 'underwater': ridge(g, horizon, 500, '#1a6a94', seed, 300, true); break;
@@ -351,6 +355,22 @@
           case 'desert': ridge(g, horizon + 20, 140, M('#d8a060'), seed + 5, 380); for (const s of nearSpots) cactus(g, s.x, horizon + 20, s.s, M('#5f9a5a')); break;
           case 'beach': for (const s of nearSpots) tree(g, s.x, horizon + 20, s.s * 1.8, M('#4f9a5a'), M('#8a6a4a'), 'palm'); break;
           case 'sea': for (let i = -8; i <= 8; i++) { g.strokeStyle = M('#d7f3ff'); g.lineWidth = 8; g.beginPath(); g.moveTo(i * 280, horizon - 40); g.quadraticCurveTo(i * 280 + 70, horizon - 78, i * 280 + 140, horizon - 40); g.stroke(); } break;
+          case 'farm':
+            for (const s of nearSpots) {
+              if (s.r > 0.5) house(g, s.x, horizon + 20, 1.5, M('#b8523e'), M('#6a4a40'), win);
+              else { g.fillStyle = M('#c8ccd2'); g.fillRect(s.x - 50, horizon - 420, 100, 440); P.disc(g, s.x, horizon - 420, 50, M('#9aa0aa')); }
+            }
+            g.fillStyle = M('#8a6a48'); g.fillRect(-SPAN, horizon - 70, SPAN * 2, 12);
+            for (let x = -SPAN; x < SPAN; x += 110) g.fillRect(x, horizon - 110, 16, 130);
+            break;
+          case 'harbor':
+            g.fillStyle = M('#2f7aa8'); g.fillRect(-SPAN, horizon - 160, SPAN * 2, 200);
+            for (const s of nearSpots) {
+              g.fillStyle = M(items[Math.floor(s.r * 3)]); g.beginPath(); g.moveTo(s.x - 140, horizon - 130); g.lineTo(s.x + 150, horizon - 130); g.lineTo(s.x + 100, horizon - 50); g.lineTo(s.x - 100, horizon - 50); g.fill();
+              P.line(g, [s.x, horizon - 130, s.x, horizon - 520], M('#6a5040'), 12);
+              g.fillStyle = M('#f4efe4'); g.beginPath(); g.moveTo(s.x + 10, horizon - 500); g.lineTo(s.x + 130, horizon - 170); g.lineTo(s.x + 10, horizon - 170); g.fill();
+            }
+            break;
           case 'snow': ridge(g, horizon + 20, 160, M('#dfe8f4'), seed + 3, 300); for (const s of midSpots) tree(g, s.x, horizon + 20, s.s * 1.3, M('#4f7a70'), trunk, 'pine'); break;
           case 'space': ridge(g, horizon + 20, 120, '#4a4670', seed + 6, 260); break;
           case 'underwater': ridge(g, horizon + 20, 160, '#2a7a9a', seed + 6, 260); for (const s of midSpots) P.line(g, [s.x, horizon + 20, s.x + 20, horizon - 200 * s.s, s.x - 10, horizon - 320 * s.s], '#3f9a7a', 18); break;
@@ -366,6 +386,8 @@
           else if (kind === 'desert') cactus(g, s.x, horizon + 40, 1.3, N('#4f8a4a'));
           else if (kind === 'space' || kind === 'ruins') P.blob(g, [s.x - 80, horizon + 40, s.x - 50, horizon - 60, s.x + 40, horizon - 80, s.x + 90, horizon + 40], N(kind === 'space' ? '#6a6688' : '#a89878'), { ink: 0 });
           else if (kind === 'underwater') P.blob(g, [s.x - 60, horizon + 40, s.x - 30, horizon - 120, s.x + 30, horizon - 100, s.x + 70, horizon + 40], '#e07a8a', { ink: 0 });
+          else if (kind === 'farm') { P.disc(g, s.x, horizon - 30, 70, N('#e0b85a')); P.disc(g, s.x, horizon - 30, 34, N('#c9a04a')); }
+          else if (kind === 'harbor') { g.fillStyle = N('#6a4a34'); g.fillRect(s.x - 24, horizon - 90, 48, 130); P.disc(g, s.x, horizon - 90, 30, N('#4a3424')); }
           else if (kind === 'beach') tree(g, s.x, horizon + 40, 2.2, N('#3f8a4a'), trunk, 'palm');
           else if (kind === 'sea') { g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 6; g.beginPath(); g.moveTo(s.x, horizon + 30); g.quadraticCurveTo(s.x + 40, horizon, s.x + 90, horizon + 30); g.stroke(); }
           else tree(g, s.x, horizon + 40, 1.5 + s.r * 0.6, N(kind === 'snow' ? '#3f6a60' : '#3f8a50'), trunk, kind === 'forest' || kind === 'snow' || kind === 'mountains' ? 'pine' : 'round');
@@ -392,10 +414,30 @@
           for (let x = -SPAN; x < SPAN; x += 120) g.fillRect(x, -3000, 40, 3000);
         }
         g.fillStyle = trim; g.fillRect(-SPAN, horizon - 40, SPAN * 2, 60);
-        for (let i = -6; i <= 6; i++) {
-          const x = i * 420;
+        const pitch = [420, 470, 390][layout], shift = ((seed % 7) - 3) * 55;
+        for (let i = -7; i <= 7; i++) {
+          const x = i * pitch + shift;
           const r = P.hash(seed + i * 3.3);
+          if (kind !== 'studio' && kind !== 'stage' && kind !== 'cave' && r < 0.12) {
+            // An occasional door breaks up the wall.
+            g.fillStyle = trim; g.fillRect(x - 120, -640, 240, 490);
+            g.fillStyle = wood; g.fillRect(x - 105, -625, 210, 475);
+            P.disc(g, x + 75, -380, 10, L('#e8c46a'));
+            continue;
+          }
           switch (kind) {
+            case 'gym':
+              if (i % 2 === 0) {
+                g.fillStyle = L('#3a404c'); g.fillRect(x - 180, -900, 360, 600); g.fillStyle = L('#b8cfe0'); g.fillRect(x - 168, -888, 336, 576);
+              } else {
+                g.fillStyle = L('#3a404c'); g.fillRect(x - 150, -820, 18, 670); g.fillRect(x + 132, -820, 18, 670); g.fillRect(x - 150, -820, 300, 16);
+                P.line(g, [x - 180, -620, x + 180, -620], L('#8a909a'), 10); P.disc(g, x - 160, -620, 46, L('#2a2e38')); P.disc(g, x + 160, -620, 46, L('#2a2e38'));
+              }
+              break;
+            case 'library':
+              if (r < 0.25) windowPane(g, x - 110, -900, 220, 420, pal, wood);
+              else shelfUnit(g, x - pitch / 2 + 6, horizon - 10, pitch - 12, 900, wood, seed + i, items);
+              break;
             case 'classroom':
               if (i % 2 === 0) { g.fillStyle = wood; g.fillRect(x - 200, -760, 400, 280); g.fillStyle = L('#2f5a48'); g.fillRect(x - 188, -748, 376, 256); g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 4; for (let k = 0; k < 4; k++) { g.beginPath(); g.moveTo(x - 150, -700 + k * 50); g.lineTo(x + 40 + k * 20, -700 + k * 50); g.stroke(); } }
               else windowPane(g, x - 110, -820, 220, 320, pal, L('#ffffff'));
@@ -412,7 +454,7 @@
               else shelfUnit(g, x - 180, horizon - 20, 360, 560, wood, seed + i, items);
               break;
             case 'office':
-              windowPane(g, x - 180, -1000, 360, 560, pal, L('#5a6474'));
+              windowPane(g, x - pitch * 0.42, -1000 - layout * 40, pitch * 0.84, 560, pal, L('#5a6474'));
               break;
             case 'factory':
               g.fillStyle = L('#5a6270'); g.fillRect(x - 20, -2400, 40, 2250); g.fillRect(x - 210, -900, 420, 30);
@@ -433,7 +475,7 @@
               P.glow(g, x, -600, 300, '#ffd27a', 0.12);
               break;
             default:
-              if (i % 2 === 0) windowPane(g, x - 130, -860, 260, 340, pal, L('#fffaf0'));
+              if ((i + layout) % 2 === 0) windowPane(g, x - 130, -860 - layout * 30, 260, 340, pal, L('#fffaf0'));
               else picture(g, x - 100, -800, 200, 150, wood, items[Math.abs(i) % 3], items[(Math.abs(i) + 1) % 3]);
           }
         }
@@ -443,7 +485,7 @@
           const x = i * 520 + 260;
           if (Math.abs(x) < 300) continue;
           switch (kind) {
-            case 'office': case 'lab': case 'classroom':
+            case 'office': case 'lab': case 'classroom': case 'library':
               g.fillStyle = L('#b08a64'); g.fillRect(x - 150, -330, 300, 24); g.fillRect(x - 140, -310, 16, 200); g.fillRect(x + 124, -310, 16, 200);
               g.fillStyle = L('#2f3440'); g.fillRect(x - 70, -450, 140, 100); g.fillStyle = L('#7fc4e8'); g.fillRect(x - 60, -440, 120, 80);
               break;
@@ -455,6 +497,9 @@
               break;
             case 'castle': column(g, x, horizon + 30, 1400, L('#b8b0a6'), false); break;
             case 'cave': P.blob(g, [x - 120, horizon + 40, x - 60, horizon - 200, x + 60, horizon - 160, x + 130, horizon + 40], P.shade(wall, 0.1), { ink: 0 }); break;
+            case 'gym':
+              g.fillStyle = L('#2f3440'); g.fillRect(x - 150, -280, 300, 24); g.fillRect(x - 130, -260, 18, 140); g.fillRect(x + 112, -260, 18, 140);
+              break;
             case 'stage': case 'studio': break;
             case 'hospital':
               g.fillStyle = L('#ffffff'); g.fillRect(x - 180, -320, 360, 80); g.fillStyle = L('#9ab8c0'); g.fillRect(x - 170, -240, 14, 120); g.fillRect(x + 156, -240, 14, 120);
@@ -478,7 +523,13 @@
       g.fillStyle = gr; g.fillRect(-SPAN, horizon, SPAN * 2, 1600);
       g.fillStyle = P.alpha('#000000', 0.08); g.fillRect(-SPAN, horizon, SPAN * 2, 18);
       if (setInk) P.line(g, [-SPAN, horizon + 1, SPAN, horizon + 1], P.mix(pal.ground, P.look.inkColor, 0.6), setInk);
-      if (pal.indoor) {
+      if (kind === 'harbor') {
+        g.fillStyle = L('#2f7aa8'); g.fillRect(-SPAN, horizon, SPAN * 2, 80);
+        g.strokeStyle = P.alpha('#4a3424', 0.4); g.lineWidth = 4;
+        for (let y = horizon + 80; y < 1400; y += 60 + (y - horizon) * 0.12) { g.beginPath(); g.moveTo(-SPAN, y); g.lineTo(SPAN, y); g.stroke(); }
+      } else if (kind === 'gym') {
+        g.fillStyle = P.alpha(C ? C.secondary : film.palette.accent, 0.5); g.fillRect(-film.world.halfWidth * 0.8, -40, film.world.halfWidth * 1.6, 220);
+      } else if (pal.indoor) {
         g.strokeStyle = P.alpha(P.shade(pal.ground, -0.3), 0.35); g.lineWidth = 3;
         for (let i = -20; i <= 20; i++) { g.beginPath(); g.moveTo(i * 110, horizon); g.lineTo(i * 260, 1400); g.stroke(); }
         if (kind === 'home' || kind === 'bedroom') { g.fillStyle = C ? P.alpha(P.mix(C.secondary, C.base, 0.45), 0.6) : P.alpha(film.palette.accent, 0.45); g.beginPath(); g.ellipse(0, 60, 520, 110, 0, 0, Math.PI * 2); g.fill(); }
@@ -498,7 +549,10 @@
           g.stroke();
         }
       } else {
-        if (kind === 'meadow' || kind === 'village' || kind === 'forest') {
+        if (kind === 'farm') {
+          g.fillStyle = P.alpha(L('#6f9a45'), 0.7);
+          for (let i = -12; i <= 12; i++) { if (Math.abs(i) < 2) continue; g.beginPath(); g.moveTo(i * 160, horizon); g.lineTo(i * 160 + 60, horizon); g.lineTo(i * 480 + 160, 1400); g.lineTo(i * 480, 1400); g.fill(); }
+        } else if ((kind === 'meadow' || kind === 'village' || kind === 'forest') && layout !== 2) {
           g.fillStyle = L('#e6d2a4'); g.beginPath(); g.moveTo(-60, horizon); g.lineTo(60, horizon); g.lineTo(700, 1400); g.lineTo(-700, 1400); g.fill();
         }
         for (let i = 0; i < 160; i++) {

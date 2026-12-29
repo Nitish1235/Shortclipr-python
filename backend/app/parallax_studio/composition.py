@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from . import VOCAB
+from . import VOCAB, aliases as names
 from . import palette as colors
 from .schema import _MODAL_NAMES, _STOP, _content_words, _dict, _hex, _id, _list, _num, _s, tokenize
 
@@ -17,8 +17,26 @@ C = VOCAB["composition"]
 MATERIAL_FOR = {
     "sea": "water", "underwater": "water", "beach": "water", "factory": "machine", "lab": "machine", "space": "rock",
     "mountains": "rock", "cave": "rock", "snow": "rock", "city": "structure", "castle": "structure", "jungle": "organic",
+    "harbor": "water", "farm": "earth",
 }
 CUTAWAY_FOR = {"earth": "layers", "rock": "layers", "water": "flow", "organic": "cells", "machine": "gears", "structure": "core"}
+CUTAWAY_TOPIC = (
+    (r"heart|blood|arter|vein|pipe|water|river|money|cash|traffic|current", "flow"),
+    (r"muscle|tendon|fiber|fibre|fabric|cable|rope|cloth", "fibers"),
+    (r"brain|nerve|computer|chip|phone|internet|data|network|electric|software|laptop|robot|satellite", "circuit"),
+    (r"cell|bacteria|virus|dna|gene|plant|seed|leaf|tree|flower|skin|food|bug", "cells"),
+    (r"engine|gear|machine|factory|clock|car|train|rocket|bike|watch|turbine", "gears"),
+    (r"planet|earth|sun|moon|volcano|battery|star|atom", "core"),
+)
+NEXT_CUTAWAY = {"layers": "cells", "cells": "fibers", "gears": "core", "flow": "cells", "fibers": "flow", "circuit": "flow", "core": "layers"}
+PANE_POSES = {"strong": ("lift", "workout", "cheer"), "active": ("work", "push", "pull"), "calm": ("think", "idle", "listen"),
+              "weak": ("sad", "crouch", "hands_on_head"), "broken": ("sit_floor", "facepalm", "surprised")}
+
+
+def cutaway_kind(target: str | None, story: dict, fallback: str) -> str:
+    item = next((x for x in story["cast"] + story["props"] if x["id"] == target), {})
+    text = " ".join(str(item.get(k) or "") for k in ("id", "name", "kind", "description")).replace("_", " ").lower()
+    return next((kind for rx, kind in CUTAWAY_TOPIC if re.search(rf"\b(?:{rx})", text)), fallback)
 
 
 def _text(v: Any, limit: int = 20) -> str:
@@ -108,7 +126,8 @@ def validate(raw: dict, story: dict, concept: dict, c) -> None:
     locked = concept.get("palette")
     pal_raw = _dict(raw.get("palette"))
     topic = " ".join([concept.get("brief", ""), story.get("title", ""), story.get("logline", ""), concept.get("title", "")])
-    name = locked or c.enum(r.get("palette") or pal_raw.get("preset"), colors.PALETTES, colors.choose(topic, fmt), f"{w}.palette", required=False)
+    seed = concept.get("seed")
+    name = locked or c.enum(r.get("palette") or pal_raw.get("preset"), colors.PALETTES, colors.choose(topic, fmt, seed), f"{w}.palette", required=False)
     over = _dict(r.get("colors")) if not locked else {}
     system = colors.system(name, over)
 
@@ -154,8 +173,9 @@ def validate(raw: dict, story: dict, concept: dict, c) -> None:
                                      "kind": enum("kind", "chambers", "room", ch, f"{w}.world.chambers[{i}]"),
                                      "depth": c.enum(ch.get("depth"), ("shallow", "deep"), "shallow", f"{w}.world.chambers[{i}].depth", required=False)})
         if not comp["chambers"]:
-            n = min(3, max(1, len(story["beats"]) // 2))
-            comp["chambers"] = [{"id": f"chamber{i + 1}", "label": "", "kind": "room", "depth": "shallow"} for i in range(n)]
+            n = min(6, max(1, (len(story["beats"]) - 1) // 2))
+            kinds = ("room", "tunnel", "cave", "vault")
+            comp["chambers"] = [{"id": f"chamber{i + 1}", "label": "", "kind": kinds[i % 4], "depth": "deep" if i >= 3 else "shallow"} for i in range(n)]
 
     pr = _dict(r.get("progression"))
     if pr or "progression" in prefer and fmt == "transformation":
@@ -217,6 +237,16 @@ def validate(raw: dict, story: dict, concept: dict, c) -> None:
     given_place = any(_s(_dict(b.get("stage")).get("place"), 40) for b in raw_beats)
     lane_move = any(_dict(_dict(b.get("stage")).get("cross")) or _s(_dict(b.get("stage")).get("cross"), 40) for b in raw_beats)
     cutaways = 0
+    seen_cuts: dict[tuple, int] = {}
+    places = ["surface"]
+    if chambers:
+        inner = max(0, n - 2) if n > 2 else max(0, n - 1)
+        route = [chambers[min(len(chambers) - 1, k * len(chambers) // max(1, inner))] for k in range(inner)]
+        if len(route) > len(chambers) * 2:
+            # Too many beats to tour once: come back up and down again.
+            loop = ["surface", *chambers]
+            route = [loop[(1 + k // 2) % len(loop)] for k in range(inner)]
+        places += route + (["surface"] if n > 2 else [])
     for i, (beat, rb) in enumerate(zip(story["beats"], raw_beats)):
         st = _dict(rb.get("stage"))
         bw = f"beats[{i}].stage"
@@ -243,19 +273,32 @@ def validate(raw: dict, story: dict, concept: dict, c) -> None:
         if cut and cutaways >= max(2, n // 2 + 1):
             cut = None
         if cut:
+            prev_cut = (story["beats"][i - 1].get("stage") or {}).get("cutaway") if i else None
+            if prev_cut and prev_cut["kind"] == cut["kind"]:
+                c.issue(f"{bw}.cutaway: repeats the '{cut['kind']}' cutaway of the beat before; show another view or return to the scene")
+                cut = {**cut, "kind": NEXT_CUTAWAY[cut["kind"]]}
+            key = (cut["kind"], cut["target"])
+            if key in seen_cuts and not cut["parts"]:
+                cut = {**cut, "kind": NEXT_CUTAWAY[cut["kind"]]}
+                key = (cut["kind"], cut["target"])
             cutaways += 1
-            out["cutaway"] = cut
+            out["cutaway"] = {**cut, "step": seen_cuts.get(key, 0)}
+            seen_cuts[key] = seen_cuts.get(key, 0) + 1
         if world == "section":
             place = _id(st.get("place"), "")
             if place and place != "surface" and place not in chambers:
                 c.issue(f"{bw}.place: unknown chamber '{place}'")
                 place = ""
             if not given_place:
-                k = min(len(chambers) - 1, int(i * (len(chambers) + 1) / max(1, n)) - 1)
-                place = chambers[k] if i > 0 and k >= 0 else "surface"
-                if i == n - 1 and n > 2:
-                    place = "surface"
+                place = places[i] if chambers else "surface"
             out["place"] = place or (story["beats"][i - 1]["stage"].get("place") if i else "surface")
+            if given_place and i >= 2 and chambers and len(chambers) > 1 and n > 5:
+                before = [story["beats"][j]["stage"].get("place") for j in (i - 2, i - 1)]
+                if before[0] == before[1] == out["place"]:
+                    c.issue(f"{bw}.place: three beats in a row at '{out['place']}'; move to another chamber")
+                    if not place:
+                        nxt_places = [x for x in [*chambers, "surface"] if x != out["place"]]
+                        out["place"] = nxt_places[i % len(nxt_places)]
             reveal = [_id(x, "") for x in _list(st.get("reveal"))]
             out["reveal"] = [x for x in dict.fromkeys(reveal) if x in chambers]
         if layout == "lanes":
@@ -272,9 +315,34 @@ def validate(raw: dict, story: dict, concept: dict, c) -> None:
             out["panes"] = []
             for k in range(2):
                 p = _dict(ps[k]) if k < len(ps) else {}
-                auto_state = ("active" if k == 0 else "weak")
-                out["panes"].append({"caption": _text(p.get("caption"), 28),
-                                     "state": c.enum(p.get("state"), C["pane_states"], auto_state, f"{bw}.panes[{k}].state", required=False)})
+                if i == 0:
+                    auto_state = "calm"
+                elif k == 0:
+                    auto_state = "strong" if u > 0.6 else "active"
+                else:
+                    auto_state = "broken" if u > 0.75 and beat["role"] in ("turn", "payoff") else "weak"
+                state = c.enum(p.get("state"), C["pane_states"], auto_state, f"{bw}.panes[{k}].state", required=False)
+                entry = {"caption": _text(p.get("caption"), 28), "state": state}
+                pose = _id(p.get("pose") or p.get("action"), "")
+                if pose:
+                    pose = names.alias(names.POSES, pose, VOCAB["poses"]) or ""
+                    if not pose:
+                        c.issue(f"{bw}.panes[{k}].pose: not an allowed pose")
+                if pose:
+                    entry["pose"] = pose
+                elif n > 1:
+                    choices = PANE_POSES[state]
+                    entry["pose"] = choices[i % len(choices)]
+                    entry["auto"] = True
+                frame = _s(p.get("frame"), 10).lower()
+                if frame in ("wide", "medium", "close"):
+                    entry["frame"] = frame
+                elif n > 1:
+                    entry["frame"] = ("wide", "medium", "close", "medium")[i % 4]
+                focus_id = _id(p.get("focus"), "")
+                if focus_id in ids and focus_id in comp["panes"][k]["members"]:
+                    entry["focus"] = focus_id
+                out["panes"].append(entry)
         cond = _dict(st.get("conditions"))
         tm = c.enum(cond.get("time"), VOCAB["times"], "", f"{bw}.conditions.time", required=False)
         wt = c.enum(cond.get("weather"), VOCAB["weather"], "", f"{bw}.conditions.weather", required=False)
@@ -291,7 +359,7 @@ def validate(raw: dict, story: dict, concept: dict, c) -> None:
         mid = next((b for b in beats[1:-1] if b["role"] in ("mechanism", "rising")), beats[n // 2])
         target = (story.get("motif") or {}).get("prop") or hero
         material = comp["material"] or MATERIAL_FOR.get(story["sets"][0]["kind"], "structure")
-        mid["stage"]["cutaway"] = {"target": target, "kind": CUTAWAY_FOR.get(material, "layers"), "title": "",
+        mid["stage"]["cutaway"] = {"target": target, "kind": cutaway_kind(target, story, CUTAWAY_FOR.get(material, "layers")), "title": "", "step": 0,
                                    "parts": [], "state": "active", "states": ["active", "strained"],
                                    "inset": mid["cast"][0] if mid["cast"] and layout != "split" else None}
     if "focus" in prefer and fmt in ("transformation", "how_it_works") and not any("focus" in b["stage"] for b in beats) and everyone:
@@ -329,7 +397,7 @@ def validate(raw: dict, story: dict, concept: dict, c) -> None:
             comp["auto_lanes"] = guessed
 
     story["composition"] = comp
-    colors.apply_to_story(story, system)
+    colors.apply_to_story(story, system, keep=bool(seed) and not locked)
     if layout == "split":
         for k, pane in enumerate(comp["panes"]):
             for m in story["cast"]:
