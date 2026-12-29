@@ -186,14 +186,25 @@ def story_mode_of(source: dict | None) -> str:
     return mode if mode in STORY_MODES else "narrative"
 
 
+def _story_mode_key(value: Any) -> str:
+    return _s(value, 40).lower().replace(" ", "_").replace("-", "_")
+
+
 def choose_story_mode(options: dict, chosen: dict, checker: Checker | None = None) -> str:
     requested = _s(options.get("story"), 20).lower() or "auto"
     if requested in STORY_MODES:
         return requested
     raw = chosen.get("story_mode")
+    if raw in (None, ""):
+        return "narrative"
+    key = _story_mode_key(raw)
+    mode = story_mode_of({"story_mode": raw})
+    aliases = {"narration", "narrator", "voiceover", "characters", "talking", "character_dialogue"}
+    if key in STORY_MODES or key in aliases:
+        return mode
     if checker:
-        return checker.enum(raw, STORY_MODES, "narrative", "concept.story_mode", required=False)
-    return story_mode_of({"story_mode": raw})
+        checker.issue(f"concept.story_mode: '{_s(raw, 40)}' is not an allowed value")
+    return "narrative"
 
 
 def mode_issues(mode: str, beats: list[dict], cast: list[dict], c: Checker) -> None:
@@ -214,10 +225,15 @@ def mode_issues(mode: str, beats: list[dict], cast: list[dict], c: Checker) -> N
         c.issue("script: character dialogue needs at least two characters speaking to each other")
 
 
-def enforce_story_mode(mode: str, beats: list[dict], cast: list[dict]) -> str:
+def dialogue_locked(concept: dict | None) -> bool:
+    return _s((concept or {}).get("story"), 20).lower() == "dialogue"
+
+
+def enforce_story_mode(mode: str, beats: list[dict], cast: list[dict], locked: bool = False) -> str:
     """Coerce a film to one storytelling mode so narration and dialogue never mix."""
     cast_ids = [m["id"] for m in cast]
-    if mode == "dialogue" and len(cast_ids) < 2:
+    # Auto may fall back only when dialogue was not locked and two characters cannot talk.
+    if mode == "dialogue" and len(cast_ids) < 2 and not locked:
         mode = "narrative"
     if mode == "narrative":
         for beat in beats:
@@ -261,6 +277,7 @@ def validate_concept(data: Any, options: dict) -> tuple[dict, list[str]]:
     out = {
         "format": fmt,
         "look": look,
+        "story": _s(options.get("story"), 20).lower() or "auto",
         "story_mode": story_mode,
         "title": _s(chosen.get("title"), 90, "Untitled"),
         "logline": _s(chosen.get("logline"), 300),
@@ -452,7 +469,7 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
     if declared not in (None, "") and story_mode_of({"story_mode": declared}) != mode:
         c.issue(f"story_mode: this film is {mode}; do not switch modes")
     mode_issues(mode, beats, cast, c)
-    mode = enforce_story_mode(mode, beats, cast)
+    mode = enforce_story_mode(mode, beats, cast, locked=dialogue_locked(concept))
     script_issues([b["narration"] for b in beats], c, beats, motif_hint, fmt)
 
     motif = _id(_dict(data.get("motif")).get("prop") or data.get("motif"), "")

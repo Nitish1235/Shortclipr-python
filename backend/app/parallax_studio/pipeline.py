@@ -126,6 +126,10 @@ async def plan_film(project: dict, synthesize: Callable[[dict], Awaitable[list[d
                             lambda d: validate_story(d, concept, duration), 12000, report)
     if len(story["beats"]) < 2:
         raise ParallaxPlanError("The director stage returned no usable script")
+    if options.get("story") == "dialogue":
+        speakers = {b.get("speaker") for b in story["beats"] if b.get("speaker")}
+        if story.get("story_mode") != "dialogue" or len(speakers) < 2 or any(not b.get("speaker") for b in story["beats"]):
+            raise ParallaxPlanError("Locked dialogue needs characters talking to each other")
     await tick(25)
 
     try:

@@ -157,6 +157,20 @@ Choose "narrator_voice" from this list. The narrator reads every line. Do not gi
         '- Set every "speaker" to null. The narrator tells every line. Do not write character dialogue.'
     )
     variety_text = f"\n- Fresh casting for this film: unless the brief says otherwise, lean toward {variety}." if variety else ""
+    if mode == "dialogue":
+        cast_rules = (
+            "- Cast: 2 to 4 characters, at most 3 in one beat. Dialogue needs at least two characters who speak to each other. "
+            "Every beat lists the characters who are speaking or being spoken to. Never add a presenter or mascot. "
+            f"Design each character for this topic; vary age, build, face, hair and clothing.{variety_text}"
+        )
+        beat_cast_rule = "- Every beat has the speaking characters on screen. Every beat still lists the set and the props on screen."
+    else:
+        cast_rules = (
+            "- Cast: 0 to 4 characters, at most 3 in one beat. Use no characters when the topic's subject is an object, a place, or a journey and no person is named. "
+            "A thin topic may invent a character when the story needs one. Never add a presenter or mascot. "
+            f"When there are characters, design each one for this topic; vary age, build, face, hair and clothing.{variety_text}"
+        )
+        beat_cast_rule = "- A beat may have no characters when its props carry the action. Every beat still lists the set and the props on screen."
     look_rules = "\n".join(f"- {r}" for r in RULES["look"])
     if concept.get("look") == "stickman":
         look_rules += "\n- Stickman look: give each character a different accessory and a bold shirt colour; use big, physical actions."
@@ -197,9 +211,9 @@ SCRIPT RULES
 
 WORLD RULES
 - Ids are short lowercase words with underscores and are unique across cast and props.
-- Cast: 0 to 4 characters, at most 3 in one beat. Use no characters when the topic's subject is an object, a place, or a journey and no person is named. A thin topic may invent a character when the story needs one. Never add a presenter or mascot. When there are characters, design each one for this topic; vary age, build, face, hair and clothing.{variety_text}{" Dialogue mode needs at least two characters, and every beat lists the characters who are speaking or being spoken to." if mode == "dialogue" else ""}
+{cast_rules}
 - Sets: 1 to 4 places. Reuse sets; moving between places should mean something. Stage the place the story names. Open water is "sea", not a street or a dry room. A shore is "beach".
-- A beat may have no characters when its props carry the action. Every beat still lists the set and the props on screen.
+{beat_cast_rule}
 - Props: 2 to 12 objects. Prefer library kinds. Use kind "custom" only for an object the library lacks (at most 3), and give it a size and a precise description.
 - The motif prop appears in at least two beats, ideally near the start and the end.
 - A prop that stays in a place keeps being listed in the following beats set there.

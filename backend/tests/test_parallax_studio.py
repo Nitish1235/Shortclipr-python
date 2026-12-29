@@ -593,3 +593,61 @@ def test_narrative_and_dialogue_stay_separate():
     resolved, named_issues = validate_story(named, locked, 20)
     assert named_issues == []
     assert resolved["beats"][0]["speaker"] == "maya"
+
+
+def _one_speaker_raw():
+    raw = dialogue_raw()
+    raw["cast"] = [raw["cast"][0]]
+    for beat in raw["beats"]:
+        beat["cast"] = ["maya"]
+        beat["speaker"] = "maya"
+    return raw
+
+
+def test_auto_accepts_dialogue_aliases_and_locked_dialogue_stays_dialogue():
+    from app.parallax_studio.pipeline import ParallaxPlanError, plan_film
+
+    for alias in ("characters", "talking", "character dialogue", "character_dialogue"):
+        chosen, issues = validate_concept({**CONCEPT, "concepts": [{**CONCEPT["concepts"][0], "story_mode": alias}, CONCEPT["concepts"][1]]}, OPTS)
+        assert chosen["story_mode"] == "dialogue"
+        assert not any("story_mode" in issue for issue in issues)
+
+    locked, _ = validate_concept(CONCEPT, {**OPTS, "story": "dialogue"})
+    director, _ = prompts.director_prompt("Maya and Bolt argue over the last seed", 20, "9:16", "English", locked)
+    assert "Cast: 2 to 4 characters" in director
+    assert "Use no characters" not in director
+    assert "A beat may have no characters" not in director
+    assert "Every beat has the speaking characters on screen" in director
+    narrative, _ = prompts.director_prompt("A paper boat carries a letter", 20, "9:16", "English", validate_concept(CONCEPT, OPTS)[0])
+    assert "Use no characters" in narrative
+    assert "A beat may have no characters" in narrative
+
+    kept, kept_issues = validate_story(_one_speaker_raw(), locked, 20)
+    assert kept["story_mode"] == "dialogue"
+    assert all(beat["speaker"] == "maya" for beat in kept["beats"])
+    assert any("at least two characters" in issue for issue in kept_issues)
+
+    auto, _ = validate_concept({**CONCEPT, "concepts": [{**CONCEPT["concepts"][0], "story_mode": "dialogue"}, CONCEPT["concepts"][1]]}, OPTS)
+    fallen, fallen_issues = validate_story(_one_speaker_raw(), auto, 20)
+    assert auto["story"] == "auto"
+    assert fallen["story_mode"] == "narrative"
+    assert all(beat["speaker"] is None for beat in fallen["beats"])
+    assert any("at least two characters" in issue for issue in fallen_issues)
+
+    async def llm(stage, system, user, max_tokens):
+        if stage == "concept":
+            return CONCEPT
+        if stage in ("director", "director.repair"):
+            return _one_speaker_raw()
+        raise AssertionError(stage)
+
+    async def synth(payload):
+        return []
+
+    project = {"id": "locked", "brief": "Maya and Bolt argue over the last seed", "duration_seconds": 20, "aspect_ratio": "9:16",
+               "language": "English", "clip_type": CLIP_TYPE, "visual_style": "Parallax Studio|story:dialogue"}
+    try:
+        asyncio.run(plan_film(project, synth, llm=llm))
+        raise AssertionError("locked dialogue should fail instead of becoming narration")
+    except ParallaxPlanError as err:
+        assert "Locked dialogue" in str(err)
