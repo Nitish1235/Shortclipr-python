@@ -19,7 +19,7 @@ const { chromium } = require('playwright-core');
 
 const film = JSON.parse(fs.readFileSync(filmPath, 'utf8'));
 const vocab = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'vocabulary.json'), 'utf8'));
-const scripts = ['core.js', 'sets.js', 'props.js', 'rig.js', 'characters.js', 'film.js'].map((f) => fs.readFileSync(path.join(HERE, f), 'utf8'));
+const scripts = ['core.js', 'sets.js', 'props.js', 'rig.js', 'characters.js', 'film.js', 'compose.js'].map((f) => fs.readFileSync(path.join(HERE, f), 'utf8'));
 const chrome = process.env.CHROME_PATH || ['/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome'].find((p) => fs.existsSync(p));
 
 const emit = (o) => process.stdout.write(JSON.stringify(o) + '\n');

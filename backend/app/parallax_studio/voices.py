@@ -23,6 +23,8 @@ AGE_FIT = {"child": ("Young",), "teen": ("Young", "Young Adult"), "adult": ("You
 
 def cast_voices(story: dict, voice_id: str | None, language: str, seed: int) -> dict:
     """Assign a narrator, or one distinct voice per speaking character."""
+    if story.get("story_mode") == "montage":
+        return {"narrator": None, "characters": {}, "mode": "none"}
     speakers = list(dict.fromkeys(b["speaker"] for b in story["beats"] if b.get("speaker")))
     dialogue = story.get("story_mode") == "dialogue"
     if not is_auto(voice_id):

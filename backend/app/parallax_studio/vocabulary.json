@@ -68,6 +68,159 @@
         "ending"
       ],
       "guidance": "Show the problem, then the product or idea solving it. Use only claims present in the brief. Never invent prices, statistics or testimonials. End with a short call to action."
+    },
+    "transformation": {
+      "label": "Transformation",
+      "beat_seconds": 2.6,
+      "words_per_second": 2.2,
+      "structure": [
+        "hook",
+        "setup",
+        "rising",
+        "turn",
+        "payoff",
+        "ending"
+      ],
+      "guidance": "Follow one subject through a challenge or a gradual change over time. Open on the starting state and the goal. Each beat jumps forward in time and shows the subject visibly changed. The turn is the hardest point or a setback. The payoff reveals the full result beside where it began.",
+      "composition": {
+        "layout": "single",
+        "captions": "punch",
+        "lighting": "contrast",
+        "prefer": [
+          "progression",
+          "tracker",
+          "focus",
+          "cutaway",
+          "signs"
+        ],
+        "loop": true
+      },
+      "pacing": {
+        "cut": "fast",
+        "snap_zooms": 4
+      },
+      "music": "energetic",
+      "montage": true
+    },
+    "what_if": {
+      "label": "What if",
+      "beat_seconds": 2.8,
+      "words_per_second": 2.5,
+      "structure": [
+        "hook",
+        "rising",
+        "turn",
+        "payoff",
+        "ending"
+      ],
+      "guidance": "Start from one what-if situation and chain consequences. Each beat names a problem and a physical fix, and that fix causes the next problem. The world visibly builds up or breaks down as the chain goes on. The turn is the worst escalation and the payoff is the state the chain finally settles into.",
+      "composition": {
+        "layout": "single",
+        "world": "section",
+        "travel": "scroll",
+        "captions": "lead_in",
+        "lighting": "contrast",
+        "prefer": [
+          "chambers",
+          "focus",
+          "conditions"
+        ]
+      },
+      "pacing": {
+        "cut": "fast",
+        "snap_zooms": 3
+      },
+      "music": "tense",
+      "montage": true
+    },
+    "comparison": {
+      "label": "A/B comparison",
+      "beat_seconds": 3.2,
+      "words_per_second": 2.2,
+      "structure": [
+        "hook",
+        "setup",
+        "mechanism",
+        "mechanism",
+        "payoff",
+        "ending"
+      ],
+      "guidance": "Compare two options, conditions or choices side by side. Both sides share the same subject and change at the same moment, each in its own way. Cut from the outside view to the inside mechanism when that explains the difference. Use only well-established facts. End on what the difference means for the viewer.",
+      "composition": {
+        "layout": "split",
+        "captions": "keyword",
+        "lighting": "soft",
+        "prefer": [
+          "panes",
+          "cutaway",
+          "progression"
+        ]
+      },
+      "pacing": {
+        "cut": "steady"
+      },
+      "music": "bright",
+      "montage": true
+    },
+    "how_it_works": {
+      "label": "How it works",
+      "beat_seconds": 3.2,
+      "words_per_second": 2.4,
+      "structure": [
+        "hook",
+        "setup",
+        "mechanism",
+        "mechanism",
+        "mechanism",
+        "payoff",
+        "ending"
+      ],
+      "guidance": "Show how one thing works from the outside in. Start on the whole object in use, then cut inside and walk through its parts in order, one visible step per beat. Highlight each part as it acts. Return to the whole object working at the end. Use only well-established facts.",
+      "composition": {
+        "layout": "single",
+        "captions": "lead_in",
+        "lighting": "soft",
+        "prefer": [
+          "cutaway",
+          "focus",
+          "tags"
+        ]
+      },
+      "pacing": {
+        "cut": "steady"
+      },
+      "music": "bright",
+      "montage": false
+    },
+    "parallel": {
+      "label": "Parallel story",
+      "beat_seconds": 3.3,
+      "words_per_second": 2.0,
+      "structure": [
+        "hook",
+        "setup",
+        "rising",
+        "turn",
+        "payoff",
+        "ending"
+      ],
+      "guidance": "Tell two journeys at the same time in one shared world. Each character keeps to their own path and carries one identity. Actions on one path quietly shape the other. At the turn, a character crosses between the paths. The payoff brings both paths to the same moment.",
+      "composition": {
+        "layout": "lanes",
+        "travel": "scroll",
+        "captions": "keyword",
+        "lighting": "glow",
+        "prefer": [
+          "tags",
+          "focus",
+          "signs"
+        ]
+      },
+      "pacing": {
+        "cut": "flow"
+      },
+      "music": "warm",
+      "montage": true
     }
   },
   "looks": {
@@ -127,6 +280,17 @@
       "bounce": 0.6,
       "haze": 0.45,
       "setInk": 2.4
+    },
+    "vivid_ink": {
+      "label": "Vivid ink",
+      "ink": 3.6,
+      "shade": 0.24,
+      "grain": 0.025,
+      "vignette": 0.26,
+      "bounce": 0.6,
+      "haze": 0.42,
+      "setInk": 1.6,
+      "lit": true
     }
   },
   "sets": {
@@ -544,6 +708,7 @@
     "cinematic": "dramatic history and big reveals",
     "corporate": "clean and polished for promos",
     "whimsical": "fairy-tale and magical",
+    "energetic": "driving beat for challenges and fast montages",
     "none": "no music"
   },
   "actions": {
@@ -714,15 +879,24 @@
       "Keep dutch angles and snap zooms rare."
     ],
     "look": [
-      "Backgrounds stay muted; characters and the key prop carry the strongest colour.",
-      "Give each character one clear identity colour that differs from the sets.",
-      "Use the accent colour only on what matters most.",
+      "Choose one palette: a background base, a light of the opposite temperature, one identity colour for the protagonist and one focus accent.",
+      "Backgrounds can be rich, but they stay within the base family and are less saturated than the protagonist.",
+      "Give the protagonist the strongest colour against the set. Keep side characters and opponents calmer.",
+      "Reserve the focus accent for the one thing the viewer must watch.",
+      "Use warm light on a cool set or cool light on a warm set, and put the light where the action is.",
       "Pick a set with room for the action and a fitting time of day for the mood."
     ],
     "graphics": [
       "Labels are one to three words and stay on screen long enough to read.",
       "Use highlight, connect or flow to explain; use sparkle or burst to celebrate.",
       "Keep text away from faces."
+    ],
+    "composition": [
+      "Use a visual block only when it explains this topic better than a plain scene.",
+      "Keep one layout for the whole film and change only what happens inside it.",
+      "At most one focus highlight and one cutaway per beat.",
+      "A progression moves visibly from its start to its end across the film.",
+      "Tags and signs are one or two words."
     ]
   },
   "stick_styles": {
@@ -732,5 +906,204 @@
     "doodle": "wobbly hand-drawn lines; sketchy and playful",
     "chunky": "thick limbs and a sturdy body; bold and energetic",
     "noodle": "tall, bendy limbs and a narrow body; quirky"
+  },
+  "palettes": {
+    "dusk_ember": {
+      "label": "Dusk ember",
+      "base": "#3a5794",
+      "shade": "#1c2748",
+      "light": "#ffae5c",
+      "hero": "#f4efe6",
+      "focus": "#ff5a36",
+      "secondary": "#6fa8dc",
+      "scan": "#4fe3ff",
+      "topics": "gym fitness workout body muscle training challenge habit sleep room night bedroom fire cold heat"
+    },
+    "earth_cobalt": {
+      "label": "Earth and cobalt",
+      "base": "#8a5a34",
+      "shade": "#4a2e1a",
+      "light": "#a9dcff",
+      "hero": "#3d7bff",
+      "focus": "#ffcf33",
+      "secondary": "#5e8c4a",
+      "scan": "#7fe0ff",
+      "topics": "survival dig mine tunnel underground farm village history ancient war build shelter cave nature forest ants soil"
+    },
+    "midnight_gold": {
+      "label": "Midnight gold",
+      "base": "#1f2a4d",
+      "shade": "#0e1328",
+      "light": "#ffb347",
+      "hero": "#38a3ff",
+      "focus": "#ff6b4a",
+      "secondary": "#9b7bff",
+      "scan": "#6ef0ff",
+      "topics": "family parents love sacrifice memory life night city dream childhood grief emotional loneliness father mother"
+    },
+    "clinic_teal": {
+      "label": "Clinic teal",
+      "base": "#2f6f86",
+      "shade": "#123545",
+      "light": "#ffd2b0",
+      "hero": "#ff8a4c",
+      "focus": "#ff4d6d",
+      "secondary": "#7fd6c8",
+      "scan": "#b6f7ff",
+      "topics": "health medicine doctor skin science biology cell brain lab disease immune oxygen heart blood"
+    },
+    "neon_grid": {
+      "label": "Neon grid",
+      "base": "#2a2350",
+      "shade": "#120e28",
+      "light": "#3fd0ff",
+      "hero": "#ffb020",
+      "focus": "#ff3d8b",
+      "secondary": "#7a6cff",
+      "scan": "#4dffd2",
+      "topics": "tech computer ai code internet phone game robot data space future cyber machine engine electric"
+    },
+    "sunlit_grove": {
+      "label": "Sunlit grove",
+      "base": "#3f7448",
+      "shade": "#1f4430",
+      "light": "#fff0b0",
+      "hero": "#ff6a4a",
+      "focus": "#ffd23f",
+      "secondary": "#7cc6a4",
+      "scan": "#8ff0ff",
+      "topics": "plant garden food farming animal eco climate growth tree outdoor nature dog cat"
+    },
+    "coral_sea": {
+      "label": "Coral sea",
+      "base": "#1f6f9a",
+      "shade": "#0c3550",
+      "light": "#ffe0a0",
+      "hero": "#ff6f59",
+      "focus": "#ffe14d",
+      "secondary": "#59c7c9",
+      "scan": "#a8fff0",
+      "topics": "ocean sea water fish boat beach river swim flood ship travel island"
+    },
+    "citrus_ink": {
+      "label": "Citrus ink",
+      "base": "#39414f",
+      "shade": "#191d26",
+      "light": "#ffd166",
+      "hero": "#3ecf8e",
+      "focus": "#ff7a1a",
+      "secondary": "#5aa9e6",
+      "scan": "#7ae7ff",
+      "topics": "money business finance work office savings market job startup economy price product study career"
+    },
+    "rose_twilight": {
+      "label": "Rose twilight",
+      "base": "#6a3f78",
+      "shade": "#2c1736",
+      "light": "#ffb36b",
+      "hero": "#2ec4b6",
+      "focus": "#ffd23f",
+      "secondary": "#e27fa8",
+      "scan": "#8ef6ff",
+      "topics": "music art fashion beauty psychology mind emotion social friends relationship party creative"
+    },
+    "sand_indigo": {
+      "label": "Sand indigo",
+      "base": "#a07e52",
+      "shade": "#5a4128",
+      "light": "#b4e0ff",
+      "hero": "#3f35d6",
+      "focus": "#ff3b5c",
+      "secondary": "#4f8fa8",
+      "scan": "#9fe8ff",
+      "topics": "desert egypt empire king rome castle map history architecture school book story old"
+    }
+  },
+  "composition": {
+    "layouts": {
+      "single": "one full-frame scene; the default",
+      "split": "two panes that change at the same moment, for an A/B comparison",
+      "lanes": "two stacked paths in one shared world, for two journeys told at once"
+    },
+    "worlds": {
+      "open": "the ordinary set",
+      "section": "the set's surface above a sliced hidden layer where chambers are revealed"
+    },
+    "materials": {
+      "earth": "soil and roots under the ground",
+      "rock": "stone strata and crystals",
+      "water": "layers of water down to the seabed",
+      "structure": "floors and basements inside a building",
+      "organic": "tissue or plant layers",
+      "machine": "panels and conduits inside a machine"
+    },
+    "chambers": {
+      "room": "a walled room",
+      "tunnel": "a narrow dug passage",
+      "cave": "a rough natural hollow",
+      "vault": "a reinforced compartment"
+    },
+    "travel": {
+      "still": "the stage stays in place",
+      "scroll": "the camera travels steadily sideways through an extended world as the film goes on"
+    },
+    "lighting": {
+      "soft": "a gentle key light and fill",
+      "contrast": "a cool or warm base with a light pool of the opposite temperature and rim light",
+      "glow": "a dark set with a warm glow around the action"
+    },
+    "caption_styles": {
+      "standard": "sentence captions with the spoken word lit",
+      "punch": "huge top captions of one to three words in heavy outline",
+      "lead_in": "a small lead-in phrase above a large keyword",
+      "keyword": "bold caps with the keyword in the emphasis colour"
+    },
+    "focus_styles": {
+      "glow": "a pulsing glow on the region",
+      "xray": "a scan outline around the subject with the region lit",
+      "outline": "a bright outline traced around the subject"
+    },
+    "regions": [
+      "body",
+      "head",
+      "chest",
+      "belly",
+      "back",
+      "arm",
+      "hand",
+      "legs",
+      "knee",
+      "feet"
+    ],
+    "cutaways": {
+      "layers": "stacked layers with parts running through them; skin, soil, materials, walls",
+      "cells": "clustered cells that multiply or weaken; biology, growth, crowds",
+      "gears": "interlocking gears; machines and linked systems",
+      "flow": "a channel carrying particles; blood, water, money, data, energy",
+      "fibers": "a bundle of fibres that thicken or fray; muscle, cable, fabric",
+      "circuit": "traces with moving signals; electronics, nerves, networks",
+      "core": "concentric shells around a core; planets, batteries, structures"
+    },
+    "cutaway_states": {
+      "active": "working, open or growing",
+      "idle": "calm or resting",
+      "strained": "stressed, closing or failing"
+    },
+    "progression": {
+      "build": "a character grows broader and stronger",
+      "slim": "a character grows leaner",
+      "grow": "a character or prop grows larger",
+      "shrink": "a character or prop grows smaller",
+      "charge": "a character or prop lights up more over time",
+      "fill": "a prop fills up over time",
+      "wear": "a prop or character wears down and fades"
+    },
+    "pane_states": {
+      "calm": "neutral",
+      "active": "lit and moving",
+      "strong": "larger and lit",
+      "weak": "smaller and dimmed",
+      "broken": "broken apart"
+    }
   }
 }

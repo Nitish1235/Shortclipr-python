@@ -115,7 +115,7 @@ def test_options_and_detection():
     assert is_parallax({"clip_type": CLIP_TYPE})
     assert not is_parallax({"clip_type": "Story"})
     o = parse_options("Parallax Studio|format:explainer|look:noir|captions:off|sound:on")
-    assert o == {"format": "explainer", "look": "noir", "story": "auto", "captions": False, "sound": True}
+    assert o == {"format": "explainer", "look": "noir", "palette": "auto", "story": "auto", "captions": False, "sound": True}
     assert parse_options("Parallax Studio|format:bogus")["format"] == "auto"
     assert parse_options("Parallax Studio|story:dialogue")["story"] == "dialogue"
     assert parse_options("Parallax Studio|story:mixed")["story"] == "auto"
@@ -249,7 +249,7 @@ def test_pipeline_end_to_end():
 @pytest.mark.skipif(not shutil.which("node"), reason="node missing")
 def test_runtime_covers_vocabulary():
     rt = ROOT / "runtime"
-    js = "".join(f"require({json.dumps(str(rt / f))});" for f in ("core.js", "sets.js", "props.js", "rig.js", "characters.js", "film.js"))
+    js = "".join(f"require({json.dumps(str(rt / f))});" for f in ("core.js", "sets.js", "props.js", "rig.js", "characters.js", "film.js", "compose.js"))
     js += "const v=require(%s);const P=Parallax;" % json.dumps(str(ROOT / "vocabulary.json"))
     js += "const miss=Object.keys(v.props).filter(k=>k!=='custom'&&!P.props.kinds.includes(k));"
     js += "const poses=Object.keys(v.poses).filter(k=>k!=='idle'&&P.rig.poseOf(k)==='idle');"
@@ -745,3 +745,263 @@ def test_dialogue_keeps_ordinary_spoken_lines():
     fallen, fallen_issues = validate_story(solo, auto, 20)
     assert fallen["story_mode"] == "narrative"
     assert not any("dialogue cannot" in issue for issue in fallen_issues)
+
+
+COMPOSED = ("transformation", "what_if", "comparison", "how_it_works", "parallel")
+
+
+def composed_raw(fmt, montage=False):
+    raw = story_raw()
+    structure = VOCAB["formats"][fmt]["structure"]
+    roles = ["hook", "setup" if "setup" in structure else "rising", "mechanism" if "mechanism" in structure else "rising",
+             "turn" if "turn" in structure else "mechanism", "payoff", "ending"]
+    short = ["One seed left", "Maya holds on", "Into the field", "The last water", "A tree rises", "The valley breathes"]
+    for i, beat in enumerate(raw["beats"]):
+        beat["role"] = roles[i]
+        beat["set"] = "field"
+        if montage:
+            beat["narration"] = short[i]
+    return raw
+
+
+def composed(fmt, story_mode="narrative", comp=None, stages=None, aspect="9:16", extra=None):
+    opts = {**OPTS, "format": fmt, "story": story_mode, **(extra or {})}
+    concept, _ = validate_concept(CONCEPT, opts)
+    raw = composed_raw(fmt, story_mode == "montage")
+    if comp is not None:
+        raw["composition"] = comp
+    for i, stage in (stages or {}).items():
+        raw["beats"][i]["stage"] = stage
+    story, issues = validate_story(raw, concept, 18)
+    choreo, _ = validate_choreography({"beats": []}, story)
+    stamps = [] if story_mode == "montage" else timestamps(story)
+    film = compile_film(story, choreo, stamps, 18, aspect, 5, opts)
+    return story, issues, film
+
+
+def test_palette_presets_are_cohesive():
+    from app.parallax_studio import palette
+    for name in VOCAB["palettes"]:
+        assert palette.problems(palette.system(name)) == [], name
+    assert palette.choose("a daily gym workout for muscle") == "dusk_ember"
+    fixed = palette.system("earth_cobalt", {"hero": "#8a5a34", "focus": "#8b5b35", "light": "#9a6a40"})
+    assert palette.problems(fixed) == [], fixed
+    story, _, film = composed("transformation", extra={"palette": "midnight_gold"})
+    assert story["composition"]["palette"]["name"] == "midnight_gold"
+    assert story["cast"][0]["pants"] == VOCAB["palettes"]["midnight_gold"]["hero"]  # overalls
+    assert film["compose"]["palette"]["focus"] == VOCAB["palettes"]["midnight_gold"]["focus"]
+    assert parse_options("Parallax Studio|palette:neon_grid")["palette"] == "neon_grid"
+    assert parse_options("Parallax Studio|palette:plaid")["palette"] == "auto"
+
+
+def test_classic_films_stay_uncomposed():
+    story, film = built()
+    assert "composition" not in story and "compose" not in film
+    assert all("_raw" not in b and "stage" not in b for b in story["beats"])
+    concept, _ = validate_concept(CONCEPT, OPTS)
+    raw = story_raw()
+    raw["composition"] = {"layout": "single", "captions": "standard"}
+    bare, _ = validate_story(raw, concept, 20)
+    assert "composition" not in bare
+
+
+@pytest.mark.parametrize("fmt", COMPOSED)
+@pytest.mark.parametrize("aspect", ["9:16", "16:9"])
+def test_composed_formats_compile(fmt, aspect):
+    story, issues, film = composed(fmt, aspect=aspect)
+    assert not [i for i in issues if "beats[" in i and "role" in i], issues
+    comp = film["compose"]
+    pref = VOCAB["formats"][fmt]["composition"]
+    assert comp["layout"] == pref.get("layout", "single")
+    assert comp["captions"] == pref.get("captions", "standard")
+    assert film["shots"][-1]["end"] == 18
+    assert all(c["words"] and any(w["k"] for w in c["words"]) for c in film["captions"])
+    json.dumps(film)
+
+
+def test_composition_blocks_validate_and_compile():
+    comp = {"layout": "single", "progression": {"target": "maya", "kind": "grow"},
+            "tracker": {"label": "Day", "start": 1, "max": 30, "secondary": {"label": "Seeds", "start": 0, "max": 10}},
+            "tags": [{"id": "maya", "text": "Keeper"}, {"id": "ghost"}], "signs": [{"text": "Plan", "set": "field", "style": "grid"}]}
+    stages = {0: {"cutaway": {"target": "seed", "kind": "cells"}},
+              1: {"focus": {"target": "maya", "region": "knee", "style": "xray"}, "count": 5, "progress": 0.2},
+              2: {"cutaway": {"target": "seed", "kind": "cells", "parts": ["Core"], "inset": "maya"}},
+              3: {"focus": {"target": "tree", "style": "glow"}, "conditions": {"time": "night", "weather": "rain"}}}
+    story, issues, film = composed("story", comp=comp, stages=stages)
+    c = story["composition"]
+    assert [t["id"] for t in c["tags"]] == ["maya"] and any("ghost" in i for i in issues)
+    assert "cutaway" not in story["beats"][0]["stage"]
+    assert "focus" not in story["beats"][3]["stage"] and any("tree" in i for i in issues)
+    out = film["compose"]
+    assert out["progression"]["keys"][1]["v"] == 0.2 and out["progression"]["keys"][-1]["v"] == 1.0
+    assert out["tracker"]["keys"][1]["v"] == 5 and out["tracker"]["keys"][-1]["v2"] == 10
+    assert out["focus"][0]["region"] == "knee" and out["cutaways"][0]["inset"] == "maya"
+    assert out["signs"][0]["style"] == "grid"
+    night = [s for s in film["shots"] if s["beat"] == 3]
+    assert all(s.get("look_set") == "field__night_rain" for s in night)
+    sounds = {cue["sfx"] for cue in film["sound"]["cues"]}
+    assert {"tick", "shimmer"} <= sounds
+
+
+def test_split_section_and_lanes():
+    _, _, film = composed("comparison", comp={"panes": [{"tag": "Hot", "color": "#ff4a3a", "members": ["maya"]},
+                                                        {"tag": "Cold", "color": "#3a8bff", "members": ["bolt"]}]},
+                          stages={1: {"panes": [{"caption": "Dries", "state": "weak"}, {"caption": "Keeps", "state": "strong"}]}})
+    out = film["compose"]
+    assert out["split"] == "rows" and "bolt" not in out["panes"][0]["members"] and "seed" in out["panes"][1]["members"]
+    assert next(s for s in film["shots"] if s["beat"] == 1)["panes"][1]["caption"] == "Keeps"
+    assert out["cutaways"]
+    _, _, wide = composed("comparison", aspect="16:9")
+    assert wide["compose"]["split"] == "cols"
+
+    story, issues, film = composed("what_if", comp={"world": {"kind": "section", "chambers": [{"id": "den", "label": "Den"}]}},
+                                   stages={0: {"place": "surface"}, 2: {"place": "den"}, 3: {"place": "attic"}})
+    assert any("attic" in i for i in issues)
+    den = film["compose"]["chambers"][0]
+    assert den["id"] == "den" and den["floor"] > 0
+    assert any(e.get("y") == den["floor"] for e in film["actors"]["maya"]["events"])
+    assert all(s["camera"].get("continuous") for s in film["shots"])
+
+    story, _, film = composed("parallel")
+    out = film["compose"]
+    assert out["lanes"] == {"maya": "top", "bolt": "bottom", **{p["id"]: out["lanes"][p["id"]] for p in story["props"]}}
+    assert out["bridges"] and len(out["tags"]) == 2
+    cams = [s["camera"] for s in film["shots"]]
+    assert all(a["to"] == b["from"] for a, b in zip(cams, cams[1:]))
+    assert cams[-1]["to"]["x"] > cams[0]["from"]["x"]
+
+
+def test_turn_and_payoff_follow_the_structure():
+    bare = {**CONCEPT["concepts"][0], "turn": ""}
+    _, issues = validate_concept({"concepts": [bare, CONCEPT["concepts"][1]]}, {**OPTS, "format": "comparison"})
+    assert "concept.turn: missing" not in issues
+    _, issues = validate_concept({"concepts": [bare, CONCEPT["concepts"][1]]}, {**OPTS, "format": "transformation"})
+    assert "concept.turn: missing" in issues
+
+
+def test_montage_mode_is_separate():
+    story, issues, film = composed("transformation", "montage", extra={"captions": False})
+    assert story["story_mode"] == "montage" and not [i for i in issues if i.startswith("narration")], issues
+    assert all(b["speaker"] is None for b in story["beats"]) and not story["narrator_voice"]
+    assert film["sound"]["montage"] and len(film["captions"]) == len(story["beats"])
+    assert all(s["speaker"] is None for s in film["shots"])
+    starts = [s["start"] for i, s in enumerate(film["shots"]) if i == 0 or s["beat"] != film["shots"][i - 1]["beat"]]
+    assert len(starts) == len(story["beats"]) and starts == sorted(starts)
+
+    opts = {**OPTS, "format": "transformation", "story": "montage"}
+    concept, _ = validate_concept(CONCEPT, opts)
+    raw = composed_raw("transformation", True)
+    raw["beats"][1]["speaker"] = "maya"
+    raw["beats"][2]["narration"] = "This caption goes on for far too many words to read in time."
+    mixed, issues = validate_story(raw, concept, 18)
+    assert any("montage" in i for i in issues) and any("at most" in i for i in issues)
+    assert all(b["speaker"] is None for b in mixed["beats"])
+
+    # Auto only drops the voice for formats built for it.
+    ask = {**CONCEPT, "concepts": [{**CONCEPT["concepts"][0], "story_mode": "montage"}, CONCEPT["concepts"][1]]}
+    assert validate_concept(ask, OPTS)[0]["story_mode"] == "narrative"
+    assert validate_concept(ask, {**OPTS, "format": "comparison"})[0]["story_mode"] == "montage"
+    assert validate_concept(ask, {**OPTS, "format": "comparison", "story": "dialogue"})[0]["story_mode"] == "dialogue"
+
+    narrated, _, _ = composed("transformation")
+    assert narrated["story_mode"] == "narrative"
+
+
+def test_montage_pipeline_needs_no_voice(monkeypatch, tmp_path):
+    from app.parallax_studio import jobs
+    from app.parallax_studio.audio import render_soundtrack
+    raw = composed_raw("transformation", True)
+    raw["props"] = [p for p in raw["props"] if p["kind"] != "custom"]
+    for b in raw["beats"]:
+        b["props"] = [p for p in b["props"] if p != "can"]
+
+    async def llm(stage, system, user, max_tokens):
+        if stage == "concept":
+            return CONCEPT
+        if stage.startswith("director"):
+            return raw
+        if stage.startswith("editor"):
+            return {"scores": {"hook": 8, "clarity": 8, "pacing": 8, "causality": 8, "specificity": 8, "payoff": 8, "accuracy": 8},
+                    "narration": [b["narration"] for b in raw["beats"]]}
+        if stage.startswith("choreographer"):
+            return {"beats": [{"shots": [{"size": "medium", "focus": b["cast"][0], "move": "push_in"}],
+                               "events": [{"at": b["narration"].split()[0], "actor": b["cast"][0], "do": "pose", "value": "wave"}]} for b in raw["beats"]]}
+        raise AssertionError(stage)
+
+    async def synth(text):
+        raise AssertionError("montage must not synthesize speech")
+
+    project = {"id": "m1", "user_id": "u", "brief": "30 day challenge", "duration_seconds": 18, "aspect_ratio": "9:16",
+               "language": "English", "clip_type": CLIP_TYPE, "visual_style": "Parallax Studio|format:transformation|story:montage"}
+    doc, film = asyncio.run(plan_film(project, synth, llm=llm))
+    assert doc["story_mode"] == "montage" and film["sound"]["montage"]
+    assert render_soundtrack(film, tmp_path / "m.wav").stat().st_size > 1000
+
+    async def fake_plan(project, synth, progress):
+        return doc, film
+
+    class Storage:
+        def __init__(self):
+            self.objects = {}
+
+        async def upload_bytes_private(self, data, kind, prefix, ext):
+            key = f"{prefix}/x{ext}"
+            self.objects[key] = data
+            return key
+
+        async def delete(self, key):
+            self.objects.pop(key, None)
+
+    saved = {}
+
+    async def save(**kw):
+        saved.update(kw)
+
+    async def progress(p):
+        pass
+
+    monkeypatch.setattr(jobs, "plan_film", fake_plan)
+    storage = Storage()
+    _, _, _, a, t = asyncio.run(jobs.plan_job(project, {}, storage, synth, save, progress, None))
+    assert saved["audio_object"] == a and saved["timestamps_object"] == t and storage.objects[t] == b"[]"
+
+
+def test_choreographer_times_composition_blocks():
+    story, _, _ = composed("transformation", stages={1: {"focus": {"target": "maya", "region": "arm"}}})
+    beats = [{"shots": [{"size": "medium", "focus": "maya", "move": "push_in"}],
+              "events": [{"at": b["narration"].split()[0], "actor": "maya", "do": "pose", "value": "wave"}]} for b in story["beats"]]
+    beats[1]["staging"] = {"focus_at": "close", "focus": {"target": "maya", "region": "arm", "style": "xray"}}
+    choreo, _ = validate_choreography({"beats": beats}, story)
+    assert choreo[1]["staging"]["focus_at"] == len(story["beats"][1]["narration"].split()) - 1
+    film = compile_film(story, choreo, timestamps(story), 18, "9:16", 2, OPTS)
+    f = film["compose"]["focus"][0]
+    assert f["style"] == "xray" and f["t"] > film["captions"][1]["s"]
+    system, user = prompts.choreographer_prompt(story, "9:16", [3.0] * len(story["beats"]))
+    assert "staging" in system + user
+
+
+def test_prompts_describe_the_composition_layer():
+    for mode in ("narrative", "montage"):
+        opts = {**OPTS, "format": "what_if", "story": mode}
+        concept, _ = validate_concept(CONCEPT, opts)
+        concept["brief"] = "secret-brief"
+        system, user = prompts.director_prompt("brief", 20, "9:16", "English", concept)
+        assert "composition" in system and "secret-brief" not in user
+        for k in VOCAB["composition"]["cutaways"]:
+            assert k in system
+    system, _ = prompts.concept_prompt("brief", 20, "9:16", "English", OPTS)
+    for fmt in COMPOSED:
+        assert fmt in system
+
+
+def test_studio_page_offers_every_option():
+    page = (ROOT.parents[2] / "src" / "ParallaxStudioPage.tsx")
+    if not page.exists():
+        pytest.skip("frontend missing")
+    text = page.read_text()
+    for group in ("formats", "looks", "palettes"):
+        for key in VOCAB[group]:
+            assert f"id: '{key}'" in text, key
+    for key, p in VOCAB["palettes"].items():
+        assert all(p[c] in text for c in ("base", "light", "hero", "focus")), key
+    assert "id: 'montage'" in text

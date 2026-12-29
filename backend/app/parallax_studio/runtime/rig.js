@@ -1809,7 +1809,8 @@
         const inkW = styleInkW(spec, dna.renderStyle);
         const lineInk = RENDER_STYLES[dna.renderStyle].soft ? shadeHex(shirt, -0.55) : ink;
         const outfit = outfitOf(spec.outfit);
-        const build = clamp(numOr(spec.build, 1), 0.8, 1.25);
+        const bulk = Number.isFinite(acting.bulk) ? clamp(acting.bulk, 0.6, 1.7) : 1;
+        const build = Number.isFinite(acting.bulk) ? clamp(numOr(spec.build, 1) * bulk, 0.65, 1.65) : clamp(numOr(spec.build, 1), 0.8, 1.25);
 
         // Walk/run cycles animate on their own; other poses keep both feet planted.
         const locomotion = poseKey === 'walk' || poseKey === 'run';
@@ -1880,6 +1881,7 @@
             g.stroke();
             g.restore();
         };
+        const knees = {};
         const drawBentLeg = (side, color) => {
             const k = side < 0 ? 'legL' : 'legR';
             const [kx, ky, fx, fy] = cur[k].map((v, i) => lerp(prev[k][i], v, mixP));
@@ -1894,8 +1896,9 @@
                 g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
             };
             g.save();
-            seg(kneeX, kneeY, footX, fy2 - 20, 28);
-            seg(hipX, hipY, kneeX, kneeY, 38);
+            knees[side] = [kneeX, kneeY, footX, fy2];
+            seg(kneeX, kneeY, footX, fy2 - 20, 28 * bulk);
+            seg(hipX, hipY, kneeX, kneeY, 38 * bulk);
             g.restore();
             drawShoe(footX, fy2);
         };
@@ -1908,16 +1911,17 @@
             const kneeX = lerp(hipX, footX, 0.5) + side * crouch * 0.35 + (locomotion ? 6 * gaitAmp : 0);
             const kneeY = lerp(hipY, footY, 0.5);
             const ankleY = footY - 18;
+            knees[side] = [kneeX, kneeY, footX, footY];
             g.save();
             g.fillStyle = color;
             g.strokeStyle = lineInk;
             g.lineWidth = inkW;
             g.beginPath();
-            g.moveTo(hipX - 21, hipY - 10);
-            g.lineTo(hipX + 21, hipY - 10);
-            g.quadraticCurveTo(kneeX + 20, kneeY, footX + 14, ankleY);
-            g.lineTo(footX - 14, ankleY);
-            g.quadraticCurveTo(kneeX - 20, kneeY, hipX - 21, hipY - 10);
+            g.moveTo(hipX - 21 * bulk, hipY - 10);
+            g.lineTo(hipX + 21 * bulk, hipY - 10);
+            g.quadraticCurveTo(kneeX + 20 * bulk, kneeY, footX + 14 * bulk, ankleY);
+            g.lineTo(footX - 14 * bulk, ankleY);
+            g.quadraticCurveTo(kneeX - 20 * bulk, kneeY, hipX - 21 * bulk, hipY - 10);
             g.closePath();
             g.fill();
             g.stroke();
@@ -2008,13 +2012,13 @@
             g.strokeStyle = lineInk;
             g.lineWidth = inkW;
             g.beginPath();
-            g.roundRect(-12, -12, 24, fore + 8, 12);
+            g.roundRect(-12 * bulk, -12, 24 * bulk, fore + 8, 12 * bulk);
             g.fill();
             g.stroke();
             if (longSleeve) {
                 g.fillStyle = accent;
                 g.beginPath();
-                g.roundRect(-13, fore - 16, 26, 10, 4);
+                g.roundRect(-13 * bulk, fore - 16, 26 * bulk, 10, 4);
                 g.fill(); g.stroke();
             }
             g.restore();
@@ -2024,13 +2028,13 @@
             g.strokeStyle = lineInk;
             g.lineWidth = inkW;
             g.beginPath();
-            g.roundRect(-16, -14, 32, 72, 16);
+            g.roundRect(-16 * bulk, -14, 32 * bulk, 72, 16 * bulk);
             g.fill();
             g.stroke();
             if (!longSleeve) {
                 g.fillStyle = accent;
                 g.beginPath();
-                g.roundRect(-16.5, 46, 33, 11, 5);
+                g.roundRect(-16.5 * bulk, 46, 33 * bulk, 11, 5);
                 g.fill();
                 g.stroke();
             }
@@ -2241,7 +2245,17 @@
         const ua = -aR, fa = ua + eR, foreR = 56 + pj('reachR') + (poseKey === 'facepalm' ? (hs - 1) * 60 : 0);
         const hx = shX - Math.sin(ua) * 54 - Math.sin(fa) * foreR;
         const hy = shY + Math.cos(ua) * 54 + Math.cos(fa) * foreR;
-        return { hand: toRoot(hx, hy), head: toRoot(0, headY - 50 * headScale), top: toRoot(0, headY - 130 * headScale * dna.headHeight)[1] };
+        const out = { hand: toRoot(hx, hy), head: toRoot(0, headY - 50 * headScale), top: toRoot(0, headY - 130 * headScale * dna.headHeight)[1] };
+        if (acting.regions) {
+            const low = (px, py) => [px * sx, py * sy - jumpY];
+            const k = knees[1] || [0, -76, 0, 0], kl = knees[-1] || k;
+            out.regions = {
+                chest: toRoot(0, -100), belly: toRoot(0, -40), back: toRoot(-40 * build, -90),
+                arm: toRoot(shX - Math.sin(ua) * 30, shY + Math.cos(ua) * 30),
+                legs: low((k[0] + kl[0]) / 2, (k[1] + hipY) / 2 + 30), knee: low(k[0], k[1]), feet: low(k[2], k[3] - 14),
+            };
+        }
+        return out;
     }
 
     root.Parallax.rig = { drawCharacter, drawHand, poseFrame, speechAt, poseOf, exprOf, POSES, EXPRS, HAIR_STYLES, OUTFITS, HATS, resolveFaceDNA };

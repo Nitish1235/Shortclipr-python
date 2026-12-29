@@ -34,6 +34,7 @@ MOODS = {
     "funky": (104, 52, DORIAN, [[0, 3, 0, 3], [0, 0, 3, 4], [0, 6, 3, 0]], "pluck", "none", "funk", "bounce"),
     "cinematic": (84, 48, MINOR, [[0, 5, 2, 6], [0, 3, 0, 4], [5, 6, 0, 0]], "strings", "strings", "march", "pulse"),
     "corporate": (116, 60, MAJOR, [[0, 4, 5, 3], [0, 3, 5, 4], [3, 4, 0, 0]], "marimba", "soft", "four", "up"),
+    "energetic": (136, 57, MINOR, [[0, 5, 2, 6], [0, 6, 5, 6], [5, 6, 0, 0]], "saw", "strings", "drive", "up"),
     "whimsical": (100, 64, MAJOR, [[0, 3, 1, 4], [0, 2, 3, 4], [0, 5, 1, 4]], "bell", "soft", "soft", "down"),
 }
 ENERGY = {"hook": 0.8, "setup": 0.55, "rising": 0.8, "mechanism": 0.65, "turn": 0.9, "payoff": 1.0, "ending": 0.55}
@@ -50,6 +51,7 @@ INSTR = {
     "soft": ((1, 0.15), 0.15, 0.9),
     "dark": ((1, 0.4, 0.1), 0.2, 0.7),
     "bass": ((1, 0.3), 0.01, 2.2),
+    "saw": ((1, 0.5, 0.33, 0.25, 0.2), 0.005, 5.5),
 }
 
 
@@ -167,6 +169,9 @@ def sfx_bank(seed: int, key: int = 72) -> dict[str, list[float]]:
         "party": _mix(_noise(0.25, r, 0.5), _seq([(i * 0.05, _voice(k * m, 0.3, INSTR["bell"][0], 0.003, 9)) for i, m in enumerate((1, 1.25, 1.5, 2))])),
         "slide_up": _sweep(400 * p, 1200 * p, 0.25, 4),
         "gulp": _sweep(500, 200, 0.15, 12),
+        "tick": _seq([(i * 0.06, _tone(k * (2 + 0.25 * i), 0.05, decay=45)) for i in range(5)]),
+        "shimmer": _mix(_sweep(k, k * 2, 0.35, 5), _voice(k * 1.5, 0.5, INSTR["bell"][0], 0.02, 5)),
+        "swish": _mix(_noise(0.16, r, 0.25, "swell"), _sweep(160, 60, 0.12, 18)),
         "tap": _mix(_noise(0.03, r, 0.4), _tone(k / 2, 0.06, decay=30)),
     }
 
@@ -260,6 +265,7 @@ PATTERNS = {
     "soft": {"kick": [0, 4], "hat": [2, 6]},
     "lofi": {"kick": [0, 3], "snare": [2, 6], "hat": [1, 3, 5, 7]},
     "chip": {"kick": [0, 4], "snare": [2, 6], "hat": [0, 2, 4, 6]},
+    "drive": {"kick": [0, 2, 3, 4, 6], "snare": [2, 6], "hat": [0, 1, 2, 3, 4, 5, 6, 7]},
     "funk": {"kick": [0, 3, 5], "snare": [2, 6], "hat": [0, 1, 2, 3, 4, 5, 6, 7]},
 }
 
@@ -293,6 +299,12 @@ def render_music(buf: array, sound: dict, dur: float, rng: random.Random, cache:
     first = Tune(mood, rng)
     shift = sound.get("shift")
     second = Tune(shift, rng) if shift in MOODS and shift != mood else None
+    montage = bool(sound.get("montage"))
+    if montage:
+        # Montage cuts sit on this grid, so both tunes keep the nominal tempo.
+        first.beat = 60 / MOODS[mood][0]
+        if second:
+            second.beat = first.beat
     shift_at = next((s["t"] for s in sections if s["role"] in ("turn", "payoff")), None) if second else None
     kit = _drums(rng)
 
@@ -309,18 +321,22 @@ def render_music(buf: array, sound: dict, dur: float, rng: random.Random, cache:
             tune, step = second, 0
         role = next((s["role"] for s in reversed(sections) if s["t"] <= t), "setup")
         e = ENERGY.get(role, 0.7)
+        if montage or tune.mood == "energetic":
+            e = 0.72 + 0.28 * e
         bar, s8 = step // 8, step % 8
         deg = tune.prog[bar % len(tune.prog)]
         chord = [_degree(tune.root, tune.scale, deg + i) for i in (0, 2, 4, 6)]
         eighth = tune.beat / 2
         at = t + (tune.swing * eighth if s8 % 2 else 0)
         if s8 == 0:
-            _add(buf, at, note("bass", chord[0] - 12, tune.beat * (2 if tune.drums in ("funk", "pop", "four") else 4)), 0.2 * e)
+            _add(buf, at, note("bass", chord[0] - 12, tune.beat * (2 if tune.drums in ("funk", "pop", "four", "drive") else 4)), 0.2 * e)
             if tune.pad != "none":
                 for c in chord[:3 if tune.mood != "lofi" else 4]:
                     _add(buf, at, note(tune.pad, c, tune.beat * 4), 0.05 * e)
-        if s8 == 4 and tune.drums in ("funk", "pop", "four", "bounce"):
+        if s8 == 4 and tune.drums in ("funk", "pop", "four", "bounce", "drive"):
             _add(buf, at, note("bass", chord[2] - 12, tune.beat * 2), 0.14 * e)
+        if tune.drums == "drive" and s8 in (3, 7):
+            _add(buf, at, note("bass", chord[0] - 12, tune.beat), 0.1 * e)
         # Accompaniment pattern.
         arp = tune.arp
         play = {"up": s8 % 2 == 0 or e > 0.85, "down": s8 % 2 == 0, "bounce": s8 % 2 == 1, "pulse": True, "sparse": s8 in (0, 3, 6)}[arp]

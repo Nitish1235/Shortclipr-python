@@ -94,7 +94,7 @@
   }
 
 
-  const LOOKS = { storybook: 'painterly_soft', bold_comic: 'cel_ink', flat_modern: 'editorial_flat', paper_cut: 'paper', noir: 'noir' };
+  const LOOKS = { vivid_ink: 'cel_ink', storybook: 'painterly_soft', bold_comic: 'cel_ink', flat_modern: 'editorial_flat', paper_cut: 'paper', noir: 'noir' };
   const HATS = { cap: 'cap', hat: 'fedora', crown: 'crown', helmet: 'helmet' };
   const rigCache = new WeakMap();
 
@@ -112,7 +112,7 @@
     const r = {
       skin: spec.skin, hair: spec.hair, hairStyle: spec.hairStyle, iris: spec.iris, outfit: spec.outfit,
       shirt: spec.shirt, pants: spec.pants, accent: spec.accent, shoe: spec.shoes, ink, phase: spec.phase,
-      inkWidth: look === 'bold_comic' ? 5.4 : look === 'storybook' ? 4.2 : 4.6,
+      inkWidth: look === 'bold_comic' || look === 'vivid_ink' ? 5.4 : look === 'storybook' ? 4.2 : 4.6,
       build: { slim: 0.84, average: 1, broad: 1.18, round: 1.24 }[spec.build] || 1,
       headScale: { child: 1.28, teen: 1.1, adult: 1, elder: 1 }[spec.age] || 1,
       dna,
@@ -159,6 +159,7 @@
       lean: st.run ? 0.12 : st.walk ? 0.04 : 0,
       speaking: !!st.lips, lips: st.lips,
       seat: st.seat ? false : undefined, seatHeight: st.seat ? st.seat / HUMAN_K : undefined,
+      bulk: st.bulk, regions: !!st.regions,
     };
     if (st.held) acting.drawHandProp = (k) => drawHeld(k, st, [0, 0]);
     else if (st.poseName === 'phone' && !st.walk) acting.drawHandProp = (k) => P.props.draw(k, { kind: 'phone', color: '#333333', accent: '#7fc4e8' }, 0, 14, 52, { t: st.t, on: 1 });
@@ -323,7 +324,8 @@
   function stickman(g, spec, st) {
     const j = st.j, t = st.t, ink = P.look.inkColor;
     const S = spec.stick || STICK_DEFAULT, F = STICKS[S.style] || STICKS.bean, D = spec.dna || {};
-    const W = F.limb * S.limb;
+    const bulk = st.bulk || 1;
+    const W = F.limb * S.limb * bulk;
     const o = { ink: S.style === 'doodle' ? 3.5 : 4.5 };
     const stroke = (pts, color) => {
       let q = pts;
@@ -368,7 +370,7 @@
     g.save(); g.translate(hipX, hipY); g.rotate(lean);
     const breathe = Math.sin(t * 2.2 + spec.phase) * 1.5;
     const top = -120 * F.torso * S.torso + breathe;
-    const bw = ({ slim: 20, average: 26, broad: 34, round: 36 }[spec.build] || 26) * F.bw * S.width;
+    const bw = ({ slim: 20, average: 26, broad: 34, round: 36 }[spec.build] || 26) * F.bw * S.width * bulk;
     const L = 55 * F.arm * S.arm;
     const arm = (sd) => {
       let a = sd > 0 ? j.aR : j.aL, e = sd > 0 ? j.eR : j.eL;
@@ -574,18 +576,23 @@
     const lift = isHuman ? st.air : st.air + st.j.lift;
     g.save();
     g.translate(x, y);
-    g.fillStyle = 'rgba(20,10,30,0.22)';
-    g.beginPath(); g.ellipse(0, 0, 80 * scale * (1 - Math.min(0.5, (lift + (isHuman ? st.j.lift : 0)) / 300)), 16 * scale, 0, 0, 7); g.fill();
+    if (!st.noShadow) {
+      g.fillStyle = 'rgba(20,10,30,0.22)';
+      g.beginPath(); g.ellipse(0, 0, 80 * scale * (1 - Math.min(0.5, (lift + (isHuman ? st.j.lift : 0)) / 300)), 16 * scale, 0, 0, 7); g.fill();
+    }
     const sq = isHuman ? 0 : st.squash || 0;
     if (!isHuman) g.translate(0, -lift * scale);
-    g.scale(scale * k * st.facing * (1 + sq), scale * k * (1 - sq));
+    const wide = !isHuman && !stick && st.bulk ? st.bulk : 1;
+    g.scale(scale * k * wide * st.facing * (1 + sq), scale * k * (1 - sq));
     st.rigK = k;
     const fn = stick ? stickman : spec.kind === 'robot' ? robot : isHuman ? human : creature;
     const a = fn(g, spec, st);
     g.restore();
     const off = isHuman ? 0 : lift;
-    const w = (p) => [x + p[0] * k * scale * st.facing, y + (p[1] * k - off) * scale];
-    return { hand: w(a.hand), head: w(a.head), top: y + (a.top * k - off) * scale };
+    const w = (p) => [x + p[0] * k * wide * scale * st.facing, y + (p[1] * k - off) * scale];
+    const res = { hand: w(a.hand), head: w(a.head), top: y + (a.top * k - off) * scale };
+    if (a.regions) res.regions = Object.fromEntries(Object.entries(a.regions).map(([n, p]) => [n, w(p)]));
+    return res;
   }
 
   P.characters = { draw, height: (spec) => (spec.kind === 'human' ? 420 : spec.kind === 'robot' ? 400 : 280) };

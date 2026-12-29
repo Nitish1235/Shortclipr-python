@@ -29,13 +29,15 @@ def prompt_text() -> str:
 class RuleBook:
     """Per-film state for the enforced rules."""
 
-    def __init__(self) -> None:
+    def __init__(self, fmt: str = "") -> None:
         self.used: dict[str, int] = {}
         self.last_move: str | None = None
+        pacing = VOCAB["formats"].get(fmt, {}).get("pacing") or {}
+        self.rare = {**RARE, "snap_zoom": pacing.get("snap_zooms", RARE["snap_zoom"])}
 
     def _allow(self, key: str) -> bool:
         n = self.used.get(key, 0)
-        if n >= RARE[key]:
+        if n >= self.rare[key]:
             return False
         self.used[key] = n + 1
         return True
@@ -49,10 +51,10 @@ class RuleBook:
             move = "follow"
         elif labelled and move in ("snap_zoom", "orbit", "pan_left", "pan_right"):
             move = "hold"
-        if move == "snap_zoom" and self.used.get(move, 0) >= RARE[move]:
+        if move == "snap_zoom" and self.used.get(move, 0) >= self.rare[move]:
             move = "push_in"
         if move == self.last_move and move not in ("follow", "hold"):
-            options = [m for m in rule["moves"] if m != move and m != "follow" and (m not in RARE or self.used.get(m, 0) < RARE[m])]
+            options = [m for m in rule["moves"] if m != move and m != "follow" and (m not in RARE or self.used.get(m, 0) < self.rare[m])]
             move = options[0] if options else ("drift" if move != "drift" else "push_in")
         if move in RARE:
             self._allow(move)
