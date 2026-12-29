@@ -404,11 +404,15 @@ def validate_concept(data: Any, options: dict) -> tuple[dict, list[str]]:
     chosen = concepts[idx]
     fmt = options["format"] if options["format"] != "auto" else c.enum(chosen.get("format"), VOCAB["formats"], "story", "concept.format")
     look = options["look"] if options["look"] != "auto" else c.enum(chosen.get("look"), VOCAB["looks"], "storybook", "concept.look")
+    from .rules import TECHNIQUES, default_technique
+    raw_tech = chosen.get("visual_technique") or data.get("visual_technique")
+    tech = c.enum(raw_tech, TECHNIQUES, default_technique(fmt, look), "concept.visual_technique", required=False) if raw_tech else default_technique(fmt, look)
     story_mode = choose_story_mode(options, chosen, c, fmt)
     structure = VOCAB["formats"][fmt]["structure"]
     out = {
         "format": fmt,
         "look": look,
+        "visual_technique": tech,
         "story": _s(options.get("story"), 20).lower() or "auto",
         "story_mode": story_mode,
         "title": _s(chosen.get("title"), 90, "Untitled"),
@@ -483,6 +487,20 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
             "personality": _s(raw.get("personality"), 160),
             "voice": _s(raw.get("voice"), 60),
         }
+        raw_id = _dict(raw.get("identity"))
+        if raw_id:
+            feats = [_s(x, 80) for x in _list(raw_id.get("distinctive_features"))[:4] if _s(x, 80)]
+            keep = [_s(x, 80) for x in _list(raw_id.get("must_keep"))[:4] if _s(x, 80)]
+            archetype = _s(raw_id.get("archetype"), 60)
+            silhouette = _s(raw_id.get("silhouette"), 100)
+            member["identity"] = {
+                "archetype": archetype,
+                "silhouette": silhouette,
+                "distinctive_features": feats,
+                "must_keep": keep,
+            }
+            if archetype and not keep and not feats:
+                c.issue(f"{w}.identity: '{archetype}' needs distinctive_features or must_keep details")
         cast.append(member)
     # An empty cast is valid when the props carry the film.
 
@@ -636,10 +654,15 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
     elif sum(motif in b["props"] for b in beats) < 2:
         c.issue(f"motif.prop: '{motif}' should appear in at least two beats")
 
+    from .rules import TECHNIQUES, default_technique
+    raw_tech = data.get("visual_technique") or concept.get("visual_technique")
+    visual_technique = c.enum(raw_tech, TECHNIQUES, default_technique(fmt, concept["look"]), "visual_technique", required=False) if raw_tech else default_technique(fmt, concept["look"])
+
     story = {
         "title": _s(data.get("title"), 90, concept["title"]),
         "format": fmt,
         "look": concept["look"],
+        "visual_technique": visual_technique,
         "story_mode": mode,
         "logline": concept["logline"],
         "arc": {k: concept.get(k, "") for k in ("hook", "stakes", "turn", "payoff")},
@@ -767,7 +790,7 @@ def staging_issues(story: dict, c: Checker) -> None:
 
 
 def validate_script(data: Any, duration: int, concept: dict) -> tuple[list[dict], list[str]]:
-    """The writer's free narrative, which the director later maps onto beats."""
+    """The writer's beat-by-beat narrative, which the director later maps onto shots."""
     c = Checker()
     scenes = []
     for raw in _list(_dict(data).get("scenes"))[:8]:
@@ -775,7 +798,14 @@ def validate_script(data: Any, duration: int, concept: dict) -> tuple[list[dict]
         text = raw.get("text")
         text = "\n".join(" ".join(x.split()) for x in str(text).splitlines() if x.strip())[:2400] if isinstance(text, str) else ""
         if text:
-            scenes.append({"place": _s(raw.get("place"), 80), "text": text, "change": _s(raw.get("change"), 200)})
+            entry = {"place": _s(raw.get("place"), 80), "text": text, "change": _s(raw.get("change"), 200)}
+            for key, limit in (("speaker", 60), ("delivery", 100), ("visual_objective", 200)):
+                val = _s(raw.get(key), limit)
+                if val:
+                    entry[key] = val
+            if raw.get("pause_after") is not None:
+                entry["pause_after"] = int(_num(raw.get("pause_after"), 0, 900, 180))
+            scenes.append(entry)
     if len(scenes) < 2:
         c.issue("scenes: write the story across at least two scenes")
     words = sum(count_words(s["text"]) for s in scenes)

@@ -11,7 +11,42 @@ from . import VOCAB
 
 RULES = VOCAB["rules"]
 ROLES = RULES["roles"]
+TECHNIQUES = VOCAB.get("visual_techniques", {})
 RARE = {"snap_zoom": 2, "dutch": 1}
+
+
+def technique_info(key: str | None) -> dict:
+    """Return the construction spec for a visual technique key."""
+    return TECHNIQUES.get(key or "") or TECHNIQUES.get("cinematic_illustrated") or {}
+
+
+def default_technique(fmt: str, look: str) -> str:
+    """Choose a compatible visual technique from format and look when none is given."""
+    if fmt == "how_it_works":
+        return "exploded_view"
+    if fmt == "what_if":
+        return "cross_section"
+    if fmt == "comparison":
+        return "comic_panel" if look in ("bold_comic", "vivid_ink", "stickman") else "motion_poster"
+    if fmt == "parallel":
+        return "multiplane_depth"
+    if look == "paper_cut":
+        return "layered_paper_cutout"
+    if look == "noir":
+        return "silhouette_theatre"
+    if look == "bold_comic":
+        return "comic_panel"
+    if look == "flat_modern":
+        return "isometric"
+    return "cinematic_illustrated"
+
+
+def technique_prompt_text() -> str:
+    rows = [
+        f"- {k}: {v['label']} — {v['construction']} (layers: {v['layer_count']}, depth: {v['camera_depth']}, motion: {v['motion_style']})"
+        for k, v in TECHNIQUES.items()
+    ]
+    return "\n".join(rows)
 
 
 def role_rule(role: str) -> dict:

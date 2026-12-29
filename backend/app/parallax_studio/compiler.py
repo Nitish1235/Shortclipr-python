@@ -14,7 +14,17 @@ from typing import Any
 from . import ENGINE, VOCAB
 from .audio import material_sound
 from .rules import RuleBook, reaction_to, separate_colors, stagger
-from .picture import ROLE_POSES, ROLE_PROPS, named, repeated_pictures, same_camera, verbs_in
+from .picture import (
+    ROLE_POSES,
+    ROLE_PROPS,
+    identity_issues,
+    named,
+    occlusion_issues,
+    repeated_pictures,
+    same_camera,
+    technique_issues,
+    verbs_in,
+)
 from .schema import covers_change, norm_word, tokenize
 
 SIZES = {"9:16": (1080, 1920), "1:1": (1080, 1080), "16:9": (1920, 1080)}
@@ -412,7 +422,10 @@ class Compiler:
             st = self.state[eid] = {"x": x, "y": y, "s": s, "set": set_id, "facing": facing, "visible": not hidden,
                                     "held": None, "holder": None, "lift": lift, "on": 0, "scale": 1.0, "pose": "idle", "emotion": "neutral"}
             if eid in self.C:
-                self.actors[eid] = {"x": x, "y": y, "s": s, "facing": facing, "visible": not hidden, "pose": "idle", "emotion": "neutral", "events": []}
+                actor = {"x": x, "y": y, "s": s, "facing": facing, "visible": not hidden, "pose": "idle", "emotion": "neutral", "events": []}
+                if self.C[eid].get("identity"):
+                    actor["identity"] = self.C[eid]["identity"]
+                self.actors[eid] = actor
             else:
                 self.objects[eid] = {"x": x, "y": y, "s": s, "visible": not hidden, "lift": lift, "on": 0, "fill": 0.3,
                                      "order": -1 if self.P[eid]["cls"] in ("furniture", "large") else 1, "events": []}
@@ -1201,7 +1214,7 @@ class Compiler:
         film = {
             "engine": ENGINE, "version": 1, "title": self.story["title"], "format": self.story["format"],
             "width": self.W, "height": self.H, "fps": FPS, "duration": self.duration, "seed": self.seed,
-            "look": self.story["look"], "palette": self.story["palette"], "world": self.world,
+            "look": self.story["look"], "visual_technique": self.story.get("visual_technique"), "palette": self.story["palette"], "world": self.world,
             "sets": [{k: s[k] for k in ("id", "kind", "time", "weather", "tint")} for s in self.story["sets"]],
             "cast": self.cast, "props": self.props, "actors": self.actors, "objects": self.objects,
             "shots": self.shots, "effects": self.effects, "labels": self.labels,
@@ -1548,6 +1561,9 @@ def check_film(film: dict, problems: list[str], fixes: list[str]) -> dict:
         if not 0.05 * film["width"] <= sx <= 0.95 * film["width"]:
             issues.append(f"focus {f} leaves the frame at {sh['start']}s")
     issues += repeated_pictures(film)
+    issues += occlusion_issues(film)
+    issues += identity_issues(film)
+    issues += technique_issues(film, VOCAB)
     return {"issues": issues, "fixes": fixes, "score": max(0, 100 - 8 * len(issues))}
 
 

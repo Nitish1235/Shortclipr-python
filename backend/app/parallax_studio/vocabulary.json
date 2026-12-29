@@ -1121,5 +1121,190 @@
       "weak": "smaller and dimmed",
       "broken": "broken apart"
     }
+  },
+  "visual_techniques": {
+    "layered_paper_cutout": {
+      "label": "Layered paper-cutout",
+      "construction": "Stacked flat cut-paper planes with crisp offset drop shadows, visible edge thickness, and minimal perspective distortion.",
+      "layer_count": 5,
+      "camera_depth": "shallow",
+      "lighting_default": "soft",
+      "world_default": "open",
+      "layout_default": "single",
+      "compatible_looks": [
+        "paper_cut",
+        "storybook",
+        "flat_modern"
+      ],
+      "motion_style": "stepped_slide"
+    },
+    "miniature_diorama": {
+      "label": "2.5D miniature diorama",
+      "construction": "Boxed tabletop stage with strong foreground framing, tight focal depth, and warm practical lighting on physical miniature props.",
+      "layer_count": 4,
+      "camera_depth": "deep",
+      "lighting_default": "contrast",
+      "world_default": "open",
+      "layout_default": "single",
+      "compatible_looks": [
+        "storybook",
+        "paper_cut",
+        "vivid_ink"
+      ],
+      "motion_style": "dolly_tilt"
+    },
+    "isometric": {
+      "label": "Isometric environment",
+      "construction": "Elevated angled view with parallel receding edges, clear grid-like staging, and distinct modular structures.",
+      "layer_count": 4,
+      "camera_depth": "medium",
+      "lighting_default": "soft",
+      "world_default": "open",
+      "layout_default": "single",
+      "compatible_looks": [
+        "flat_modern",
+        "vivid_ink",
+        "bold_comic"
+      ],
+      "motion_style": "smooth_pan"
+    },
+    "popup_book": {
+      "label": "Pop-up book animation",
+      "construction": "Flat ground plane with vertical hinged paper flaps and props that fold or spring upward as the scene opens.",
+      "layer_count": 4,
+      "camera_depth": "medium",
+      "lighting_default": "soft",
+      "world_default": "open",
+      "layout_default": "single",
+      "compatible_looks": [
+        "paper_cut",
+        "storybook"
+      ],
+      "motion_style": "spring_fold"
+    },
+    "silhouette_theatre": {
+      "label": "Silhouette theatre",
+      "construction": "High-contrast dark foreground shapes against luminous backlit atmospheric layers with crisp readable silhouettes.",
+      "layer_count": 4,
+      "camera_depth": "medium",
+      "lighting_default": "glow",
+      "world_default": "open",
+      "layout_default": "single",
+      "compatible_looks": [
+        "noir",
+        "storybook",
+        "paper_cut"
+      ],
+      "motion_style": "gliding_shadow"
+    },
+    "cinematic_illustrated": {
+      "label": "Cinematic illustrated storytelling",
+      "construction": "Painterly multi-plane staging with atmospheric haze, rim lighting, foreground framing elements, and expressive camera moves.",
+      "layer_count": 5,
+      "camera_depth": "deep",
+      "lighting_default": "contrast",
+      "world_default": "open",
+      "layout_default": "single",
+      "compatible_looks": [
+        "storybook",
+        "vivid_ink",
+        "noir",
+        "bold_comic"
+      ],
+      "motion_style": "cinematic_dolly"
+    },
+    "comic_panel": {
+      "label": "Comic-book panel animation",
+      "construction": "Bold inked borders, split-panel pacing, punchy graphic contrast, exaggerated poses, and dynamic snap framing.",
+      "layer_count": 3,
+      "camera_depth": "shallow",
+      "lighting_default": "contrast",
+      "world_default": "open",
+      "layout_default": "split",
+      "compatible_looks": [
+        "bold_comic",
+        "vivid_ink",
+        "stickman"
+      ],
+      "motion_style": "snappy_punch"
+    },
+    "exploded_view": {
+      "label": "Exploded-view technical animation",
+      "construction": "Separated layered parts floating along clear visual axes with clean callout tags and step-by-step mechanical focus.",
+      "layer_count": 4,
+      "camera_depth": "medium",
+      "lighting_default": "soft",
+      "world_default": "open",
+      "layout_default": "single",
+      "compatible_looks": [
+        "flat_modern",
+        "vivid_ink"
+      ],
+      "motion_style": "precision_slide"
+    },
+    "cross_section": {
+      "label": "Cross-section and cutaway animation",
+      "construction": "Sliced ground or object shell revealing interior chambers, tunnels, layers, or working mechanisms as the story reaches them.",
+      "layer_count": 5,
+      "camera_depth": "medium",
+      "lighting_default": "contrast",
+      "world_default": "section",
+      "layout_default": "single",
+      "compatible_looks": [
+        "flat_modern",
+        "vivid_ink",
+        "storybook",
+        "bold_comic"
+      ],
+      "motion_style": "reveal_track"
+    },
+    "multiplane_depth": {
+      "label": "Depth-based multiplane animation",
+      "construction": "Strongly separated foreground, midground, and far background planes with pronounced parallax shift on camera travel.",
+      "layer_count": 6,
+      "camera_depth": "deep",
+      "lighting_default": "glow",
+      "world_default": "open",
+      "layout_default": "single",
+      "compatible_looks": [
+        "storybook",
+        "noir",
+        "vivid_ink",
+        "flat_modern"
+      ],
+      "motion_style": "parallax_glide"
+    },
+    "motion_poster": {
+      "label": "Motion-poster animation",
+      "construction": "Bold graphic focal composition with locked hero framing, subtle layered drift, kinetic highlights, and strong figure-ground contrast.",
+      "layer_count": 3,
+      "camera_depth": "shallow",
+      "lighting_default": "contrast",
+      "world_default": "open",
+      "layout_default": "single",
+      "compatible_looks": [
+        "bold_comic",
+        "vivid_ink",
+        "noir",
+        "flat_modern"
+      ],
+      "motion_style": "subtle_kinetic"
+    },
+    "mixed_media_collage": {
+      "label": "Mixed-media collage",
+      "construction": "Layered torn-edge cutouts, contrasting graphic textures, overlapping accents, and energetic staggered transitions.",
+      "layer_count": 5,
+      "camera_depth": "shallow",
+      "lighting_default": "contrast",
+      "world_default": "open",
+      "layout_default": "single",
+      "compatible_looks": [
+        "paper_cut",
+        "bold_comic",
+        "flat_modern",
+        "vivid_ink"
+      ],
+      "motion_style": "staggered_cut"
+    }
   }
 }

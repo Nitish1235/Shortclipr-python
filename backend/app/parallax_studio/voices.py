@@ -111,12 +111,14 @@ def narration_payload(story: dict, casting: dict) -> dict:
             vid = casting["characters"].get(sp, single) if sp else single
             who = sp or "narrator"
         nxt = story["beats"][i + 1].get("role") if i + 1 < len(story["beats"]) else None
+        raw_pause = b.get("pause_after_ms") if b.get("pause_after_ms") is not None else b.get("pause_after")
+        pause = int(max(0, min(900, float(raw_pause)))) if isinstance(raw_pause, (int, float)) and not isinstance(raw_pause, bool) else _beat_pause(b.get("role") or "", nxt)
         segments.append({
             "speaker": who,
             "voice_id": vid,
             "text": b["narration"],
             "speed": _beat_speed(b.get("role") or ""),
-            "pause_after_ms": _beat_pause(b.get("role") or "", nxt),
+            "pause_after_ms": pause,
             "beat_index": i,
         })
     if story.get("story_mode", "narrative") == "narrative":

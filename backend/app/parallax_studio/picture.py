@@ -216,3 +216,110 @@ def repeated_pictures(film: dict) -> list[str]:
                 break
         recent.append((sh_key, sh, states))
     return out
+
+
+_PROP_BOX = {"tiny": (42, 42), "handheld": (68, 68), "medium": (130, 120), "large": (230, 210), "furniture": (260, 170)}
+_CHAR_BOX = (118, 380)
+
+
+def actor_bounds(track: dict, st: dict) -> tuple[float, float, float, float, float]:
+    """Approximate world-space bounding box (x0, y0, x1, y1, depth) for a character."""
+    scale = float(track.get("scale", 1.0))
+    w, h = _CHAR_BOX[0] * scale, _CHAR_BOX[1] * scale
+    x = float(st["x"])
+    y_bottom = float(st["y"]) - float(st.get("lift", 0))
+    return (x - w / 2, y_bottom - h, x + w / 2, y_bottom, float(st["y"]))
+
+
+def prop_bounds(track: dict, st: dict) -> tuple[float, float, float, float, float]:
+    """Approximate world-space bounding box (x0, y0, x1, y1, depth) for a prop."""
+    bw, bh = _PROP_BOX.get(str(track.get("size") or "medium"), (120, 120))
+    scale = float(track.get("scale", 1.0)) * (1.0 + 0.12 * int(st.get("scale", 0)))
+    w, h = bw * max(0.35, scale), bh * max(0.35, scale)
+    x = float(st["x"])
+    y_bottom = float(st["y"]) - float(st.get("lift", 0))
+    return (x - w / 2, y_bottom - h, x + w / 2, y_bottom, float(st["y"]))
+
+
+def _overlap_ratio(inner: tuple[float, float, float, float, float],
+                   outer: tuple[float, float, float, float, float]) -> float:
+    ix0, iy0, ix1, iy1 = max(inner[0], outer[0]), max(inner[1], outer[1]), min(inner[2], outer[2]), min(inner[3], outer[3])
+    if ix1 <= ix0 or iy1 <= iy0:
+        return 0.0
+    area = max(1.0, (inner[2] - inner[0]) * (inner[3] - inner[1]))
+    return ((ix1 - ix0) * (iy1 - iy0)) / area
+
+
+def occlusion_issues(film: dict) -> list[str]:
+    """Flag unintentional foreground prop occlusion and broken holder links."""
+    out: list[str] = []
+    seen: set[tuple] = set()
+    actors = film.get("actors") or {}
+    objects = film.get("objects") or {}
+    for sh in film.get("shots") or []:
+        t = (sh["start"] + sh["end"]) / 2
+        focus = sh.get("focus")
+        vis_actors = {}
+        for aid in sh.get("cast") or []:
+            tr = actors.get(aid)
+            if not tr:
+                continue
+            st = state_at(tr, t)
+            if st["vis"]:
+                vis_actors[aid] = actor_bounds(tr, st)
+        for pid in sh.get("props") or []:
+            ptr = objects.get(pid)
+            if not ptr:
+                continue
+            pst = state_at(ptr, t)
+            if not pst["vis"]:
+                continue
+            holder = pst.get("held")
+            if holder:
+                if isinstance(holder, str) and holder not in actors:
+                    key = ("holder", pid, holder)
+                    if key not in seen:
+                        seen.add(key)
+                        out.append(f"prop '{pid}' is attached to missing holder '{holder}'")
+                continue
+            # Unheld foreground prop hiding a visible focus character
+            pbox = prop_bounds(ptr, pst)
+            for aid, abox in vis_actors.items():
+                if focus not in (aid, "all"):
+                    continue
+                if pbox[4] > abox[4] + 15:  # strictly closer to camera
+                    ratio = _overlap_ratio(abox, pbox)
+                    if ratio > 0.45:
+                        key = ("occ", sh.get("beat"), pid, aid)
+                        if key not in seen:
+                            seen.add(key)
+                            out.append(f"beat {sh.get('beat')}: foreground prop '{pid}' obscures {round(ratio * 100)}% of '{aid}'")
+    return out
+
+
+def technique_issues(film: dict, vocab: dict | None = None) -> list[str]:
+    """Check visual_technique compatibility against vocabulary.json."""
+    tech = film.get("visual_technique")
+    if not tech:
+        return []
+    table = (vocab or {}).get("visual_techniques") or {}
+    if tech not in table:
+        return [f"visual_technique: '{tech}' is not supported by the runtime"]
+    spec = table[tech]
+    look = film.get("look")
+    compat = spec.get("compatible_looks") or []
+    if look and compat and look not in compat:
+        return [f"visual_technique '{tech}' is not ideal for look '{look}' (compatible: {', '.join(compat)})"]
+    return []
+
+
+def identity_issues(film: dict) -> list[str]:
+    """Verify character identity specs remain complete before rendering."""
+    out: list[str] = []
+    for aid, tr in (film.get("actors") or {}).items():
+        ident = tr.get("identity")
+        if not ident:
+            continue
+        if ident.get("archetype") and not (ident.get("distinctive_features") or ident.get("must_keep")):
+            out.append(f"actor '{aid}' identity '{ident['archetype']}' is missing distinctive_features/must_keep")
+    return out

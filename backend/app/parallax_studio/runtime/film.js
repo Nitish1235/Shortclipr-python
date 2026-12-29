@@ -16,7 +16,8 @@
   function layerTransform(film, cam, z) {
     const { width: W, world } = film;
     const base = world.base;
-    const dolly = 1 - 1 / cam.zoom;
+    const depthGain = (film.technique && film.technique.depthGain) || 1;
+    const dolly = (1 - 1 / cam.zoom) * depthGain;
     const dist = Math.max(0.15, z - dolly);
     const s = z / dist;
     const k = base * s;
@@ -553,6 +554,9 @@
     P.vocab = vocab;
     const look = vocab.looks[film.look] || vocab.looks.storybook;
     P.look = { ...look, name: film.look, inkColor: film.look === 'noir' ? '#0c0c12' : '#2a1f2d', paper: !!look.paper };
+    const techSpec = (vocab.visual_techniques && film.visual_technique && vocab.visual_techniques[film.visual_technique]) || null;
+    const depthGain = techSpec ? (techSpec.camera_depth === 'deep' ? 1.35 : techSpec.camera_depth === 'shallow' ? 0.55 : 1.0) : 1.0;
+    film.technique = techSpec ? { ...techSpec, name: film.visual_technique, depthGain } : { name: 'cinematic_illustrated', depthGain: 1.0 };
     film.castById = Object.fromEntries(film.cast.map((c) => [c.id, c]));
     film.propsById = Object.fromEntries(film.props.map((p) => [p.id, p]));
     film.setsById = Object.fromEntries(film.sets.map((s) => [s.id, s]));
@@ -570,6 +574,25 @@
       for (let i = 0; i < img.data.length; i += 4) { const v = R() * 255; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255 * look.grain; }
       ng.putImageData(img, 0, 0);
       fg.fillStyle = fg.createPattern(n, 'repeat'); fg.fillRect(0, 0, W, H);
+    }
+    // Technique-specific static framing treatments.
+    const tName = film.technique && film.technique.name;
+    if (tName === 'comic_panel' || tName === 'motion_poster') {
+      const pad = Math.round(Math.min(W, H) * 0.022);
+      fg.strokeStyle = tName === 'comic_panel' ? 'rgba(18,14,22,0.92)' : 'rgba(255,255,255,0.22)';
+      fg.lineWidth = Math.max(4, pad * (tName === 'comic_panel' ? 0.55 : 0.25));
+      fg.strokeRect(pad, pad, W - pad * 2, H - pad * 2);
+    } else if (tName === 'miniature_diorama') {
+      const top = fg.createLinearGradient(0, 0, 0, H * 0.22);
+      top.addColorStop(0, 'rgba(10,8,18,0.42)'); top.addColorStop(1, 'rgba(10,8,18,0)');
+      fg.fillStyle = top; fg.fillRect(0, 0, W, H * 0.22);
+      const bot = fg.createLinearGradient(0, H * 0.78, 0, H);
+      bot.addColorStop(0, 'rgba(10,8,18,0)'); bot.addColorStop(1, 'rgba(10,8,18,0.48)');
+      fg.fillStyle = bot; fg.fillRect(0, H * 0.78, W, H * 0.22);
+    } else if (tName === 'silhouette_theatre') {
+      const sil = fg.createRadialGradient(W / 2, H * 0.48, Math.min(W, H) * 0.22, W / 2, H * 0.5, Math.hypot(W, H) * 0.55);
+      sil.addColorStop(0, 'rgba(0,0,0,0)'); sil.addColorStop(1, 'rgba(4,4,10,0.42)');
+      fg.fillStyle = sil; fg.fillRect(0, 0, W, H);
     }
     film.finish = fin;
     if (film.compose) P.compose.prepare(film);

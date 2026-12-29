@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 
 from . import VOCAB
-from .rules import RULES, prompt_text
+from .rules import RULES, prompt_text, technique_prompt_text
 from .schema import beat_budget, word_budget
 
 PROMPT_VERSION = "parallax-12"
@@ -193,6 +193,8 @@ Formats:
 {fmt_text}
 Looks: {", ".join(looks)}{look_text}
 Choose "stickman" only when the brief asks for stick figures or a simple comic style.
+Visual techniques (choose one actual 2.5D construction approach that best fits the topic and look):
+{technique_prompt_text()}
 {_story_choice(options)}
 
 A strong concept:
@@ -216,7 +218,7 @@ TOPIC
 Choose the concept whose opening makes the next line necessary. Prefer specific over generic.
 
 Return:
-{{"concepts":[{{"title":"...","format":"...","look":"...","story_mode":"narrative","logline":"one sentence","hook":"the opening image and line","stakes":"what is wanted or unknown","turn":"the moment things change","payoff":"the closing image","motif":"the object and what it stands for","tone":"a few words"}}],"chosen":0,"why":"one sentence"}}"""
+{{"concepts":[{{"title":"...","format":"...","look":"...","visual_technique":"cinematic_illustrated","story_mode":"narrative","logline":"one sentence","hook":"the opening image and line","stakes":"what is wanted or unknown","turn":"the moment things change","payoff":"the closing image","motif":"the object and what it stands for","tone":"a few words"}}],"chosen":0,"why":"one sentence"}}"""
     user = f"Brief: {brief}\nDuration: {duration} seconds\nAspect ratio: {aspect}\nNarration language: {language}"
     if flavour:
         user += f"\nSuggestion for variety, only where it suits the brief: {flavour}"
@@ -228,28 +230,41 @@ def writer_prompt(brief: str, duration: int, language: str, concept: dict) -> tu
     fmt = VOCAB["formats"][concept["format"]]
     wlo, whi = word_budget(duration, concept["format"], mode)
     count = 2 if duration <= 16 else 3 if duration <= 35 else 4
-    form = ("Write it as an exchange between characters, each line prefixed by the speaker's name and a colon."
-            if mode == "dialogue" else "Write it as one continuous narrator voiceover with natural, varied sentences.")
+    if mode == "dialogue":
+        mode_guide = """DIALOGUE RULES (characters speak; no narrator)
+- Write as a natural exchange between characters, each line prefixed by the speaker's name and a colon.
+- No unnecessary exposition, no repetitive character names, and no unnatural introductions.
+- Give each character a distinct speaking style and attitude.
+- Use hesitation, short reactions, interruptions, and pauses where natural—do not write every line as a textbook sentence.
+- Vary sentence length naturally. Never let characters explain things they already know.
+- Every line must advance the conflict, reveal personality, or trigger an emotional reaction."""
+    else:
+        mode_guide = """NARRATION RULES (one narrator tells the story)
+- Write as one continuous narrator voiceover with natural, varied sentences meant to be heard aloud.
+- For educational/explainer topics: open on a surprising fact, question, or contradiction; explain complex ideas simply with concrete examples; build curiosity between steps; end with a memorable takeaway.
+- For fictional/story topics: create atmosphere and tension; do NOT describe movements the visuals already show—add what the viewer cannot see (stakes, secret, motive, irony, contrast).
+- Do not insert character dialogue or quoted speech in narrative mode."""
     system = f"""{BASE}
 
 STAGE 1b — WRITER
-Write the story itself before anyone plans shots. Ignore staging and assets; think only about what happens and how it sounds.
+Write a beat-by-beat script that is engaging to hear, easy to understand, and gives the renderer something meaningful to show in every beat. Ignore assets and coordinates; focus on story, sound, and visual purpose.
 
 FORMAT: {fmt['label']}
+Structure: {" → ".join(fmt['structure'])}
 {fmt['guidance']}
 Tone: {concept.get("tone") or "whatever suits the brief"}
 
-- {form}
-- Tell it across {count} or {count + 1} scenes. Each scene happens somewhere and ends on a change that forces the next scene.
-- Someone or something wants something concrete. Let the listener feel what it costs.
-- Include one surprise the listener did not predict, and let the feeling shift at least once.
-- Open in the middle of the action with an unanswered question. Do not answer it until the payoff.
-- Link events by cause and consequence. No filler, no greetings, no "and then".
-- Use concrete nouns and physical verbs that could be seen.
-- End by answering the opening, with the motif returning in a changed state.
+{mode_guide}
+
+STORY RULES
+- Write across {count} to {count + 2} scenes/beats. Each beat introduces new information, conflict, escalation, or payoff—no filler, no greetings, no "and then".
+- Open immediately on a curiosity gap, surprising statement, conflict, or question. Do not answer it until the payoff.
+- Link beats by cause and consequence ("but" / "so"). Include one surprise or reversal and at least one emotional shift.
+- End with a satisfying payoff that echoes the opening motif in a changed state.
+- Use concrete nouns and physical verbs that the 2.5D engine can actually show.
 - {wlo} to {whi} spoken words in total, in {language}.
 
-Return: {{"scenes":[{{"place":"a few words","text":"the spoken words of this scene","change":"what visibly changes"}}]}}"""
+Return: {{"scenes":[{{"place":"a few words","speaker":"narrator or character name","text":"exact spoken words","delivery":"vocal/emotional direction","visual_objective":"what the viewer should see","change":"what visibly changes","pause_after":200}}]}}"""
     shown = {k: v for k, v in concept.items() if k not in ("brief", "seed", "look")}
     return system, f"Brief: {brief}\nDuration: {duration} seconds\nConcept: {_dump(shown)}"
 
@@ -383,6 +398,8 @@ SCRIPT RULES
 WORLD RULES
 - Ids are short lowercase words with underscores and are unique across cast and props.
 {cast_rules}
+- Cast identity: every character must carry an "identity" object with "archetype" (exact recognisable role/species, e.g. "Santa Claus", "village baker", "stray fox"), "silhouette" (distinctive body shape/proportions), "distinctive_features" (up to 4 recognisable visual traits), and "must_keep" (up to 4 details that must never change across shots). Do not flatten iconic or named characters into generic humans.
+- Visual technique: keep "visual_technique" set to "{concept.get('visual_technique') or 'cinematic_illustrated'}" and choose sets, composition blocks, and lighting that execute its construction rules.
 - Sets: 1 to 5 places. Use more than one place when the story travels, and return to a place with a different time, weather or cast. Stage the place the story names. Open water is "sea", not a street or a dry room. A shore is "beach"; a dock or port is "harbor".
 {beat_cast_rule}
 - Props: 3 to 14 objects. Prefer library kinds. Use kind "custom" for an important object the library lacks (at most 5), and give it a size and a precise description.
@@ -415,9 +432,9 @@ props.kind by size:
 - custom: any object; set size to one of {_opts('prop_sizes')}
 
 Return:
-{{"title":"...","story_mode":"{mode}","palette":{{"primary":"#rrggbb","accent":"#rrggbb","secondary":"#rrggbb"}},"music":"...","music_shift":null,{stick_field}{narrator_field}
+{{"title":"...","story_mode":"{mode}","visual_technique":"{concept.get('visual_technique') or 'cinematic_illustrated'}","palette":{{"primary":"#rrggbb","accent":"#rrggbb","secondary":"#rrggbb"}},"music":"...","music_shift":null,{stick_field}{narrator_field}
 {comp_field}"motif":{{"prop":"prop_id","meaning":"..."}},
-"cast":[{{"id":"maya","name":"Maya","kind":"human","species":null,"age":"adult","build":"average","skin":"#rrggbb","hair":"#rrggbb","hair_style":"bob","outfit":"jacket","shirt":"#rrggbb","pants":"#rrggbb","accent":"#rrggbb","accessory":"none","face_shape":"oval","eyes":"round",{voice_field}"personality":"..."}}],
+"cast":[{{"id":"maya","name":"Maya","kind":"human","species":null,"age":"adult","build":"average","skin":"#rrggbb","hair":"#rrggbb","hair_style":"bob","outfit":"jacket","shirt":"#rrggbb","pants":"#rrggbb","accent":"#rrggbb","accessory":"none","face_shape":"oval","eyes":"round",{voice_field}"personality":"...","identity":{{"archetype":"field chemist","silhouette":"lean upright with neat bob","distinctive_features":["round glasses","teal jacket"],"must_keep":["teal jacket","bob haircut"]}}}}],
 "sets":[{{"id":"lab","kind":"lab","time":"day","weather":"clear","tint":"#rrggbb","description":"..."}}],
 "props":[{{"id":"flask","name":"Flask","kind":"flask","size":"handheld","color":"#rrggbb","accent":"#rrggbb","description":"..."}}],
 "beats":[{{"role":"hook","narration":"...","set":"lab","cast":["maya"],"props":["flask"],"speaker":{"null" if mode != "dialogue" else '"maya"'},"intent":"what visibly changes in this beat","change":{{"subject":"maya","action":"pick_up","target":"flask"}},"stage":{{"keyword":"one word from the line"}}}}]}}"""
@@ -441,10 +458,13 @@ You did not write this script. Read it as a first-time viewer and judge it stric
 Score each from 0 to 10. A 7 is good; a 9 is rare.
 {rubric}
 - engagement: does it feel like a story with personality and a surprise, rather than a list of events?
+- natural_speech: does every line sound like a real human speaking (varied rhythm, no robotic exposition, no unnatural intros)?
+- emotional_progression: does the feeling shift meaningfully across beats?
+- visual_compatibility: can every spoken beat be shown clearly with the current 2.5D characters, sets, and props?
 
 Set "rewrite_story" to true only when the story itself is dull, confusing or has no real arc, so that better lines cannot save it.
 
-Return: {{"scores":{{"hook":0,"clarity":0,"pacing":0,"causality":0,"specificity":0,"payoff":0,"accuracy":0,"engagement":0}},"problems":["the line numbers and what is wrong"],"rewrite_story":false,"problem":""}}"""
+Return: {{"scores":{{"hook":0,"clarity":0,"pacing":0,"causality":0,"specificity":0,"payoff":0,"accuracy":0,"engagement":0,"natural_speech":0,"emotional_progression":0,"visual_compatibility":0}},"problems":["the line numbers and what is wrong"],"rewrite_story":false,"problem":""}}"""
     return critic, user
 
 
@@ -480,9 +500,10 @@ Judge the lines on these, from 0 to 10:
 
 Rewrite rules:
 - Keep each line tied to the same set, characters, props and staged change, so the visuals still match. Do not bring in an object that beat does not show. You may change what the line says about the risk, the want, or the consequence.
-- If the hook answers itself, or a middle line only describes the scene, rewrite that line.
+- If the hook answers itself, or a middle line only describes the scene on screen, rewrite that line to add stakes, tension, or hidden context.
 - Keep the opening question alive until the payoff. The second line must not resolve it.
-- Make the turn a short line.
+- Make dialogue sound conversational—remove stiff exposition, repetitive names, and textbook phrasing; vary sentence length naturally.
+- Make the turn land cleanly with a tight line and room for the reaction.
 - The ending must bring back a word or the motif from the opening.
 - If the brief already named a scene, keep those subjects and that place. If the brief was thin, keep the invented plot and make the lines plainer.
 - One clear moment per line. No packed literary phrasing.
