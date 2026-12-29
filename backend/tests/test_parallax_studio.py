@@ -668,12 +668,16 @@ def test_dialogue_rejects_narrative_tags():
         "He is talking to Bolt about the seed.",
         "She is talking, and the can is low.",
         "They are talking, and the can is low.",
+        "He's talking to Bolt about the seed.",
+        "They're talking, and the can is low.",
+        "Maya is talking to Bolt about the seed.",
         "He said that the field is still wet.",
         "She said the last water is gone.",
         "Maya said the seed became a tree.",
         "Bolt, he says the valley is green.",
         "She replies that the seed is gone.",
         "Maya walks to the table and picks up the seed.",
+        "Maya: walks to the table.",
         "(whispering) The can is almost empty.",
         "Meanwhile the narrator watches the seed fade.",
     ]
@@ -701,3 +705,43 @@ def test_dialogue_rejects_narrative_tags():
     editor, _ = prompts.editor_prompt("brief", 20, "English", clean)
     assert "he is talking" in director and "she said" in director
     assert "he is talking" in editor
+
+
+def test_dialogue_keeps_ordinary_spoken_lines():
+    locked, _ = validate_concept(CONCEPT, {**OPTS, "story": "dialogue"})
+    spoken_lines = [
+        "The seed is fading, and nothing is left.",
+        "Maya look at the wet field.",
+        "Maya and Bolt, the can is low.",
+        "Did she say the can is low?",
+        "Did Maya say the can is low?",
+        "Can we see the river from here?",
+        "Hold the camera, Bolt, and wait.",
+        "Bolt: I can water it, but the can is low.",
+    ]
+    for line in spoken_lines:
+        raw = dialogue_raw()
+        raw["beats"][1]["narration"] = line
+        story, issues = validate_story(raw, locked, 20)
+        assert issues == [], (line, issues)
+        assert story["story_mode"] == "dialogue"
+
+    named = dialogue_raw()
+    named["cast"][0]["name"] = "Will"
+    named["cast"][1]["name"] = "May"
+    for line in ("I will say the truth to May.", "You may say no to Will now."):
+        raw = {**named, "cast": [dict(named["cast"][0]), dict(named["cast"][1])], "beats": [dict(b) for b in named["beats"]]}
+        raw["beats"][1]["narration"] = line
+        _, issues = validate_story(raw, locked, 20)
+        assert issues == [], (line, issues)
+    reported = {**named, "cast": [dict(named["cast"][0]), dict(named["cast"][1])], "beats": [dict(b) for b in named["beats"]]}
+    reported["beats"][1]["narration"] = "Will said the last seed is gone."
+    _, report_issues = validate_story(reported, locked, 20)
+    assert any("dialogue cannot report what someone said" in issue for issue in report_issues)
+
+    auto, _ = validate_concept({**CONCEPT, "concepts": [{**CONCEPT["concepts"][0], "story_mode": "dialogue"}, CONCEPT["concepts"][1]]}, OPTS)
+    solo = _one_speaker_raw()
+    solo["beats"][1]["narration"] = "Maya said the last seed was fading."
+    fallen, fallen_issues = validate_story(solo, auto, 20)
+    assert fallen["story_mode"] == "narrative"
+    assert not any("dialogue cannot" in issue for issue in fallen_issues)

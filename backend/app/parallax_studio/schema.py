@@ -207,7 +207,7 @@ def choose_story_mode(options: dict, chosen: dict, checker: Checker | None = Non
     return "narrative"
 
 
-def mode_issues(mode: str, beats: list[dict], cast: list[dict], c: Checker) -> None:
+def mode_issues(mode: str, beats: list[dict], cast: list[dict], c: Checker, speech: bool = True) -> None:
     speakers = [b.get("speaker") for b in beats]
     spoken = [s for s in speakers if s]
     silent = [s for s in speakers if not s]
@@ -223,50 +223,86 @@ def mode_issues(mode: str, beats: list[dict], cast: list[dict], c: Checker) -> N
         c.issue("cast: character dialogue needs at least two characters who can speak to each other")
     if len(set(spoken)) < 2:
         c.issue("script: character dialogue needs at least two characters speaking to each other")
-    dialogue_speech_issues(beats, cast, c)
+    if speech:
+        dialogue_speech_issues(beats, cast, c)
 
 
-_SPEECH_VERBS = r"said|says|say|replied|replies|reply|asked|asks|answered|answers|whispered|whispers|shouted|shouts|told|tells"
-_TALKING = re.compile(r"(?i)\b(he|she|they|someone)\s+(is|are|'s|'re)\s+talking\b")
-_REPORTS = re.compile(rf"(?i)\b(he|she|they)\s+({_SPEECH_VERBS})\b")
-_NARRATOR = re.compile(r"(?i)\b(narrator|voiceover|voice-over|meanwhile|in this scene|we see|the camera)\b")
+_REPORT_VERBS = r"said|says|replied|replies|asked|asks|answered|answers|whispered|whispers|shouted|shouts|told|tells"
+_TALKING = re.compile(r"(?i)\b(?:he|she|they|someone)(?:\s+(?:is|are)|['’]s|['’]re)\s+talking\b")
+_REPORTS = re.compile(rf"(?i)\b(?:he|she|they)\s+(?:{_REPORT_VERBS})\b")
+_NARRATOR = re.compile(
+    r"(?i)(?:\b(?:narrator|voiceover|voice-over)\b|\bin this scene\b|^meanwhile\b|^we see\b|\bthe camera\s+(?:pans|cuts|shows|zooms|drifts|moves|follows|tilts)\b)"
+)
 _STAGE = re.compile(r"(?i)(\[[^\]]+\]|\([^)]*\)|\*[^*]+\*|stage direction)")
-_SCENE = re.compile(r"(?i)^(the|a|an)\s+\w+.*\b(is|are|was|were)\s+\w+ing\b")
+_ACTION = re.compile(
+    r"(?i)^(?:walks|runs|picks|holds|turns|looks|goes|comes|stands|sits|starts|begins|nods|smiles|points|takes|puts|opens|closes)\b"
+)
+_MODAL_NAMES = {"will", "may", "can", "must", "shall", "might", "would", "could", "should"}
 
 
-def raw_dialogue_issues(index: int, raw: Any, c: Checker) -> None:
-    """Flag stage directions before cleaning strips brackets, parentheses, and asterisks."""
+def _cast_names(cast: list[dict]) -> list[str]:
+    return [m.get("name") or "" for m in cast if m.get("name")]
+
+
+def _name_alt(names: list[str], flags: str = "") -> str:
+    ordered = sorted({n for n in names if n}, key=len, reverse=True)
+    return "|".join(re.escape(n) for n in ordered)
+
+
+def _reports_speech(line: str, names: list[str]) -> bool:
+    if _REPORTS.search(line):
+        return True
+    for name in names:
+        verb = rf"\s+(?:{_REPORT_VERBS})\b"
+        if name.lower() in _MODAL_NAMES:
+            pattern = rf"\b{re.escape(name)}{verb}"
+        else:
+            pattern = rf"(?i)\b{re.escape(name)}{verb}"
+        if re.search(pattern, line):
+            return True
+    return False
+
+
+def _narrates_action(line: str, names: list[str]) -> bool:
+    alt = _name_alt(names)
+    if not alt:
+        return False
+    if re.search(rf"(?i)\b(?:{alt})(?:\s+is|['’]s)\s+talking\b", line):
+        return True
+    if re.match(rf"(?i)^(?:{alt})\s+(?:is|was|are|were)\s+\w+ing\b", line):
+        return True
+    return bool(re.match(rf"(?i)^(?:{alt})\s+(?:walks|runs|picks|holds|turns|looks|goes|comes|stands|sits|starts|begins|nods|smiles|points|takes|puts|opens|closes)\b", line))
+
+
+def raw_dialogue_issues(index: int, raw: Any, c: Checker, names: list[str] | None = None) -> None:
+    """Flag stage directions before cleaning strips labels, brackets, and asterisks."""
     text = _s(raw, 400)
-    if text and _STAGE.search(text):
-        c.issue(f"beats[{index}].narration: dialogue cannot include a stage direction or scene description")
+    if not text:
+        return
+    where = f"beats[{index}].narration"
+    if _STAGE.search(text):
+        c.issue(f"{where}: dialogue cannot include a stage direction or scene description")
+        return
+    alt = _name_alt(names or [])
+    labeled = re.match(rf"(?i)^(?:{alt})\s*:\s*(.+)$", text) if alt else None
+    if labeled and (_ACTION.search(labeled.group(1)) or _narrates_action(labeled.group(1), names or [])):
+        c.issue(f"{where}: dialogue cannot include a stage direction or scene description")
 
 
 def dialogue_speech_issues(beats: list[dict], cast: list[dict], c: Checker) -> None:
     """Reject dialogue lines that narrate the scene instead of speaking it."""
-    names = [m.get("name") or m.get("id") or "" for m in cast if m.get("name") or m.get("id")]
-    name_report = None
-    name_action = None
-    cleaned = [re.escape(n) for n in names]
-    if cleaned:
-        joined = "|".join(cleaned)
-        name_report = re.compile(rf"(?i)\b({joined})\s+({_SPEECH_VERBS})\b")
-        name_action = re.compile(rf"(?i)^({joined})\s+(?!said\b|says\b|is talking\b)[a-z]+")
+    names = _cast_names(cast)
     for i, beat in enumerate(beats):
         line = beat.get("narration") or ""
         where = f"beats[{i}].narration"
-        addressed = bool(re.match(r"(?i)^[^\W\d][\w']*\s*,", line))
-        if _TALKING.search(line):
+        if _TALKING.search(line) or (names and re.search(rf"(?i)\b(?:{_name_alt(names)})(?:\s+is|['’]s)\s+talking\b", line)):
             c.issue(f"{where}: dialogue cannot narrate that someone is talking; write the spoken words")
-        elif _REPORTS.search(line) or (name_report and name_report.search(line)):
+        elif _reports_speech(line, names):
             c.issue(f"{where}: dialogue cannot report what someone said; let that character speak")
         elif _NARRATOR.search(line):
             c.issue(f"{where}: dialogue cannot use narrator framing")
-        elif _STAGE.search(line):
+        elif _STAGE.search(line) or _narrates_action(line, names):
             c.issue(f"{where}: dialogue cannot include a stage direction or scene description")
-        elif name_action and name_action.search(line) and not addressed:
-            c.issue(f"{where}: dialogue cannot describe the speaker; write the spoken words")
-        elif _SCENE.search(line) and not re.search(r"(?i)\b(i|you|we|me|us|my|your)\b", line):
-            c.issue(f"{where}: dialogue cannot describe the scene; write what the character says")
 
 
 def dialogue_locked(concept: dict | None) -> bool:
@@ -446,11 +482,13 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
     names = _names(cast)
     by_name = {_id(m["name"], ""): m["id"] for m in cast}
     beats = []
-    dialogue_script = story_mode_of(concept) == "dialogue"
+    dialogue_script = story_mode_of(concept) == "dialogue" and not (
+        len(cast) < 2 and not dialogue_locked(concept)
+    )
     for i, raw in enumerate(_list(data.get("beats"))[:30]):
         raw = _dict(raw)
         if dialogue_script:
-            raw_dialogue_issues(i, raw.get("narration"), c)
+            raw_dialogue_issues(i, raw.get("narration"), c, names)
         text = clean_narration(raw.get("narration"), names)
         if not text:
             c.issue(f"beats[{i}].narration: missing")
@@ -515,7 +553,8 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
     declared = data.get("story_mode")
     if declared not in (None, "") and story_mode_of({"story_mode": declared}) != mode:
         c.issue(f"story_mode: this film is {mode}; do not switch modes")
-    mode_issues(mode, beats, cast, c)
+    falls_back = mode == "dialogue" and len(cast) < 2 and not dialogue_locked(concept)
+    mode_issues(mode, beats, cast, c, speech=not falls_back)
     mode = enforce_story_mode(mode, beats, cast, locked=dialogue_locked(concept))
     script_issues([b["narration"] for b in beats], c, beats, motif_hint, fmt)
 
@@ -558,7 +597,7 @@ def apply_edit(story: dict, data: Any, duration: int) -> tuple[dict, list[str]]:
     names = _names(story["cast"])
     if story_mode_of(story) == "dialogue":
         for i, line in enumerate(lines):
-            raw_dialogue_issues(i, line, c)
+            raw_dialogue_issues(i, line, c, list(names))
     new = [clean_narration(x, names) for x in lines]
     if any(not x for x in new):
         c.issue("narration: every line must have text")
