@@ -12,7 +12,7 @@
         "payoff",
         "ending"
       ],
-      "guidance": "Tell one small story with a clear want, an obstacle and a change. Show the want with a physical object or place. Each beat changes the situation. The ending echoes the opening image, changed."
+      "guidance": "Open on an unexpected moment, secret, or physical want that raises a question viewers need answered. Give the character a concrete obstacle or opposing desire so every beat creates tension and changes the situation. Build to a turn that surprises yet feels earned in hindsight, and close by echoing the opening image transformed. Narration adds what the picture alone cannot show—stakes, motive, or irony—never plain play-by-play of what the character is doing. When characters speak, let them talk around the object or secret with subtext instead of naming their feelings."
     },
     "explainer": {
       "label": "Explainer",
@@ -26,7 +26,7 @@
         "payoff",
         "ending"
       ],
-      "guidance": "Answer one surprising question. Turn each idea into a visible object, action or comparison. Use only well-established facts and say so plainly when something is uncertain. End with the one thing the viewer should remember."
+      "guidance": "Open with one surprising claim or paradox that makes the viewer curious how it works. Answer it step by step through clear cause and effect, turning each idea into a visible object, transformation, or comparison. Let the narration add the hidden reason or contrast behind what is shown instead of describing the drawing. Use only well-established facts, note uncertainty plainly, and end with the one concrete insight worth remembering."
     },
     "history": {
       "label": "History",
@@ -40,7 +40,7 @@
         "payoff",
         "ending"
       ],
-      "guidance": "Open on the most dramatic true moment, then show how it came about. Use real names, places and dates only when they are well established. Close on why it still matters."
+      "guidance": "Open on the most dramatic or unexpected true moment, raising a clear question about how it happened. Trace the real causes, stakes, and human decisions that escalated to that turning point, keeping each beat physically grounded in the same era and world. Narration should carry the tension, irony, and stakes behind the events—never just narrate what the figure is holding or walking past. Use real names, places, and dates only when well established, and close on why it still matters."
     },
     "motivation": {
       "label": "Motivation",
@@ -54,7 +54,7 @@
         "payoff",
         "ending"
       ],
-      "guidance": "Follow one person through a concrete struggle. Use specific actions over slogans. The payoff is a visible change in that person."
+      "guidance": "Open inside a sharp moment of doubt, failure, or quiet cost so viewers feel the stakes immediately. Follow one person through specific, visible actions and a real setback—never slogans or lecturing. Narration reveals the inner pressure, doubt, or quiet shift that the picture alone cannot show, while the visuals prove the effort. End on a concrete, visible change that answers the opening."
     },
     "promo": {
       "label": "Promo",
@@ -67,7 +67,7 @@
         "payoff",
         "ending"
       ],
-      "guidance": "Show the problem, then the product or idea solving it. Use only claims present in the brief. Never invent prices, statistics or testimonials. End with a short call to action."
+      "guidance": "Open on a specific, recognizable problem or frustration the viewer immediately feels. Show how the product or idea physically resolves it, contrasting the before and after clearly. Narration highlights the real payoff and tension—never generic hype or invented prices, stats, or testimonials. End with a short, direct call to action."
     },
     "transformation": {
       "label": "Transformation",
@@ -81,7 +81,7 @@
         "payoff",
         "ending"
       ],
-      "guidance": "Follow one subject through a challenge or a gradual change over time. Open on the starting state and the goal. Each beat jumps forward in time and shows the subject visibly changed. The turn is the hardest point or a setback. The payoff reveals the full result beside where it began.",
+      "guidance": "Open on the starting state, the goal, and a reason the viewer cares whether it succeeds. Jump forward through clear stages where the subject visibly changes and each beat raises the effort or cost. Make the turn a real setback or hardest moment before revealing the full result beside where it began. Keep narration focused on time, stakes, and contrast rather than describing each movement on screen.",
       "composition": {
         "layout": "single",
         "captions": "punch",
@@ -113,7 +113,7 @@
         "payoff",
         "ending"
       ],
-      "guidance": "Start from one what-if situation and chain consequences. Each beat names a problem and a physical fix, and that fix causes the next problem. The world visibly builds up or breaks down as the chain goes on. The turn is the worst escalation and the payoff is the state the chain finally settles into.",
+      "guidance": "Open on one bold what-if premise that creates immediate curiosity. Chain physical consequences where each beat shows a problem, a visible fix, and the new problem that fix creates—escalating the world logically until the breaking point. Narration explains why each chain reaction happens and what is at risk, while the visuals show the world building up or collapsing. End on the inevitable state the chain settles into.",
       "composition": {
         "layout": "single",
         "world": "section",
@@ -145,7 +145,7 @@
         "payoff",
         "ending"
       ],
-      "guidance": "Compare two options, conditions or choices side by side. Both sides share the same subject and change at the same moment, each in its own way. Cut from the outside view to the inside mechanism when that explains the difference. Use only well-established facts. End on what the difference means for the viewer.",
+      "guidance": "Open on the key question or surprising contrast between the two options. Keep the same subject on both sides and change them at the exact same moments so the viewer can see the difference instantly, cutting inside when the mechanism explains why. Narration interprets what the difference means and why it matters instead of reading labels aloud. Use only well-established facts and end with a clear takeaway.",
       "composition": {
         "layout": "split",
         "captions": "keyword",
@@ -175,7 +175,7 @@
         "payoff",
         "ending"
       ],
-      "guidance": "Show how one thing works from the outside in. Start on the whole object in use, then cut inside and walk through its parts in order, one visible step per beat. Highlight each part as it acts. Return to the whole object working at the end. Use only well-established facts.",
+      "guidance": "Open on the whole object doing something surprising or easy to take for granted, raising a clear question about what happens inside. Cut inside and walk through the mechanism in strict physical order—one cause-and-effect step per beat—highlighting each part as it acts. Narration explains *why* the step matters and what would fail without it, never just naming the part on screen. Return to the whole object working at the end using only well-established facts.",
       "composition": {
         "layout": "single",
         "captions": "lead_in",
@@ -204,7 +204,7 @@
         "payoff",
         "ending"
       ],
-      "guidance": "Tell two journeys at the same time in one shared world. Each character keeps to their own path and carries one identity. Actions on one path quietly shape the other. At the turn, a character crosses between the paths. The payoff brings both paths to the same moment.",
+      "guidance": "Open by linking two characters or forces in the same shared world with contrasting wants or stakes. Keep each on their own lane with a distinct identity, and make choices on one path quietly trigger consequences on the other. At the turn, bring them across into each other’s path so the hidden connection clicks. Narration highlights the contrast and dramatic irony between both sides without narrating obvious movement, and the payoff brings both journeys to the same moment.",
       "composition": {
         "layout": "lanes",
         "travel": "scroll",
