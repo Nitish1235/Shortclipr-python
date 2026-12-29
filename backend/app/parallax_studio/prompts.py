@@ -18,7 +18,7 @@ from . import VOCAB
 from .rules import RULES, prompt_text
 from .schema import beat_budget, word_budget
 
-PROMPT_VERSION = "parallax-9"
+PROMPT_VERSION = "parallax-10"
 
 
 def _opts(key: str) -> str:
@@ -70,6 +70,8 @@ def _mode_rules(mode: str) -> str:
 - Each line is that speaker's own words, addressed to someone else in the scene.
 - The exchange still tells a story: the want, the obstacle, the turn and the payoff move through what they say and do.
 - Do not write a narrator line, a scene description, or a line that reports what a character said.
+- Never write tags such as "he is talking", "she is talking", "he said that", "she said", "he says", or "she replies".
+- Do not speak a stage direction, and do not mix narrator framing into a character line.
 - Do not mix narration and dialogue."""
     return """STORYTELLING MODE: narrative
 - A narrator tells the whole story. Keep the existing narrator voiceover.
@@ -283,6 +285,7 @@ Rewrite rules:
 - Total length {wlo} to {whi} words in {language}.
 - {fmt['guidance']}
 - Keep the chosen storytelling mode. A narrative film stays narrator voiceover. A dialogue film stays characters talking to each other. Do not mix the two.
+- In dialogue mode, rewrite any line that narrates instead of speaking. Remove "he is talking", "she said", "he says", reported speech, stage directions, and narrator framing. Leave only the character's own words.
 - Keep each line in the same speaker's voice: a character's line stays that character speaking, and a narrator line stays the narrator.
 - Write for the ear and end every line with punctuation.
 - Keep lines that are already strong.

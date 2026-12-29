@@ -651,3 +651,53 @@ def test_auto_accepts_dialogue_aliases_and_locked_dialogue_stays_dialogue():
         raise AssertionError("locked dialogue should fail instead of becoming narration")
     except ParallaxPlanError as err:
         assert "Locked dialogue" in str(err)
+
+
+def test_dialogue_rejects_narrative_tags():
+    locked, _ = validate_concept(CONCEPT, {**OPTS, "story": "dialogue"})
+    clean, clean_issues = validate_story(dialogue_raw(), locked, 20)
+    assert clean_issues == []
+    assert clean["story_mode"] == "dialogue"
+    spoken = dialogue_raw()
+    spoken["beats"][1]["narration"] = "You said the can is low."
+    kept, kept_issues = validate_story(spoken, locked, 20)
+    assert kept_issues == []
+    assert kept["beats"][1]["narration"] == "You said the can is low."
+
+    bad_lines = [
+        "He is talking to Bolt about the seed.",
+        "She is talking, and the can is low.",
+        "They are talking, and the can is low.",
+        "He said that the field is still wet.",
+        "She said the last water is gone.",
+        "Maya said the seed became a tree.",
+        "Bolt, he says the valley is green.",
+        "She replies that the seed is gone.",
+        "Maya walks to the table and picks up the seed.",
+        "(whispering) The can is almost empty.",
+        "Meanwhile the narrator watches the seed fade.",
+    ]
+    for line in bad_lines:
+        raw = dialogue_raw()
+        raw["beats"][1]["narration"] = line
+        _, issues = validate_story(raw, locked, 20)
+        assert any("dialogue cannot" in issue for issue in issues), (line, issues)
+
+    edited, edit_issues = apply_edit(clean, {"narration": [
+        beat["narration"] if i else "He said that the seed is fading."
+        for i, beat in enumerate(clean["beats"])
+    ]}, 20)
+    assert any("dialogue cannot report what someone said" in issue for issue in edit_issues)
+    assert edited["story_mode"] == "dialogue"
+
+    narrative, _ = validate_concept(CONCEPT, OPTS)
+    told = story_raw()
+    told["beats"][1]["narration"] = "Maya said the last seed was fading."
+    story, issues = validate_story(told, narrative, 20)
+    assert story["story_mode"] == "narrative"
+    assert not any("dialogue cannot" in issue for issue in issues)
+
+    director, _ = prompts.director_prompt("Maya and Bolt argue over the last seed", 20, "9:16", "English", locked)
+    editor, _ = prompts.editor_prompt("brief", 20, "English", clean)
+    assert "he is talking" in director and "she said" in director
+    assert "he is talking" in editor

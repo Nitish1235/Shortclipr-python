@@ -223,6 +223,50 @@ def mode_issues(mode: str, beats: list[dict], cast: list[dict], c: Checker) -> N
         c.issue("cast: character dialogue needs at least two characters who can speak to each other")
     if len(set(spoken)) < 2:
         c.issue("script: character dialogue needs at least two characters speaking to each other")
+    dialogue_speech_issues(beats, cast, c)
+
+
+_SPEECH_VERBS = r"said|says|say|replied|replies|reply|asked|asks|answered|answers|whispered|whispers|shouted|shouts|told|tells"
+_TALKING = re.compile(r"(?i)\b(he|she|they|someone)\s+(is|are|'s|'re)\s+talking\b")
+_REPORTS = re.compile(rf"(?i)\b(he|she|they)\s+({_SPEECH_VERBS})\b")
+_NARRATOR = re.compile(r"(?i)\b(narrator|voiceover|voice-over|meanwhile|in this scene|we see|the camera)\b")
+_STAGE = re.compile(r"(?i)(\[[^\]]+\]|\([^)]*\)|\*[^*]+\*|stage direction)")
+_SCENE = re.compile(r"(?i)^(the|a|an)\s+\w+.*\b(is|are|was|were)\s+\w+ing\b")
+
+
+def raw_dialogue_issues(index: int, raw: Any, c: Checker) -> None:
+    """Flag stage directions before cleaning strips brackets, parentheses, and asterisks."""
+    text = _s(raw, 400)
+    if text and _STAGE.search(text):
+        c.issue(f"beats[{index}].narration: dialogue cannot include a stage direction or scene description")
+
+
+def dialogue_speech_issues(beats: list[dict], cast: list[dict], c: Checker) -> None:
+    """Reject dialogue lines that narrate the scene instead of speaking it."""
+    names = [m.get("name") or m.get("id") or "" for m in cast if m.get("name") or m.get("id")]
+    name_report = None
+    name_action = None
+    cleaned = [re.escape(n) for n in names]
+    if cleaned:
+        joined = "|".join(cleaned)
+        name_report = re.compile(rf"(?i)\b({joined})\s+({_SPEECH_VERBS})\b")
+        name_action = re.compile(rf"(?i)^({joined})\s+(?!said\b|says\b|is talking\b)[a-z]+")
+    for i, beat in enumerate(beats):
+        line = beat.get("narration") or ""
+        where = f"beats[{i}].narration"
+        addressed = bool(re.match(r"(?i)^[^\W\d][\w']*\s*,", line))
+        if _TALKING.search(line):
+            c.issue(f"{where}: dialogue cannot narrate that someone is talking; write the spoken words")
+        elif _REPORTS.search(line) or (name_report and name_report.search(line)):
+            c.issue(f"{where}: dialogue cannot report what someone said; let that character speak")
+        elif _NARRATOR.search(line):
+            c.issue(f"{where}: dialogue cannot use narrator framing")
+        elif _STAGE.search(line):
+            c.issue(f"{where}: dialogue cannot include a stage direction or scene description")
+        elif name_action and name_action.search(line) and not addressed:
+            c.issue(f"{where}: dialogue cannot describe the speaker; write the spoken words")
+        elif _SCENE.search(line) and not re.search(r"(?i)\b(i|you|we|me|us|my|your)\b", line):
+            c.issue(f"{where}: dialogue cannot describe the scene; write what the character says")
 
 
 def dialogue_locked(concept: dict | None) -> bool:
@@ -402,8 +446,11 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
     names = _names(cast)
     by_name = {_id(m["name"], ""): m["id"] for m in cast}
     beats = []
+    dialogue_script = story_mode_of(concept) == "dialogue"
     for i, raw in enumerate(_list(data.get("beats"))[:30]):
         raw = _dict(raw)
+        if dialogue_script:
+            raw_dialogue_issues(i, raw.get("narration"), c)
         text = clean_narration(raw.get("narration"), names)
         if not text:
             c.issue(f"beats[{i}].narration: missing")
@@ -509,6 +556,9 @@ def apply_edit(story: dict, data: Any, duration: int) -> tuple[dict, list[str]]:
         c.issue(f"narration: expected {len(story['beats'])} lines, got {len(lines)}")
         return story, c.issues
     names = _names(story["cast"])
+    if story_mode_of(story) == "dialogue":
+        for i, line in enumerate(lines):
+            raw_dialogue_issues(i, line, c)
     new = [clean_narration(x, names) for x in lines]
     if any(not x for x in new):
         c.issue("narration: every line must have text")

@@ -31,7 +31,7 @@ Each model stage is validated. Problems are sent back once for repair, and the r
 The frontend stores options in `visual_style`:
 `Parallax Studio|format:story|look:storybook|story:auto|captions:on|sound:on`.
 
-`story` is `auto`, `narrative` or `dialogue`. Auto keeps a narrator unless the story needs characters to talk to each other. A film never mixes the two modes.
+`story` is `auto`, `narrative` or `dialogue`. Auto keeps a narrator unless the story needs characters to talk to each other. A film never mixes the two modes. In dialogue mode every line is the character's own words. Tags such as "he is talking", "she said", reported speech, stage directions, and narrator framing are rejected and sent back for repair.
 
 The `stickman` look draws stick figures in outlined sets, glides the camera between shots in the same set and uses shorter, larger captions. Each film picks one of six stick figure styles (`stick_styles`), and every figure gets its own proportions, face, hair and clothing details.
 
