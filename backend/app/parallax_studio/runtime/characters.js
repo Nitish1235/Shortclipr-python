@@ -254,60 +254,171 @@
     return { hand: w(hand), head: w([0, hy]), top: hipY + hy - 90 };
   }
 
+  function drawBird(g, spec, st, fur, belly, t, j, lift, sq) {
+    const flap = Math.sin(t * (st.walk || st.air > 2 ? 18 : 5.5) + spec.phase) * (st.walk || st.air > 2 ? 0.65 : 0.16);
+    const hop = st.walk ? Math.abs(Math.sin(st.walkPhase)) * 18 : 0;
+    const by = -95 - hop;
+    const accent = spec.accent || '#f6a945';
+    g.save();
+    g.translate(0, -lift);
+    g.scale(1 / Math.sqrt(sq), sq);
+    g.rotate(j.lean * 0.45);
+    // Slender legs & 3-toe feet
+    for (const sd of [-1, 1]) {
+      const ph = st.walkPhase + (sd > 0 ? Math.PI : 0);
+      const fx = sd * 18 + (st.walk ? Math.sin(ph) * 14 : 0);
+      const fy = st.walk ? Math.max(0, Math.cos(ph)) * 8 : 0;
+      line(g, [fx * 0.7, by + 42, fx, -4 - fy], '#e8932c', 6);
+      line(g, [fx, -4 - fy, fx + 16, -2 - fy], '#e8932c', 5);
+      line(g, [fx, -4 - fy, fx - 12, -2 - fy], '#e8932c', 5);
+    }
+    // Tail feathers behind body
+    poly(g, [-48, by + 6, -124, by - 22, -112, by + 18, -50, by + 26], P.shade(fur, -0.22));
+    poly(g, [-52, by + 14, -118, by + 2, -98, by + 34, -44, by + 30], P.shade(accent, -0.1));
+    // Back wing
+    g.save();
+    g.translate(-6, by - 14);
+    g.rotate(-0.4 - flap * 0.75);
+    ell(g, -34, -14, 48, 22, P.shade(fur, -0.28), { rot: -0.2 });
+    g.restore();
+    // Tapered teardrop bird body
+    ell(g, 0, by + 4, 62, 46, fur, { rot: -0.18, shadeBox: [-62, by - 46, 124, 96] });
+    ell(g, 14, by + 22, 38, 26, belly, { rot: -0.12, ink: 0, paper: false });
+    // Distinct smaller head perched forward
+    const hx = 44, hy = by - 48;
+    g.save();
+    g.translate(hx, hy);
+    g.rotate(j.tilt + st.headTilt);
+    circ(g, 0, 0, 34, fur);
+    // Crest feather
+    poly(g, [-10, -30, -24, -52, 4, -32], accent);
+    // Sharp triangular beak
+    poly(g, [28, -4, 64, 4, 26, 16], '#f6a945');
+    line(g, [29, 5, 58, 5], P.shade('#f6a945', -0.35), 2);
+    // Expressive eye
+    const open = clamp(st.emo[2], 0.3, 1.35) * (1 - st.blink);
+    if (open < 0.15) line(g, [4, -8, 20, -8], P.look.inkColor, 3.5);
+    else {
+      circ(g, 12, -8, 9, '#ffffff', { ink: 2, paper: false });
+      circ(g, 14, -8, 5, '#1a1420', { ink: 0, paper: false });
+      circ(g, 15, -10, 2, '#ffffff', { ink: 0, paper: false });
+    }
+    g.restore();
+    // Front layered flapping wing
+    g.save();
+    g.translate(-10, by - 4);
+    g.rotate(0.18 + flap);
+    ell(g, -28, 10, 52, 24, P.shade(fur, -0.14), { rot: 0.16 });
+    line(g, [-64, 10, -14, 16], P.shade(accent, 0.1), 4);
+    line(g, [-54, 20, -12, 22], P.shade(fur, -0.32), 3);
+    g.restore();
+    g.restore();
+    return { hand: [40, (by - 10) * sq - lift], head: [hx, hy * sq - lift], top: (hy - 42) * sq - lift };
+  }
+
   function creature(g, spec, st) {
     const t = st.t, j = st.j;
     const c = spec.shirt;
     const sitW = j.seatW;
     const seat = st.seat || 60;
-    if (!st.seat) stool(g, seat, sitW, 90);
-    const lift = seat * sitW;
-    const sq = 1 + Math.sin(t * 3 + spec.phase) * 0.025 - (j.drop / 150) * 0.3 * (1 - sitW);
     const animal = spec.kind === 'animal';
     const sp = spec.species;
     const fur = animal ? spec.skin : c;
     const belly = P.shade(fur, 0.45);
+    const lift = seat * sitW;
+    const sq = 1 + Math.sin(t * 3 + spec.phase) * 0.025 - (j.drop / 150) * 0.3 * (1 - sitW);
+    if (animal && sp === 'bird') return drawBird(g, spec, st, fur, belly, t, j, lift, sq);
+    if (!st.seat) stool(g, seat, sitW, 90);
     g.save();
     g.translate(0, -lift);
     g.scale(1 / Math.sqrt(sq), sq);
     g.rotate(j.lean * 0.6);
-    const R = 110;
-    const by = -R - 20;
-    if (animal && sp !== 'bird') limb(g, [-R * 0.8, by + 40, -R * 1.3, by + 10 + Math.sin(t * 6) * 12, -R * 1.4, by - 40], P.shade(fur, -0.1), sp === 'fox' ? 34 : 16);
+    // Distinct per-species proportions (no more identical circles)
+    const PROPS = {
+      rabbit: { bw: 76, bh: 92, hw: 62, hh: 58, hy: -210, snout: 'short', ear: 'rabbit' },
+      fox:    { bw: 72, bh: 82, hw: 66, hh: 56, hy: -206, snout: 'long',  ear: 'pointed' },
+      cat:    { bw: 66, bh: 86, hw: 62, hh: 56, hy: -208, snout: 'short', ear: 'pointed' },
+      dog:    { bw: 82, bh: 88, hw: 68, hh: 62, hy: -212, snout: 'round', ear: 'floppy' },
+      bear:   { bw: 108, bh: 112, hw: 80, hh: 72, hy: -238, snout: 'round', ear: 'round' },
+      mouse:  { bw: 60, bh: 68, hw: 54, hh: 48, hy: -172, snout: 'long',  ear: 'mouse' },
+    };
+    const pr = (animal && PROPS[sp]) || { bw: 92, bh: 98, hw: 76, hh: 70, hy: -205, snout: null, ear: null };
+    const by = -pr.bh - 18;
+    // Tail matched to species
+    if (animal) {
+      const wag = Math.sin(t * (sp === 'dog' ? 11 : 5) + spec.phase) * 14;
+      if (sp === 'rabbit') circ(g, -pr.bw * 0.85, by + pr.bh * 0.45, 24, '#f4f2ee');
+      else if (sp === 'fox') {
+        limb(g, [-pr.bw * 0.72, by + 28, -pr.bw * 1.45, by + 10 + wag, -pr.bw * 1.55, by - 48 + wag * 0.5], fur, 38);
+        circ(g, -pr.bw * 1.55, by - 48 + wag * 0.5, 19, '#f6f2ea', { ink: 0, paper: false });
+      } else if (sp === 'mouse') limb(g, [-pr.bw * 0.7, by + 34, -pr.bw * 1.45, by + 44 + wag * 0.6, -pr.bw * 1.85, by + 12], '#e89ca8', 8);
+      else if (sp === 'cat') limb(g, [-pr.bw * 0.7, by + 32, -pr.bw * 1.32, by - 10 + wag, -pr.bw * 1.15, by - 78 + wag * 0.4], P.shade(fur, -0.1), 16);
+      else if (sp === 'dog') limb(g, [-pr.bw * 0.78, by + 22, -pr.bw * 1.25, by - 12 + wag, -pr.bw * 1.35, by - 46 + wag], P.shade(fur, -0.12), 18);
+      else if (sp === 'bear') circ(g, -pr.bw * 0.85, by + pr.bh * 0.4, 20, P.shade(fur, -0.15));
+    }
+    // Paws / feet
     for (const sd of [-1, 1]) {
       const ph = st.walkPhase + (sd > 0 ? Math.PI : 0);
-      ell(g, sd * 46 + (st.walk ? Math.sin(ph) * 20 : 0), -14 - (st.walk ? Math.max(0, Math.cos(ph)) * 12 : 0), 30, 16, animal && sp === 'bird' ? '#f6a945' : P.shade(fur, -0.2));
+      ell(g, sd * (pr.bw * 0.46) + (st.walk ? Math.sin(ph) * 20 : 0), -14 - (st.walk ? Math.max(0, Math.cos(ph)) * 12 : 0), sp === 'rabbit' ? 34 : sp === 'bear' ? 36 : 26, sp === 'bear' ? 20 : 15, P.shade(fur, -0.2));
     }
-    // ears
-    const earY = by - R * 0.75;
+    // Separate torso & belly
+    ell(g, 0, by, pr.bw, pr.bh, fur, { shadeBox: [-pr.bw, by - pr.bh, pr.bw * 2, pr.bh * 2] });
+    ell(g, 0, by + pr.bh * 0.28, pr.bw * 0.56, pr.bh * 0.55, belly, { ink: 0, paper: false });
+    if (animal) { rect(g, -pr.bw * 0.58, pr.hy + pr.hh * 0.76, pr.bw * 1.16, 13, 6, spec.accent); circ(g, 0, pr.hy + pr.hh * 0.76 + 18, 8, '#f2c14e'); }
+    const arm = (sd) => jointArm(g, sd, sd * pr.bw * 0.84, by - pr.bh * 0.12, 34, 28, st.j, P.shade(fur, -0.08), P.shade(fur, -0.12), sp === 'bear' ? 28 : 20, st, true);
+    // Distinct head + ears
+    const hx = st.headShift, hy = pr.hy;
+    g.save();
+    g.translate(0, hy + pr.hh * 0.4); g.rotate(j.tilt + st.headTilt); g.translate(0, -(hy + pr.hh * 0.4));
+    const earY = hy - pr.hh * 0.52;
     if (animal) {
       for (const sd of [-1, 1]) {
-        if (sp === 'rabbit') ell(g, sd * 40, earY - 70, 20, 70, fur, { rot: sd * 0.15 });
-        else if (sp === 'cat' || sp === 'fox') poly(g, [sd * 30, earY + 10, sd * 80, earY - 60, sd * 90, earY + 30], fur);
-        else if (sp === 'dog') ell(g, sd * 95, earY + 50, 24, 55, P.shade(fur, -0.25), { rot: sd * 0.3 });
-        else if (sp === 'bear' || sp === 'mouse') circ(g, sd * 75, earY + 5, sp === 'mouse' ? 44 : 30, fur);
+        if (pr.ear === 'rabbit') {
+          ell(g, sd * 28, earY - 58, 17, 62, fur, { rot: sd * 0.14 });
+          ell(g, sd * 28, earY - 54, 9, 44, '#f0a6b0', { rot: sd * 0.14, ink: 0, paper: false });
+        } else if (pr.ear === 'pointed') {
+          poly(g, [sd * 18, earY + 12, sd * 56, earY - 56, sd * 68, earY + 20], fur);
+          poly(g, [sd * 28, earY + 10, sd * 52, earY - 36, sd * 58, earY + 14], sp === 'fox' ? '#2c2220' : '#f0a6b0', { ink: 0, paper: false });
+        } else if (pr.ear === 'floppy') {
+          ell(g, sd * (pr.hw + 8), hy + 8, 22, 50, P.shade(fur, -0.25), { rot: sd * 0.25 });
+        } else if (pr.ear === 'mouse') {
+          circ(g, sd * 52, earY + 2, 38, fur);
+          circ(g, sd * 52, earY + 2, 24, '#f0a6b0', { ink: 0, paper: false });
+        } else if (pr.ear === 'round') {
+          circ(g, sd * 56, earY + 4, 24, fur);
+          circ(g, sd * 56, earY + 4, 12, P.shade(fur, -0.25), { ink: 0, paper: false });
+        }
       }
     } else {
       const v = spec.variant || 0;
-      if (v === 1) { line(g, [0, earY + 10, 0, earY - 60], P.shade(fur, -0.3), 7); circ(g, 0, earY - 66, 15, spec.accent); }
-      else if (v === 2) for (const sd of [-1, 1]) poly(g, [sd * 30, earY + 20, sd * 70, earY - 50, sd * 70, earY + 30], spec.accent);
-      else if (v === 3) for (const sd of [-1, 1]) ell(g, sd * 80, earY + 10, 26, 46, P.shade(fur, -0.15), { rot: sd * 0.6 });
-      else for (const sd of [-1, 1]) { line(g, [sd * 30, earY + 10, sd * 50, earY - 50], P.shade(fur, -0.3), 6); circ(g, sd * 50, earY - 54, 12, spec.accent); }
+      if (v === 1) { line(g, [0, earY + 10, 0, earY - 58], P.shade(fur, -0.3), 7); circ(g, 0, earY - 64, 14, spec.accent); }
+      else if (v === 2) for (const sd of [-1, 1]) poly(g, [sd * 24, earY + 16, sd * 62, earY - 46, sd * 62, earY + 26], spec.accent);
+      else if (v === 3) for (const sd of [-1, 1]) ell(g, sd * 68, earY + 10, 22, 42, P.shade(fur, -0.15), { rot: sd * 0.6 });
+      else for (const sd of [-1, 1]) { line(g, [sd * 24, earY + 10, sd * 44, earY - 48], P.shade(fur, -0.3), 6); circ(g, sd * 44, earY - 52, 11, spec.accent); }
     }
-    ell(g, 0, by, R, R * 1.05, fur, { shadeBox: [-R, by - R, R * 2, R * 2] });
-    ell(g, 0, by + 45, R * 0.6, R * 0.5, belly, { ink: 0, paper: false });
-    const arm = (sd) => jointArm(g, sd, sd * R * 0.86, by + 24, 34, 30, st.j, P.shade(fur, -0.08), P.shade(fur, -0.12), 24, st, true);
+    ell(g, hx, hy, pr.hw, pr.hh, fur, { shadeBox: [hx - pr.hw, hy - pr.hh, pr.hw * 2, pr.hh * 2] });
+    // Muzzle / snout for animals
+    if (pr.snout === 'long') {
+      poly(g, [hx - 18, hy + 8, hx + 18, hy + 8, hx, hy + 38], '#f8f0e4', { ink: 2, paper: false });
+      circ(g, hx, hy + 26, 7, '#221a1e', { ink: 0, paper: false });
+    } else if (pr.snout === 'round') {
+      ell(g, hx, hy + 18, pr.hw * 0.44, pr.hh * 0.34, belly, { ink: 0, paper: false });
+      ell(g, hx, hy + 10, 12, 8, '#221a1e', { ink: 0, paper: false });
+    } else if (pr.snout === 'short') {
+      ell(g, hx, hy + 16, pr.hw * 0.3, pr.hh * 0.22, belly, { ink: 0, paper: false });
+      poly(g, [hx - 7, hy + 8, hx + 7, hy + 8, hx, hy + 16], '#e88a96', { ink: 0, paper: false });
+    }
     const fspec = Object.assign({}, spec, { skin: fur, hair: P.shade(fur, -0.4) });
-    g.save(); g.translate(0, by); g.rotate(j.tilt + st.headTilt); g.translate(0, -by);
-    face(g, fspec, st.headShift, by - 30, 78, st, st.turn + (j.turn || 0));
+    face(g, fspec, hx, hy - 6, pr.hw * 0.78, st, st.turn + (j.turn || 0));
+    if (animal && (sp === 'cat' || sp === 'mouse' || sp === 'rabbit' || sp === 'fox')) {
+      for (const sd of [-1, 1]) for (const k of [-1, 1]) line(g, [hx + sd * 22, hy + 14 + k * 4, hx + sd * 62, hy + 12 + k * 10], P.shade(fur, -0.5), 2.2);
+    }
     g.restore();
-    if (animal && sp === 'bird') poly(g, [-14, by - 18, 14, by - 18, 0, by + 4], '#f6a945');
-    if (animal && sp !== 'bird') { rect(g, -60, by + 40, 120, 14, 7, spec.accent); circ(g, 0, by + 58, 9, '#f2c14e'); }
-    if (animal && (sp === 'cat' || sp === 'mouse' || sp === 'rabbit')) for (const sd of [-1, 1]) for (const k of [-1, 1]) line(g, [sd * 30, by - 10 + k * 4, sd * 70, by - 12 + k * 10], P.shade(fur, -0.5), 2.5);
-    if (!animal && (spec.variant || 0) % 2) for (const [sx, sy, sr] of [[-60, by - 70, 12], [62, by - 60, 9], [-70, by + 30, 8]]) circ(g, sx, sy, sr, P.shade(fur, -0.18), { ink: 0, paper: false });
+    if (!animal && (spec.variant || 0) % 2) for (const [sx, sy, sr] of [[-48, by - 46, 11], [50, by - 36, 8], [-54, by + 26, 7]]) circ(g, sx, sy, sr, P.shade(fur, -0.18), { ink: 0, paper: false });
     arm(-1);
     const hand = arm(1);
     g.restore();
-    return { hand: [hand[0] / Math.sqrt(sq), hand[1] * sq - lift], head: [0, (by - 30) * sq - lift], top: (by - R) * sq - lift };
+    return { hand: [hand[0] / Math.sqrt(sq), hand[1] * sq - lift], head: [hx, hy * sq - lift], top: (hy - pr.hh) * sq - lift };
   }
 
   // Stick figure families. Each film picks one family; each figure varies inside it.

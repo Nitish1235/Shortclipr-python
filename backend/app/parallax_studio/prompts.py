@@ -198,6 +198,8 @@ Visual techniques (choose one actual 2.5D construction approach that best fits t
 {_story_choice(options)}
 
 A strong concept:
+- goes beyond the literal prompt: think like a real viewer scrolling past — ask what surprising detail, hidden stakes, irony, or perspective would genuinely make someone stop and watch until the last second;
+- stays flexible to the topic: pick the visual approach, scale, and tone that fit the idea naturally rather than repeating a safe formula;
 - can be told in {duration} seconds with one idea;
 - opens on a striking, moving image in the first second, and that opening leaves a question or a risk unanswered;
 - has clear stakes: something the subject wants and could lose, or a question the viewer needs answered. The subject may be a character, an object, or a place;
@@ -375,6 +377,7 @@ Structure, in order: {" → ".join(fmt['structure'])}. The first beat is "hook" 
 
 SCRIPT RULES
 {length}
+- Separate frames over cramming: if an object, cutaway, or group does not fit cleanly inside one frame alongside everything else, do NOT shrink, distort, or push it off-screen — give it its own separate dedicated shot/frame (for example: wide frame for the place, then a clean separate close-up/insert frame for the oversized object).
 - Short-form 2.5D craft (follow how top visual storytellers pace a clip):
   - Visual reset every 2.5–3.5 seconds: each beat shifts at least two of scale, focus type (world / object / character), place/weather/time, prop state, or cutaway.
   - Contrast & consequence: turn abstract points into visible scale contrast (tiny vs huge), before/after states, or outside-to-inside cutaways instead of plain talking.
@@ -604,6 +607,7 @@ Plan coverage for each run of beats in the same set as one sequence. Use these p
 - Camera motion does not advance the story. Each beat must change the subject: the object moves, opens, grows, breaks, appears, or the character acts on it. A feeling or a new camera move is not enough.
 - Focus the character or object that changes in this beat. The next beat shows the next story moment, not the same pose with a new camera move.
 - Do not repeat the same size and focus within the next three shots. Use "all" for opening reveals, new-set establishing views, scale/weather shifts, and group moments so the environment carries its share of the story.
+- Frame fit rule: if an object, vehicle, creature, or group does not fit comfortably in the frame with the character, NEVER push it to the edge or clip it off-screen. Split the moment into two separate shots/frames (e.g., wide establishing frame for the world/scale, then a clean separate shot focused on the object or character).
 - Shot-scale rhythm (wide → medium → close/insert): alternate framing sizes so the film breathes and keeps retention. Never hold 3+ consecutive shots at the exact same shot size (e.g., medium → medium → medium).
 - Balance shot focus across the film: alternate between environment ("all"), key objects/props (insert or close-up on the changing object), and characters. Do not focus solely on characters for 3+ beats in a row when a prop, place, or cutaway can tell the beat better.
 - No shot may hold the same picture for more than 4 seconds. If a beat runs longer, cut to the next change.

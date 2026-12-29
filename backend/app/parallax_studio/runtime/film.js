@@ -57,9 +57,15 @@
       if (z !== 1) top = Math.max(-2900, Math.min(top, E.top - 80));
       if (z === 1) bottom = Math.min(1400, Math.max(bottom, E.bottom + 60));
     }
-    const c = makeCanvas(halfW * 2 * res, (bottom - top) * res);
+    // Cap offscreen cache dimensions so parallax layers stay crisp without lagging the renderer.
+    const rawW = halfW * 2 * res;
+    const rawH = (bottom - top) * res;
+    const texCap = 2048;
+    const fit = Math.min(1, texCap / Math.max(1, rawW, rawH));
+    const useRes = res * fit;
+    const c = makeCanvas(rawW * fit, rawH * fit);
     const g = c.getContext('2d');
-    g.setTransform(res, 0, 0, res, halfW * res, -top * res);
+    g.setTransform(useRes, 0, 0, useRes, halfW * useRes, -top * useRes);
     layer.draw(g);
     return { c, x: -halfW, y: top, w: halfW * 2, h: bottom - top };
   }
@@ -68,7 +74,7 @@
   function ensureSet(film, set) {
     if (film.paneOf) return ensureSet(film.paneOf, set);
     if (set.built) return set.built;
-    if (film.liveSets.length >= 2) {
+    if (film.liveSets.length >= 4) {
       const old = film.liveSets.shift();
       for (const L of old.built.layers) if (L.cache) { L.cache.c.width = 0; L.cache.c.height = 0; }
       old.built = null;
