@@ -8,7 +8,7 @@ from __future__ import annotations
 import random
 from functools import lru_cache
 
-from . import VOCAB
+from . import VOCAB, palette
 from .compiler import build_sticks, compile_film, seed_for
 from .schema import validate_choreography, validate_story
 
@@ -16,6 +16,11 @@ DURATION = 4
 AT = 1.5
 LINE = "Here is how this scene looks."
 SCALE = 0.25
+
+
+def _preset_colors(name: str) -> dict[str, str]:
+    preset = palette.system(name)
+    return {k: preset[k] for k in palette.KEYS}
 
 
 def _person(cid, **kw):
@@ -91,7 +96,7 @@ COMPOSED_FORMATS = {
         "props": [_prop("dumbbell", "dumbbell", "#6a7280", "#ff5a36"), _prop("clock", "clock", "#6fa8dc", "#ffae5c")],
         "blocking": [("kai", "center"), ("dumbbell", "right"), ("clock", "left")],
         "events": [("kai", "pose", "hands_on_hips"), ("kai", "feel", "determined")], "effect": None,
-        "composition": {"palette": "dusk_ember", "progression": {"target": "kai", "kind": "build"},
+        "composition": {"colors": _preset_colors("dusk_ember"), "progression": {"target": "kai", "kind": "build"},
                         "tracker": {"label": "Day", "start": 1, "max": 100}},
         "stage": {"progress": 0.7, "count": 62, "focus": {"target": "kai", "region": "arm", "style": "xray"}},
     },
@@ -101,7 +106,7 @@ COMPOSED_FORMATS = {
         "props": [_prop("hammer", "hammer", "#8a5a3a", "#ffcf33"), _prop("crate", "crate", "#b07a4a", "#ffcf33")],
         "blocking": [("ren", "left"), ("crate", "right"), ("hammer", "center")],
         "events": [("ren", "pose", "work"), ("ren", "feel", "determined")], "effect": None,
-        "composition": {"palette": "earth_cobalt", "world": {"kind": "section", "material": "earth", "chambers": [{"id": "bunker", "kind": "room"}]}},
+        "composition": {"colors": _preset_colors("earth_cobalt"), "world": {"kind": "section", "material": "earth", "chambers": [{"id": "bunker", "kind": "room"}]}},
         "stage": {"place": "bunker"},
     },
     "comparison": {
@@ -110,7 +115,7 @@ COMPOSED_FORMATS = {
         "props": [_prop("plant", "plant", "#4f9a55", "#ffd23f")],
         "blocking": [("ana", "left"), ("plant", "right")],
         "events": [("ana", "pose", "point"), ("ana", "feel", "happy")], "effect": None,
-        "composition": {"palette": "citrus_ink", "layout": "split",
+        "composition": {"colors": _preset_colors("citrus_ink"), "layout": "split",
                         "panes": [{"tag": "Sun", "color": "#ff6a3d"}, {"tag": "Rain", "color": "#3d8bff", "weather": "rain"}]},
         "stage": {"panes": [{"state": "strong", "caption": "Grows"}, {"state": "weak", "caption": "Wilts"}]},
     },
@@ -120,7 +125,7 @@ COMPOSED_FORMATS = {
         "props": [_prop("turbine", "robot_arm", "#ffb020", "#ff3d8b")],
         "blocking": [("ivi", "left"), ("turbine", "right")],
         "events": [("ivi", "pose", "present"), ("turbine", "activate", "")], "effect": None,
-        "composition": {"palette": "neon_grid", "lighting": "soft", "tags": [{"id": "turbine", "text": "Arm"}]},
+        "composition": {"colors": _preset_colors("neon_grid"), "lighting": "soft", "tags": [{"id": "turbine", "text": "Arm"}]},
         "stage": {"focus": {"target": "turbine", "style": "outline"}},
     },
     "parallel": {
@@ -129,7 +134,7 @@ COMPOSED_FORMATS = {
         "props": [_prop("lamp", "lamp", "#ffb347", "#ff6b4a")],
         "blocking": [("mo", "left"), ("ji", "left"), ("lamp", "right")],
         "events": [("mo", "pose", "wave"), ("ji", "pose", "point")], "effect": None, "stick": "bean",
-        "composition": {"palette": "midnight_gold", "layout": "lanes", "lanes": {"mo": "top", "ji": "bottom", "lamp": "top"}},
+        "composition": {"colors": _preset_colors("midnight_gold"), "layout": "lanes", "lanes": {"mo": "top", "ji": "bottom", "lamp": "top"}},
         "stage": {},
     },
 }

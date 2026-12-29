@@ -1,8 +1,8 @@
-"""Curated, topic-driven colour systems for Parallax Studio films.
+"""Colour helpers for Parallax Studio.
 
-A colour system has a background base, a light of the opposite temperature, a
-protagonist colour that stands out from the base and one focus accent that is
-reserved for the thing the viewer should watch.
+Films carry hex colours from the director model. `from_colors` assembles the
+renderer role map (base, light, hero, focus, and supporting roles) from those
+values. Preset tables in vocabulary.json remain for studio option previews only.
 """
 from __future__ import annotations
 
@@ -151,7 +151,42 @@ def repair(p: dict) -> dict:
     return p
 
 
+def _valid_hex(val: object) -> str | None:
+    if isinstance(val, str) and HEX.match(val):
+        return val.lower()
+    return None
+
+
+def from_colors(raw: dict | None, story_palette: dict | None = None) -> dict:
+    """Build the compose palette from model-supplied hex colours."""
+    raw = raw or {}
+    story = story_palette or {}
+    hero = _valid_hex(raw.get("hero")) or _valid_hex(story.get("primary"))
+    focus = _valid_hex(raw.get("focus")) or _valid_hex(story.get("accent"))
+    base = _valid_hex(raw.get("base")) or _valid_hex(story.get("secondary"))
+    if not hero and focus:
+        hero = from_hsv((hsv(focus)[0] + 0.5) % 1, 0.55, 0.75)
+    if not focus and hero:
+        focus = from_hsv((hsv(hero)[0] + 0.42) % 1, 0.72, 0.92)
+    if not base and hero:
+        bh, bs, bv = hsv(hero)
+        base = from_hsv(bh, min(bs, 0.5), max(0.22, bv * 0.35))
+    hero = hero or "#4a7fd4"
+    focus = focus or from_hsv((hsv(hero)[0] + 0.42) % 1, 0.72, 0.92)
+    base = base or from_hsv(hsv(hero)[0], 0.35, 0.28)
+    bh, bs, bv = hsv(base)
+    shade = _valid_hex(raw.get("shade")) or from_hsv(bh, min(1, bs + 0.1), bv * 0.45)
+    light = _valid_hex(raw.get("light")) or ("#8fd3ff" if warmth(base) > 0.1 else "#ffb35c")
+    secondary = _valid_hex(raw.get("secondary")) or mix(hero, base, 0.45)
+    scan = _valid_hex(raw.get("scan")) or mix(focus, light, 0.35)
+    out = {"base": base, "shade": shade, "light": light, "hero": hero, "focus": focus, "secondary": secondary, "scan": scan}
+    out["keyword"] = "#ffd23f" if luminance(focus) < 0.55 else focus
+    out["name"] = "custom"
+    return out
+
+
 def system(name: str, overrides: dict | None = None) -> dict:
+    """Load a vocabulary preset (preview art and tests only)."""
     preset = PALETTES.get(name) or PALETTES["dusk_ember"]
     out = {k: preset[k] for k in KEYS}
     for k, val in (overrides or {}).items():

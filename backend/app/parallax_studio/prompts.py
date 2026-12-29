@@ -56,16 +56,13 @@ def _ctable(group: str) -> str:
 
 def _composition_prompt(concept: dict, mode: str) -> str:
     pref = VOCAB["formats"][concept["format"]].get("composition") or {}
-    locked = concept.get("palette")
-    if locked:
-        p = VOCAB["palettes"][locked]
-        pal = f'Palette: use "{locked}" (base {p["base"]}, light {p["light"]}, hero {p["hero"]}, focus {p["focus"]}).'
-    else:
-        rows = "\n".join(f"  - {k}: base {p['base']}, light {p['light']}, hero {p['hero']}, focus {p['focus']}; suits {p['topics']}"
-                         for k, p in VOCAB["palettes"].items())
-        tip = f' Suggested for this film: "{concept["palette_hint"]}", unless another system clearly fits better.' if concept.get("palette_hint") else ""
-        pal = (f"Palette: choose \"palette\" from these systems by topic and mood.{tip}\n{rows}\n"
-               'Write it as "composition.palette". Optionally tune it with "colors": {"hero":"#rrggbb","focus":"#rrggbb"} when the topic needs a specific colour.')
+    pal = (
+        'Colours: in "composition.colors", write the film\'s actual palette as #rrggbb hex values that fit this topic, mood and look.\n'
+        '  Required roles: base (background / set tone), light (key light, opposite temperature to base), hero (protagonist / lead subject), '
+        'focus (accent for what the viewer should watch).\n'
+        '  Optional: shade (darker base), secondary (supporting accents), scan (x-ray / diagram highlights).\n'
+        '  Keep strong contrast between hero and base and between focus and hero so characters, props and captions stay readable.'
+    )
     if pref:
         blocks = ", ".join(pref.get("prefer", []))
         fmt_line = (f"This format uses these defaults unless the topic clearly needs otherwise: layout {pref.get('layout', 'single')}, "
@@ -253,7 +250,7 @@ Tone: {concept.get("tone") or "whatever suits the brief"}
 - {wlo} to {whi} spoken words in total, in {language}.
 
 Return: {{"scenes":[{{"place":"a few words","text":"the spoken words of this scene","change":"what visibly changes"}}]}}"""
-    shown = {k: v for k, v in concept.items() if k not in ("brief", "seed", "palette_hint", "look", "palette")}
+    shown = {k: v for k, v in concept.items() if k not in ("brief", "seed", "look")}
     return system, f"Brief: {brief}\nDuration: {duration} seconds\nConcept: {_dump(shown)}"
 
 
@@ -341,7 +338,8 @@ Choose "narrator_voice" from this list. The narrator reads every line. Do not gi
     ear_moment = "" if mode == "montage" else "- One clear moment per beat. Do not stack two images in one beat, and do not use packed literary phrasing.\n"
     pref = fmt.get("composition") or {}
     comp_field = _dump({"composition": {
-        "palette": concept.get("palette") or "...", "hero": "maya", "layout": pref.get("layout", "single"),
+        "colors": {"base": "#rrggbb", "light": "#rrggbb", "hero": "#rrggbb", "focus": "#rrggbb", "secondary": "#rrggbb", "shade": "#rrggbb"},
+        "hero": "maya", "layout": pref.get("layout", "single"),
         "world": {"kind": pref.get("world", "open")}, "travel": pref.get("travel", "still"),
         "lighting": pref.get("lighting", "contrast" if VOCAB["looks"].get(concept.get("look", ""), {}).get("lit") else "soft"),
         "captions": pref.get("captions", "keyword" if mode == "montage" else "standard"),
@@ -390,7 +388,7 @@ WORLD RULES
 - Props: 3 to 14 objects. Prefer library kinds. Use kind "custom" for an important object the library lacks (at most 5), and give it a size and a precise description.
 - The motif prop appears in at least two beats, ideally near the start and the end.
 - List only the props this beat uses or that furnish the place. Bring new props into play as the story moves on.
-- Palette: three harmonious #rrggbb colours that match the chosen colour system. Characters should contrast with their sets.
+- Palette: three harmonious #rrggbb colours (primary, accent, secondary) for cast, props and sets, chosen for this topic and mood. Characters should contrast with their sets. When composition blocks are enabled, also fill composition.colors with the renderer roles (base, light, hero, focus, and optional shade, secondary, scan).
 {look_rules}
 - Music: choose the mood that fits the topic and tone. Set "music_shift" to a second mood only when the story clearly changes feeling at the turn or payoff; otherwise null.
 {voice_text}
@@ -423,7 +421,7 @@ Return:
 "sets":[{{"id":"lab","kind":"lab","time":"day","weather":"clear","tint":"#rrggbb","description":"..."}}],
 "props":[{{"id":"flask","name":"Flask","kind":"flask","size":"handheld","color":"#rrggbb","accent":"#rrggbb","description":"..."}}],
 "beats":[{{"role":"hook","narration":"...","set":"lab","cast":["maya"],"props":["flask"],"speaker":{"null" if mode != "dialogue" else '"maya"'},"intent":"what visibly changes in this beat","change":{{"subject":"maya","action":"pick_up","target":"flask"}},"stage":{{"keyword":"one word from the line"}}}}]}}"""
-    shown = {k: v for k, v in concept.items() if k not in ("brief", "seed", "palette_hint", "script")}
+    shown = {k: v for k, v in concept.items() if k not in ("brief", "seed", "script")}
     user = f"Brief: {brief}\nDuration: {duration} seconds\nAspect ratio: {aspect}\nConcept: {_dump(shown)}"
     if concept.get("script"):
         user += f"\nStory: {_dump(concept['script'])}"

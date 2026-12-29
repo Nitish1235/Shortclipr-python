@@ -13,7 +13,6 @@ from app.core.config import LUNA_MODEL, get_settings
 from . import ENGINE, VOCAB, parse_options, prompts
 from .compiler import beat_spans, compile_film, seed_for, story_words
 from .voices import cast_voices, catalog, is_auto, narration_payload
-from . import palette
 from .schema import (Checker, REVIEW_KEYS, apply_edit, count_words, mode_issues, script_issues, severity, word_budget,
                      validate_choreography, validate_concept, validate_critique, validate_parts, validate_script, validate_story)
 
@@ -166,7 +165,6 @@ async def plan_film(project: dict, synthesize: Callable[[dict], Awaitable[list[d
         idea = await run_stage(llm, "concept", (system, user), lambda d: validate_concept(d, options), 4000, report)
         idea["brief"] = brief[:400]
         idea["seed"] = seed
-        idea["palette_hint"] = palette.choose(f"{brief} {idea['title']} {idea['logline']}", idea["format"], seed)
         montage = idea.get("story_mode") == "montage"
         if not montage:
             try:
@@ -293,6 +291,6 @@ async def plan_film(project: dict, synthesize: Callable[[dict], Awaitable[list[d
     report["choreographer"]["remaining"] = problems[:10]
     await tick(80)
 
-    concept = {k: v for k, v in concept.items() if k not in ("seed", "palette_hint")}
+    concept = {k: v for k, v in concept.items() if k != "seed"}
     story_doc = {"engine": ENGINE, "concept": concept, **story, "narration": narration, "choreography": choreo, "report": report}
     return story_doc, film

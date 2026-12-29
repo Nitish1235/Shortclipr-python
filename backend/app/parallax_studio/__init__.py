@@ -26,11 +26,9 @@ def parse_options(visual_style: str | None) -> dict:
     fmt = raw.get("format", "auto")
     look = raw.get("look", "auto")
     story = raw.get("story", "auto")
-    palette = raw.get("palette", "auto")
     return {
         "format": fmt if fmt in VOCAB["formats"] else "auto",
         "look": look if look in VOCAB["looks"] else "auto",
-        "palette": palette if palette in VOCAB["palettes"] else "auto",
         "story": story if story in STORY_MODES else "auto",
         "captions": raw.get("captions", "on") != "off",
         "sound": raw.get("sound", "on") != "off",

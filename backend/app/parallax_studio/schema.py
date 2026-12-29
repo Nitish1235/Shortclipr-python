@@ -428,8 +428,6 @@ def validate_concept(data: Any, options: dict) -> tuple[dict, list[str]]:
             continue
         if not out[key]:
             c.issue(f"concept.{key}: missing")
-    if options.get("palette", "auto") in VOCAB["palettes"]:
-        out["palette"] = options["palette"]
     return out, c.issues
 
 
