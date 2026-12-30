@@ -3,7 +3,7 @@ import { api, apiConfigured, demoMode } from './lib/api'
 import { buildVisualStyleString, captionStyles, departmentCopy, estimateCredits } from './data/catalog'
 import { allPlans, formatRenderTime, paidPlans, type PaidPlanId } from './data/plans'
 import { track, trackPage } from './lib/tracking'
-import { ParallaxStudioPage, PARALLAX_CLIP_TYPE, PARALLAX_PATH, describeParallaxStyle } from './ParallaxStudioPage'
+import { PARALLAX_CLIP_TYPE, describeParallaxStyle } from './ParallaxStudioPage'
 import type { AdminJob, LandingHeroCardSlot, AspectRatio, CreateProjectInput, CreditBalance, Department, FormatPromptItem, FormatPromptPlaceholder, LandingMedia, LandingMediaRevision, LandingMediaSlot, Project, ShowcaseClip, User, Voice, WorkerFleetStatus } from './types'
 
 declare global {
@@ -13,7 +13,7 @@ declare global {
 }
 
 const navItems = [
-  ['/studio','⌂','Overview'],['/studio/create','✦','Create video'],[PARALLAX_PATH,'◈','Parallax Studio'],['/studio/projects','▤','My projects'],['/studio/screening','▶','Screening room'],['/studio/credits','◒','Render time & plan']
+  ['/studio','⌂','Overview'],['/studio/create','✦','Create video'],['/studio/projects','▤','My projects'],['/studio/screening','▶','Screening room'],['/studio/credits','◒','Render time & plan']
 ] as const
 
 const statusName = (status:Project['status']) => ({queued:'Queued',planning:'Planning',rendering:'Rendering',complete:'Complete',failed:'Cancelled',cancelled:'Cancelled',draft:'Draft'}[status])
@@ -43,7 +43,7 @@ function LoginPage({onLogin}:{onLogin:(user:User)=>void}){
     const qSrc=params.get('src')?.trim()??''
     if(qSrc)sessionStorage.setItem('shortclipr.seoSource',qSrc)
     const qPrompt=params.get('prompt')?.trim()??''
-    const briefKey=normalizeAppPath(location.pathname)===PARALLAX_PATH?'parallax.pendingBrief':'shortclipr.pendingBrief'
+    const briefKey='shortclipr.pendingBrief'
     if(qPrompt){sessionStorage.setItem(briefKey,qPrompt);return qPrompt}
     return sessionStorage.getItem(briefKey)?.trim()??''
   },[])
@@ -63,7 +63,6 @@ function LoginPage({onLogin}:{onLogin:(user:User)=>void}){
 const mobileNavLabels: Record<string, string> = {
   '/studio': 'Home',
   '/studio/create': 'Create',
-  [PARALLAX_PATH]: '2.5D',
   '/studio/projects': 'Projects',
   '/studio/screening': 'Screen',
   '/studio/credits': 'Plan',
@@ -419,8 +418,7 @@ function ScreeningPage({clips}:{clips:ShowcaseClip[]}){
 
 function CreditsPage({credits,projects,user,onUpdated}:{credits:CreditBalance;projects:Project[];user:User;onUpdated:()=>Promise<void>}){
   const usedPercent=credits.total?Math.min(100,Math.max(0,credits.used/credits.total*100)):0
-  const parallaxBrief=new URLSearchParams(location.search).get('intent')==='parallax'?sessionStorage.getItem('parallax.pendingBrief'):null
-  const pendingBrief=parallaxBrief||sessionStorage.getItem('shortclipr.pendingBrief')
+  const pendingBrief=sessionStorage.getItem('shortclipr.pendingBrief')
   const [billingBusy,setBillingBusy]=useState(false)
   const [billingNotice,setBillingNotice]=useState('')
   const hasManagedSubscription=user.plan!=='free'&&user.subscriptionStatus==='active'
@@ -441,7 +439,7 @@ function CreditsPage({credits,projects,user,onUpdated}:{credits:CreditBalance;pr
   },[onUpdated])
   return <section className="studio-page credits-page">
     <div className="page-intro credits-intro"><div><p className="kicker">STUDIO ACCOUNT</p><h1>Render time<br/><em>& plan.</em></h1></div><p>See what you have available, then choose the plan that fits the shorts you want to make.</p></div>
-    {pendingBrief&&<div className="upgrade-brief"><span>YOUR IDEA IS SAVED</span><b>Choose a plan to make your short.</b><Link to={parallaxBrief?PARALLAX_PATH:'/studio/create'}>Return to my brief ↗</Link></div>}
+    {pendingBrief&&<div className="upgrade-brief"><span>YOUR IDEA IS SAVED</span><b>Choose a plan to make your short.</b><Link to="/studio/create">Return to my brief ↗</Link></div>}
     {billingNotice&&<div className="billing-notice" role="status">{billingNotice}</div>}
     <section className="render-balance" aria-label="Render time balance"><div className="render-balance-main"><div className="render-balance-top"><span>CURRENT PLAN</span><b>{currentPlan?.name??user.plan}{user.plan!=='free'&&!hasManagedSubscription?' · awaiting activation':''}</b></div><p>Available to create</p><strong>{formatRenderTime(credits.remaining)}</strong><span className="render-balance-unit">render time remaining</span><div className="render-balance-meter" role="progressbar" aria-label="Render time used or reserved" aria-valuemin={0} aria-valuemax={credits.total} aria-valuenow={credits.used}><i style={{width:`${usedPercent}%`}}/></div><div className="render-balance-foot"><span>{formatRenderTime(credits.used)} used or reserved</span><span>{formatRenderTime(credits.total)} total</span></div></div><div className="render-balance-side"><div><span>THIS CYCLE</span><b>{credits.cycleEndsAt?`Cycle ends ${new Date(credits.cycleEndsAt).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})}`:'Monthly allowance'}</b><p>Time for an active job is reserved until the short finishes or is released.</p></div>{hasManagedSubscription?<button type="button" onClick={manageBilling} disabled={billingBusy}>{billingBusy?'Opening billing…':'Manage subscription'} <span>↗</span></button>:<Link to="/studio/create">Create a short <span>↗</span></Link>}</div></section>
     {user.plan!=='free'&&!hasManagedSubscription&&<p className="render-activation-note">Your paid render time appears after payment confirmation. You can choose a plan below if your previous checkout did not finish.</p>}
@@ -1301,7 +1299,7 @@ const parseAdminPathSection=(value:string):AdminSectionId|null=>{
   return match&&isAdminSectionId(match[1])?match[1]:null
 }
 const isAdminPath=(value:string)=>value==='/admin'||parseAdminPathSection(value)!==null
-const isKnownAppPath=(value:string)=>value==='/'||value==='/login'||value==='/studio'||value==='/studio/create'||value===PARALLAX_PATH||value==='/studio/projects'||/^\/studio\/projects\/[^/]+$/.test(value)||value==='/studio/screening'||value==='/studio/credits'||isAdminPath(value)
+const isKnownAppPath=(value:string)=>value==='/'||value==='/login'||value==='/studio'||value==='/studio/create'||value==='/studio/projects'||/^\/studio\/projects\/[^/]+$/.test(value)||value==='/studio/screening'||value==='/studio/credits'||isAdminPath(value)
 
 function AppNotFound(){return <main className="auth-screen"><section className="auth-card"><p className="kicker">404 / ROUTE NOT FOUND</p><h2>This page is off the map.</h2><p>The address doesn't match a ShortClipr page.</p><div style={{display:'flex',gap:'10px',marginTop:'18px',flexWrap:'wrap'}}><Link className="lime-button" to="/studio">Open Studio ↗</Link><a className="lime-button" href="/animation-maker/">Go to Landing Page ↗</a></div></section></main>}
 function AccessDenied(){return <main className="auth-screen"><section className="auth-card"><p className="kicker">403 / OWNER ACCESS</p><h2>This room is restricted.</h2><p>Your account doesn't have permission to open the owner console.</p><Link className="lime-button" to="/studio">Return to the studio ↗</Link></section></main>}
@@ -1324,7 +1322,6 @@ export function App(){
   const projectId=path.match(/^\/studio\/projects\/([^/]+)$/)?.[1]
   const page=useMemo(()=>{
     if(path==='/studio/create')return <CreatePage voices={voices} credits={credits} user={user!} onCreated={project=>{setProjects(value=>[project,...value]);setCredits(value=>({...value,used:value.used+project.creditsReserved,remaining:Math.max(0,value.remaining-project.creditsReserved)}))}}/>
-    if(path===PARALLAX_PATH)return <ParallaxStudioPage voices={voices} credits={credits} user={user!} navigate={go} VoicePicker={VoicePicker} onCreated={project=>{setProjects(value=>[project,...value]);setCredits(value=>({...value,used:value.used+project.creditsReserved,remaining:Math.max(0,value.remaining-project.creditsReserved)}))}}/>
     if(projectId)return <ProjectPage project={projects.find(project=>project.id===projectId)} onUpdated={refresh}/>
     if(path==='/studio/projects')return <ProjectsPage projects={projects}/>
     if(path==='/studio/screening')return <ScreeningPage clips={showcase}/>

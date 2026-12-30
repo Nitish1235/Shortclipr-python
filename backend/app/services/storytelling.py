@@ -14,12 +14,12 @@ from .voices import DEEPGRAM_VOICES, VOICE_BY_ID, normalize_text_for_tts, resolv
 
 ARCS = {
     "story": ("hook", "want", "obstacle", "escalation", "turn", "payoff", "ending"),
-    "human_behavior": ("hook", "situation", "hidden_cause", "inside", "consequence", "payoff", "ending"),
-    "explainer": ("hook", "question", "escalation", "mechanism", "turn", "payoff", "ending"),
-    "history": ("hook", "setting", "rising", "escalation", "turn", "payoff", "ending"),
-    "data": ("hook", "context", "mechanism", "proof", "turn", "payoff", "ending"),
-    "motivation": ("hook", "struggle", "rising", "escalation", "turn", "payoff", "ending"),
-    "promo": ("hook", "problem", "solution", "proof", "payoff", "ending"),
+    "human_behavior": ("hook", "situation", "hidden_cause", "inside", "consequence", "insight", "ending"),
+    "explainer": ("hook", "question", "concept", "mechanism", "evidence", "takeaway", "ending"),
+    "history": ("hook", "context", "decision", "event", "consequence", "significance", "ending"),
+    "data": ("hook", "measure", "evidence", "comparison", "implication", "takeaway", "ending"),
+    "motivation": ("hook", "struggle", "action", "setback", "change", "takeaway", "ending"),
+    "promo": ("hook", "problem", "solution", "proof", "cta", "ending"),
 }
 MODE_GUIDE = {
     "story": "Tell a journey. If the topic already names the subjects and the place, keep them and invent the missing events: what is wanted, what blocks it, the turn, and where it arrives. If the topic is thin, vague, or badly worded, invent the plot, the subjects, and the place yourself, then tell that story clearly. A person appears when the topic names one, or when a thin topic needs someone to carry the journey.",
@@ -97,18 +97,23 @@ PICK THE MODE that matches what the user asked for:
 {modes}
 
 STORYLINE
-- First sketch three different angles on the topic, then develop the strongest one. For a fact topic, pick the angle with the most surprising true detail and the most visible change. For a story topic that already describes a scene, stay inside that scene. For a thin or messy topic, invent the scene first.
-- One clear throughline: a question or a want is opened in the first line and answered by the end.
+- First sketch three different angles on the topic, then develop the strongest one. For a fact/explainer topic, pick the angle that builds real understanding with the clearest visual evidence. For a story topic that already describes a scene, stay inside that scene. For a thin or messy topic, invent the scene first.
+- One clear throughline matched to `content_mode` (do NOT force every topic into a fictional mini-drama):
+  - `story`: goal → obstacle → escalation → turn → payoff. Link beats with "but" and "so", raise the stakes so each beat is bigger, closer, or more surprising, and plant one concrete detail early to pay off near the end.
+  - `explainer`: intriguing observation → question → mechanism → evidence → clear takeaway. Address any common viewer misconception when useful; do NOT invent a fictional obstacle or dramatic twist.
+  - `history`: important moment → context → decisions → consequences → significance. Keep chronology and facts accurate.
+  - `data`: surprising number → what it measures → evidence → comparison → implication.
+  - `human_behavior`: relatable experience → hidden cause → internal process → consequence → useful insight.
+  - `motivation`: concrete struggle → action → setback → visible change → takeaway.
+  - `promo`: problem → solution → proof → short call to action.
 - WHEN THE TOPIC ALREADY GIVES A SCENE: Keep the subjects, the place, and the journey the user named. You still invent the missing events, because one sentence is not a whole film: what the subject is trying to do, what goes wrong, the turn, and how it arrives. Do not swap that scene for a different plot, a moral, or a new destination. "A paper boat carries a letter across a stormy sea" stays the boat, the letter, and the sea. A wave, a near loss, and the arrival can be invented. A girl, a lighthouse keeper, and a puddle replace the scene.
 - WHEN THE TOPIC IS THIN, VAGUE, OR IMPROPER: A fragment, a single word, a typo, or a messy brief is not enough for a film. Invent a clear plot, concrete subjects, a place, a want, an obstacle, and an ending that still belongs to what the user meant. Do not lecture about the word, and do not leave the film empty.
-- Tell a story in order, the way you would say it aloud: where we are, what the subject is trying to do, what goes wrong, and how it arrives. Each line is one clear moment. Do not stack two images in one line.
+- Tell the piece in order, the way you would say it aloud. Each line is one clear moment. Do not stack two images in one line.
 - One narrator voice tells a story, unless the topic is a conversation. Do not drop a character's spoken line into the narrator's mouth.
-- The last line finishes the journey the user asked for, in the same world the story began. Do not invent a new setting for the ending.
-- The first line drops the viewer into the most striking moment, image, or claim of the topic. It must make someone want the next line.
-- Raise the stakes as the film goes on: each beat is bigger, closer, or more surprising than the one before, until the turn.
-- Every beat changes the situation. Link beats with "but" and "so", never "and then". A beat that only restates the last one is wasted.
+- The last line completes what the opening promised (resolution for `story`, key takeaway for `explainer`/`data`/`motivation`, significance for `history`, insight for `human_behavior`, CTA for `promo`). Do not invent a new setting for the ending.
+- The first line drops the viewer into the most striking moment, observation, or claim of the topic. It must make someone want the next line.
+- Every beat must advance understanding or the story — a beat that only restates the last one is wasted.
 - Use concrete pictures instead of abstractions: name the real object, place, creature, or action, and give one vivid detail per beat.
-- Plant one concrete detail early and pay it off near the end.
 - CHARACTERS ARE OPTIONAL. Add characters when the topic names a person or creature, is about people, or a thin topic needs someone to carry the story. A story that already names its subject, such as a boat, a place, or a creature, does not need an extra invented person standing beside it. Explainers, data, and how-things-work topics usually need no characters at all: follow the subject itself. Never add a generic presenter, host, or mascot. Use `"characters": []` when there are none.
 - Stay faithful to the user's topic. If the user supplied a script or specific events, keep them.
 - For facts, use only well-established information. Never invent statistics, prices or quotes.
@@ -268,8 +273,9 @@ def validate_story(data: dict, n: int, minimum: int, language: str, voice_id: st
     if len(beats) < minimum:
         return None
     arc = arc_for(mode, len(beats))
+    allowed_roles = set(ARCS.get(mode, ARCS["explainer"]))
     for i, b in enumerate(beats):
-        if b["role"] not in ROLES or i == 0 or i == len(beats) - 1:
+        if b["role"] not in allowed_roles or i == 0 or i == len(beats) - 1:
             b["role"] = arc[i]
     return {
         "title": _s(data.get("title"), 76),
