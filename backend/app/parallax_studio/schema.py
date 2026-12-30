@@ -409,10 +409,21 @@ def validate_concept(data: Any, options: dict) -> tuple[dict, list[str]]:
     tech = c.enum(raw_tech, TECHNIQUES, default_technique(fmt, look), "concept.visual_technique", required=False) if raw_tech else default_technique(fmt, look)
     story_mode = choose_story_mode(options, chosen, c, fmt)
     structure = VOCAB["formats"][fmt]["structure"]
+    TREATMENTS = ("explainer", "mechanism", "fitness", "historical", "fiction", "montage")
+    _default_treatment = (
+        "montage" if story_mode == "montage"
+        else "mechanism" if fmt == "how_it_works"
+        else "explainer" if fmt in ("explainer", "comparison", "what_if", "promo")
+        else "historical" if fmt == "history"
+        else "fiction"
+    )
+    raw_treat = _s(chosen.get("treatment_type"), 30).lower()
+    treatment_type = raw_treat if raw_treat in TREATMENTS else _default_treatment
     out = {
         "format": fmt,
         "look": look,
         "visual_technique": tech,
+        "treatment_type": treatment_type,
         "story": _s(options.get("story"), 20).lower() or "auto",
         "story_mode": story_mode,
         "title": _s(chosen.get("title"), 90, "Untitled"),
@@ -422,12 +433,17 @@ def validate_concept(data: Any, options: dict) -> tuple[dict, list[str]]:
         "turn": _s(chosen.get("turn"), 240),
         "payoff": _s(chosen.get("payoff"), 240),
         "motif": _s(chosen.get("motif"), 160),
+        "core_message": _s(chosen.get("core_message"), 240),
+        "key_points": [_s(x, 120) for x in _list(chosen.get("key_points"))[:5] if _s(x, 120)],
+        "visual_approach": _s(chosen.get("visual_approach"), 200),
+        "ending": _s(chosen.get("ending"), 200),
         "why": _s(data.get("why"), 300),
     }
     tone = _s(chosen.get("tone"), 80)
     if tone:
         out["tone"] = tone
-    for key in ("logline", "hook", "stakes", "turn", "payoff", "motif"):
+    req = ("logline", "hook", "stakes", "turn", "payoff", "motif") if treatment_type == "fiction" else ("logline", "hook")
+    for key in req:
         if key in ("turn", "payoff") and key not in structure and VOCAB["formats"][fmt].get("composition"):
             continue
         if not out[key]:
@@ -647,12 +663,20 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
     mode = enforce_story_mode(mode, beats, cast, locked=dialogue_locked(concept))
     script_issues([b["narration"] for b in beats], c, beats, motif_hint, fmt, mode)
 
+    treatment_type = concept.get("treatment_type", "fiction")
     motif = _id(_dict(data.get("motif")).get("prop") or data.get("motif"), "")
-    if motif not in prop_ids:
+    if motif:
+        if motif not in prop_ids:
+            if treatment_type == "fiction":
+                c.issue("motif.prop: must name one of the props")
+            motif = prop_ids[0] if prop_ids else None
+        elif treatment_type == "fiction" and sum(motif in b["props"] for b in beats) < 2:
+            c.issue(f"motif.prop: '{motif}' should appear in at least two beats")
+    elif treatment_type == "fiction":
         c.issue("motif.prop: must name one of the props")
         motif = prop_ids[0] if prop_ids else None
-    elif sum(motif in b["props"] for b in beats) < 2:
-        c.issue(f"motif.prop: '{motif}' should appear in at least two beats")
+    else:
+        motif = None
 
     from .rules import TECHNIQUES, default_technique
     raw_tech = data.get("visual_technique") or concept.get("visual_technique")
@@ -666,6 +690,7 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
         "format": fmt,
         "look": concept["look"],
         "visual_technique": visual_technique,
+        "treatment_type": concept.get("treatment_type", "fiction"),
         "story_mode": mode,
         "logline": concept["logline"],
         "arc": {k: concept.get(k, "") for k in ("hook", "stakes", "turn", "payoff")},

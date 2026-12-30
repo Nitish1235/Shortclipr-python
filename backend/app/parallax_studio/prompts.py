@@ -198,17 +198,18 @@ Visual techniques (choose one actual 2.5D construction approach that best fits t
 {_story_choice(options)}
 
 A strong concept:
-- goes beyond the literal prompt: think like a real viewer scrolling past — ask what surprising detail, hidden stakes, irony, or perspective would genuinely make someone stop and watch until the last second;
-- stays flexible to the topic: pick the visual approach, scale, and tone that fit the idea naturally rather than repeating a safe formula;
-- can be told in {duration} seconds with one idea;
-- opens on a striking, moving image in the first second, and that opening leaves a question or a risk unanswered;
-- has clear stakes: something the subject wants and could lose, or a question the viewer needs answered. The subject may be a character, an object, or a place;
-- makes the middle worse before the turn: the want gets harder, closer, or more costly;
-- has one turn, the moment the situation changes direction;{turn_note}
-- has a concrete payoff that closes the question the opening left open;
-- has one recurring physical motif (an object) that returns at the end with a changed meaning;
-- has a personality and one surprise: an unexpected obstacle, a reversal, a moment of humour or a feeling that shifts;
-- can be shown with places and objects, and with characters only when the story needs them, rather than explained with text.
+- follows one core principle: **creative freedom in presentation, strict fidelity in subject matter.** You may invent a visual metaphor, compelling opening, dramatic reveal, or sharp transition — you may NOT invent a different subject, unsupported facts, unrelated characters, or a fictional plot that displaces the requested topic;
+- matches the treatment to the topic type (do NOT force every topic into a mini-drama):
+  - Educational / factual: explain the actual subject through clear visual storytelling.
+  - Fictional / entertainment: build a proper narrative with characters, conflict, turn, and payoff.
+  - Historical: reconstruct the actual events, people, and causes.
+  - Product / mechanism: show how the actual object or mechanism works step by step.
+  - Fitness: show the correct exercise, target muscles, and biomechanics.
+  - Abstract concept: pick an accurate visual metaphor that clarifies the idea.
+- can be told in {duration} seconds with one clear focus;
+- opens on a striking, relevant image in the first second that earns attention without misleading;
+- uses conflict, obstacles, twists, emotional shifts, and a recurring motif **only when they naturally serve the topic** (required for fiction, optional for explainers/mechanisms/fitness);{turn_note}
+- can be shown with places and objects, and with characters only when the topic needs them, rather than explained with text.
 
 STAGEABLE
 Places include: {_opts('sets')}.
@@ -219,8 +220,8 @@ TOPIC
 - If the brief is thin, vague, or badly worded, invent a clear plot, concrete subjects, and a place that still belongs to what the user meant. A thin topic may need a character. A topic that already names its subject does not need an extra person beside it.
 Choose the concept whose opening makes the next line necessary. Prefer specific over generic.
 
-Return:
-{{"concepts":[{{"title":"...","format":"...","look":"...","visual_technique":"cinematic_illustrated","story_mode":"narrative","logline":"one sentence","hook":"the opening image and line","stakes":"what is wanted or unknown","turn":"the moment things change","payoff":"the closing image","motif":"the object and what it stands for","tone":"a few words"}}],"chosen":0,"why":"one sentence"}}"""
+Return (use `stakes`/`turn`/`payoff`/`motif` for `treatment_type: "fiction"`; use `core_message`/`key_points`/`visual_approach`/`ending` for `explainer`, `mechanism`, `fitness`, `historical`, or `montage` — do NOT force both):
+{{"concepts":[{{"title":"...","treatment_type":"explainer|mechanism|fitness|historical|fiction|montage","format":"...","look":"...","visual_technique":"cinematic_illustrated","story_mode":"narrative","logline":"one sentence","hook":"the opening image and line","core_message":"main takeaway (non-fiction)","key_points":["..."],"visual_approach":"how to show it clearly","ending":"closing image/line","stakes":"optional (fiction)","turn":"optional (fiction)","payoff":"optional (fiction)","motif":"optional (fiction)","tone":"a few words"}}],"chosen":0,"why":"one sentence"}}"""
     user = f"Brief: {brief}\nDuration: {duration} seconds\nAspect ratio: {aspect}\nNarration language: {language}"
     if flavour:
         user += f"\nSuggestion for variety, only where it suits the brief: {flavour}"
@@ -259,10 +260,15 @@ Tone: {concept.get("tone") or "whatever suits the brief"}
 {mode_guide}
 
 STORY RULES
-- Write across {count} to {count + 2} scenes/beats. Each beat introduces new information, conflict, escalation, or payoff—no filler, no greetings, no "and then".
-- Open immediately on a curiosity gap, surprising statement, conflict, or question. Do not answer it until the payoff.
-- Link beats by cause and consequence ("but" / "so"). Include one surprise or reversal and at least one emotional shift.
-- End with a satisfying payoff that echoes the opening motif in a changed state.
+- Write across {count} to {count + 2} scenes/beats. Every beat must serve the user's actual subject and move the explanation or story forward — no filler, no greetings, no unrelated plot detours.
+- Open immediately with a relevant curiosity gap, surprising fact, conflict, or question.
+- Link beats according to `treatment_type`:
+  - `fiction`: cause-and-effect storytelling ("but" / "so"), escalation, surprise/reversal, and an emotional shift.
+  - `explainer`: logical progression that builds understanding step by step (no forced conflict or twist).
+  - `mechanism`: physical and operational sequence showing how each part acts in order.
+  - `historical`: chronological and causal accuracy using well-established facts.
+  - `fitness`: exercise demonstration → biomechanics/target muscles → correct execution → takeaway.
+- End appropriately for `treatment_type` (payoff for `fiction`, key takeaway for `explainer`/`fitness`, final operational result for `mechanism`, significance for `historical`, visual payoff for `montage`).
 - Use concrete nouns and physical verbs that the 2.5D engine can actually show.
 - {wlo} to {whi} spoken words in total, in {language}.
 
@@ -342,13 +348,13 @@ Choose "narrator_voice" from this list. The narrator reads every line. Do not gi
     structure = fmt["structure"]
     payoff_rule = "Keep one payoff. " if "payoff" in structure else ""
     if mode == "montage":
-        length = f"- Write {blo} to {bhi} beats and {wlo} to {whi} caption words in total, in {language}.\n- Each beat is one on-screen caption of 1 to 6 words, shown for about {fmt['beat_seconds']:.0f} seconds, with one visual change."
+        length = f"- Write {blo} to {bhi} beats and {wlo} to {whi} caption words in total, in {language}.\n- Each beat is one on-screen caption of 1 to 6 words, shown for about {fmt['beat_seconds']:.0f} seconds, with one clear visual purpose."
         ear = "- Write for the eye: compact words that read at a glance. No parentheses, no emoji, no stage directions."
     else:
         per = min(fmt["beat_seconds"], 2.8) if duration <= 16 else fmt["beat_seconds"]
-        length = f"- Write {blo} to {bhi} beats and {wlo} to {whi} spoken words in total, in {language}.\n- Each beat is one moment, about {per:.0f} seconds long, that shows one change."
+        length = f"- Write {blo} to {bhi} beats and {wlo} to {whi} spoken words in total, in {language}.\n- Each beat is one moment, about {per:.0f} seconds long, with one clear visual purpose."
         if duration <= 16:
-            length += "\n- This is a very short film: go straight from the hook into the trouble. Skip a separate setup and keep every beat to the turn's path."
+            length += "\n- This is a very short film: stay tight and go straight into the core subject or action without filler setup."
         flow = ("\n- A longer sentence may run across two beats: end the first beat on a comma and continue it in the next beat."
                 if mode == "narrative" else "")
         ear = f"- Write for the ear: natural, varied sentences with active verbs, no parentheses, no emoji, no stage directions. End every line with punctuation.{flow}\n- Spell out symbols and abbreviations the way they should be spoken."
@@ -371,9 +377,9 @@ Write the film bible and the beat-by-beat script for the chosen concept.{"" if n
 
 {_mode_rules(mode)}
 
-FORMAT: {fmt['label']}
+FORMAT: {fmt['label']} | TREATMENT: {concept.get('treatment_type') or 'fiction'}
 {fmt['guidance']}
-Structure, in order: {" → ".join(fmt['structure'])}. The first beat is "hook" and the last is "ending". {payoff_rule}{"Keep one turn. " if "turn" in fmt["structure"] else ""}Repeat a middle role only when that beat raises the stakes or brings the obstacle closer. A longer film needs more escalation, not more description.
+Structure, in order: {" → ".join(fmt['structure'])}. The first beat is "hook" and the last is "ending". {payoff_rule}Do NOT force a dramatic turn, obstacle, emotional shift, or recurring motif unless `treatment_type` is `"fiction"`. For non-fiction, let each middle beat explain, demonstrate, or advance the actual subject clearly.
 
 SCRIPT RULES
 {length}
@@ -384,25 +390,19 @@ SCRIPT RULES
   - When a topic targets a body part, muscle, organ, or hidden mechanism (e.g., triceps, heart, brain, engine, wing airflow, battery), use BOTH `stage.focus` (glow/xray/outline on the exact region) AND `stage.cutaway` (e.g., fibers, cells, flow, gears, circuit, core) so the viewer sees the exact thing working—not a generic person standing still.
   - For exercise/workout topics (e.g., triceps extension, press, squat, curl), stage the character in the matching active rep pose (`lift` for overhead/triceps extension, `workout` for rhythmic reps) holding the equipment—never just standing beside it.
 - Separate frames over cramming: if an object, cutaway, or group does not fit cleanly inside one frame alongside everything else, do NOT shrink, distort, or push it off-screen — give it its own separate dedicated shot/frame (for example: wide frame for the place, then a clean separate close-up/insert frame for the oversized object).
-- Short-form 2.5D craft (follow how top visual storytellers pace a clip):
-  - Visual reset every 2.5–3.5 seconds: each beat shifts at least two of scale, focus type (world / object / character), place/weather/time, prop state, or cutaway.
-  - Contrast & consequence: turn abstract points into visible scale contrast (tiny vs huge), before/after states, or outside-to-inside cutaways instead of plain talking.
-  - Let the camera reveal depth: use foreground framing, environmental motion, and layered reveals so the 2.5D parallax clearly reads.
-- Visual balance (do not make every beat character-focused): mix three kinds of beats across the film so the 2.5D world feels alive — (1) environment/world beats (wide scale, atmosphere, place or weather shifting), (2) object/mechanism beats (a key prop, clue, or cutaway changing on its own; omit characters when they are not needed), and (3) character beats (acting, reaction, or choice). In non-dialogue films, avoid keeping a character as the sole subject for 3 beats in a row.
-- The next beat shows the next moment of the story. Do not repeat the previous picture. Change the place, who is present, which object is in play, or what that object is doing. Never keep the same set, cast and props for three beats in a row.
-- Name the one subject the viewer should watch in "intent": the character or object that changes in this beat and how.
-- Give every beat a "change": {{"subject":"id in this beat","action":"one action","target":"another id in this beat or null"}}. A character subject takes a character action or a pose; a prop subject takes a prop action. Vary the subject from beat to beat.
+- Motivated visual direction (do not force random changes just for variety):
+  - Every shot must have a clear visual purpose and move to the next moment of the story or explanation. Change composition, scale, camera position, or subject when it improves understanding, reveals new information, increases emotional impact, or advances the story. Maintain a shot when continuity and comprehension benefit from it.
+  - Visual balance: mix environment/world views, object/mechanism views (omit characters when unneeded), and character beats as the subject demands — never let a generic character crowd out the actual topic.
+  - Turn abstract ideas into visible scale contrast, before/after states, or outside-to-inside cutaways when they genuinely clarify the point.
+- Name the one subject the viewer should watch in "intent": the character, object, or region that matters in this beat and what the viewer should notice.
+- Give every beat a "change": {{"subject":"id in this beat","action":"one action","target":"another id in this beat or null"}} when a physical action occurs (omit or keep subtle when holding a diagram/mechanism view to explain clearly).
   Character actions: {", ".join(k for k in VOCAB["actions"] if k not in ("feel", "face", "pose"))}.
   Poses: {_opts('poses')}.
   Prop actions: {_opts('prop_actions')}.
-- The hook starts mid-action with a concrete image and leaves a question or a risk open. No greetings, no "in this video", no "once upon a time".
-- The next line makes that question sharper. Do not answer the hook until the payoff.
-- Follow the concept's stakes, turn and payoff. Each beat is caused by the one before it, linked by "but" or "so" rather than "and then".
-- Each middle beat either raises the stakes, brings the obstacle closer, or plants a detail the ending will use. A line that only describes what is already on screen is wasted.
-- Say the want, the risk, or the consequence. Do not narrate only the picture.
-- Give the script personality{f" in a {concept['tone']} tone" if concept.get("tone") else ""}. Include one unexpected moment and a clear shift in feeling.
-- Vary the length. Put a short line on the turn, and let a longer line carry the setup.
-- End on a line that answers the opening and brings the motif back, changed, in the same world the film began. No generic calls to like or subscribe.
+- The hook opens immediately on a relevant, compelling image that earns attention. No greetings, no "in this video", no "once upon a time".
+- For `treatment_type: "fiction"`: follow the concept's stakes, turn, and payoff; link beats by "but"/"so"; give the script personality and a clear shift in feeling; echo the opening or motif at the end. Do not answer the hook until the payoff. A longer fiction film needs more escalation, not more description.
+- For non-fiction (`explainer`, `mechanism`, `fitness`, `historical`): follow logical/chronological/operational order; explain plainly with concrete visual evidence; do NOT invent dramatic conflict, obstacles, or fake stakes.
+- Vary sentence length naturally. End cleanly by delivering what the opening promised. No generic calls to like or subscribe.
 - If the brief already names a scene, every line stays with those subjects and that place. Invent events, not a new plot.
 - If the brief is thin, vague, or badly worded, the invented plot is allowed, and the lines must still be plain and easy to follow.
 {ear_moment}- Every physical thing that matters in a beat is a character, a set or a prop listed in that beat. Feelings, ideas and off-screen stakes need no asset.
@@ -416,9 +416,11 @@ WORLD RULES
 - Visual technique: keep "visual_technique" set to "{concept.get('visual_technique') or 'cinematic_illustrated'}" and choose sets, composition blocks, and lighting that execute its construction rules.
 - Sets: 1 to 5 places. Use more than one place when the story travels, and return to a place with a different time, weather or cast. Stage the place the story names. Open water is "sea", not a street or a dry room. A shore is "beach"; a dock or port is "harbor".
 {beat_cast_rule}
-- Props: 3 to 14 objects. Prefer library kinds. Use kind "custom" for an important object the library lacks (at most 5), and give it a size and a precise description.
-- The motif prop appears in at least two beats, ideally near the start and the end.
-- List only the props this beat uses or that furnish the place. Bring new props into play as the story moves on.
+ASSET REQUIREMENTS
+- Create only assets required to communicate the topic (do NOT create decorative props to satisfy a minimum count).
+- Prefer a small number of clearly identifiable, visually important objects; add supporting objects only when the environment or action requires them (e.g., desk/table for tabletop props).
+- Use kind "custom" for an important object the library lacks (at most 5), with a size and precise description.
+- Recurring motif props are optional and should only be used when they genuinely serve continuity or meaning.
 - Palette: three harmonious #rrggbb colours (primary, accent, secondary) for cast, props and sets, chosen for this topic and mood. Characters should contrast with their sets. When composition blocks are enabled, also fill composition.colors with the renderer roles (base, light, hero, focus, and optional shade, secondary, scan).
 {look_rules}
 - Music: choose the mood that fits the topic and tone. Set "music_shift" to a second mood only when the story clearly changes feeling at the turn or payoff; otherwise null.
@@ -467,18 +469,27 @@ def critic_prompt(brief: str, duration: int, language: str, story: dict) -> tupl
     critic = f"""{BASE}
 
 STAGE 3a — CRITIC
-You did not write this script. Read it as a first-time viewer and judge it strictly. Do not rewrite it.
+You did not write this script. Read it as a first-time viewer and judge it strictly for `treatment_type: "{story.get('treatment_type') or 'fiction'}"`. Do not rewrite it.
+
+Treatment-specific focus (do NOT penalize non-fiction for lacking a dramatic reversal):
+- fiction: narrative coherence, character motivation, escalation, payoff.
+- explainer: conceptual clarity, factual accuracy, logical progression.
+- mechanism: operational accuracy, component relationships, clear sequence.
+- fitness: exercise accuracy, biomechanics, demonstration clarity.
+- historical: chronology, causal accuracy, historical relevance.
+- montage: visual progression, clarity at a glance, pacing impact.
 
 Score each from 0 to 10. A 7 is good; a 9 is rare.
+- topic_fidelity (CRITICAL): does the film stay strictly about what the user asked for, does every beat contribute to the subject, and are the visuals factually/conceptually correct? (Score below 5 if an invented plot displaced the topic.)
 {rubric}
-- engagement: does it feel like a story with personality and a surprise, rather than a list of events?
+- engagement: is it genuinely compelling to watch for its topic type (rather than generic or padded)?
 - natural_speech: does every line sound like a real human speaking (varied rhythm, no robotic exposition, no unnatural intros)?
-- emotional_progression: does the feeling shift meaningfully across beats?
+- emotional_progression: does the tone/energy progress appropriately for the topic (shifts for fiction; building clarity and payoff for explainers)?
 - visual_compatibility: can every spoken beat be shown clearly with the current 2.5D characters, sets, and props?
 
-Set "rewrite_story" to true only when the story itself is dull, confusing or has no real arc, so that better lines cannot save it.
+Set "rewrite_story" to true when topic_fidelity is below 6 OR when the story itself is dull, confusing, or has no real structure, so that better lines cannot save it.
 
-Return: {{"scores":{{"hook":0,"clarity":0,"pacing":0,"causality":0,"specificity":0,"payoff":0,"accuracy":0,"engagement":0,"natural_speech":0,"emotional_progression":0,"visual_compatibility":0}},"problems":["the line numbers and what is wrong"],"rewrite_story":false,"problem":""}}"""
+Return: {{"scores":{{"topic_fidelity":0,"hook":0,"clarity":0,"pacing":0,"causality":0,"specificity":0,"payoff":0,"accuracy":0,"engagement":0,"natural_speech":0,"emotional_progression":0,"visual_compatibility":0}},"problems":["the line numbers and what is wrong"],"rewrite_story":false,"problem":""}}"""
     return critic, user
 
 
@@ -503,22 +514,21 @@ STAGE 3b — SCRIPT EDITOR
 
 {_mode_rules(mode)}
 
-Judge the lines on these, from 0 to 10:
-- hook: does the first line open a question or a risk the ending must answer?
+Judge the lines on these, from 0 to 10 (interpret through `treatment_type: "{story.get('treatment_type') or 'fiction'}"`):
+- hook: does the opening immediately earn attention with a relevant question, fact, or image?
 - clarity: can a listener follow it once, without seeing it?
-- pacing: does each line raise the stakes or move toward the payoff?
-- causality: does each line follow from the one before it?
-- specificity: concrete nouns and verbs, and the want or the risk, instead of a description of the picture?
-- payoff: does the ending close the opening and bring the motif back, changed?
+- pacing: does each line advance the explanation or story cleanly without filler?
+- causality: does each line follow logically (or causally for fiction/history) from the one before it?
+- specificity: concrete nouns, verbs, and insight instead of vague filler or narrating what is plainly visible?
+- payoff: does the ending fulfil what the opening promised?
 - accuracy: are factual claims sound and within the brief?
 
 Rewrite rules:
-- Keep each line tied to the same set, characters, props and staged change, so the visuals still match. Do not bring in an object that beat does not show. You may change what the line says about the risk, the want, or the consequence.
-- If the hook answers itself, or a middle line only describes the scene on screen, rewrite that line to add stakes, tension, or hidden context.
-- Keep the opening question alive until the payoff. The second line must not resolve it.
+- Treatment-aware editing (this film's treatment_type is `{story.get('treatment_type') or 'fiction'}`): improve clarity, accuracy, natural speech, pacing, engagement, and alignment with the visual.
+- Keep each line tied to the same set, characters, props, and staged visual intent so visuals remain aligned.
+- Only enforce dramatic stakes, open questions, turns, emotional shifts, and motif echoes when `treatment_type` is `"fiction"`. For `explainer`, `mechanism`, `fitness`, `historical`, and `montage`, do NOT inject fictional tension or dramatic twists — sharpen clarity, accuracy, and logical/visual flow instead.
+- If a middle line merely describes what is plainly visible, rewrite it to add meaningful context, cause/effect, stakes (for fiction), or insight (for non-fiction).
 - Make dialogue sound conversational—remove stiff exposition, repetitive names, and textbook phrasing; vary sentence length naturally.
-- Make the turn land cleanly with a tight line and room for the reaction.
-- The ending must bring back a word or the motif from the opening.
 - If the brief already named a scene, keep those subjects and that place. If the brief was thin, keep the invented plot and make the lines plainer.
 - One clear moment per line. No packed literary phrasing.
 - Total length {wlo} to {whi} words in {language}.
@@ -534,7 +544,7 @@ Return: {{"after":{{"hook":0,"clarity":0,"pacing":0,"causality":0,"specificity":
     beats = [{"line": n + 1, "role": b["role"], "narration": b["narration"], "set": places.get(b["set"], b["set"]), "cast": [names.get(c, c) for c in b["cast"]],
               "props": [names.get(p, p) for p in b["props"]], "speaker": b["speaker"], "intent": b.get("intent", ""),
               **({"change": b["change"]} if b.get("change") else {})} for n, b in enumerate(story["beats"])]
-    arc = {"logline": story.get("logline", ""), "story_mode": story.get("story_mode") or "narrative", **(story.get("arc") or {})}
+    arc = {"treatment_type": story.get("treatment_type") or "fiction", "logline": story.get("logline", ""), "story_mode": story.get("story_mode") or "narrative", **(story.get("arc") or {})}
     cast = [{"id": m["id"], "name": m["name"], "personality": m.get("personality", "")} for m in story["cast"]]
     user = f"Brief: {brief}\nStory arc: {_dump(arc)}\nCast: {_dump(cast)}\nBeats: {_dump(beats)}"
     if critique and critique.get("scores"):
@@ -601,7 +611,7 @@ STAGE 5 — CHOREOGRAPHER
 Turn each beat into blocking, camera shots and actions timed to spoken words. Return one entry per beat, in order.
 
 WORLD
-The world persists. A character or prop stays where it was left until an action moves it. When a beat has no characters, the prop is the subject: focus the camera on it and give it a visible action. Give blocking when something first appears in a set or when the scene deliberately resets. When several beats share a set, walk characters to new marks so they do not stand in one spot for the whole run. {staging}
+The world persists. A character or prop stays where it was left until an action moves it. When a beat has no characters, identify the primary visual subject (prop, environment, diagram, cutaway, or composition block) and give it a visible action only when the communication requires one. Give blocking when something first appears in a set or when the scene deliberately resets. When several beats share a set, walk characters to new marks so they do not stand in one spot for the whole run. {staging}
 marks: {_opts('marks')}
 depths: {_opts('depths')}
 "on" places a small prop on a surface ({", ".join(VOCAB['surfaces'])}). "hidden": true keeps it off screen until an enter or appear action.
@@ -609,16 +619,13 @@ depths: {_opts('depths')}
 CAMERA
 Plan coverage for each run of beats in the same set as one sequence. Use these patterns:
 {coverage}
-- One shot per beat; add a second shot only when the beat is longer than 3.5 seconds and the cut reveals something.
-- Camera motion does not advance the story. Each beat must change the subject: the object moves, opens, grows, breaks, appears, or the character acts on it. A feeling or a new camera move is not enough.
-- Focus the character or object that changes in this beat. The next beat shows the next story moment, not the same pose with a new camera move.
-- Do not repeat the same size and focus within the next three shots. Use "all" for opening reveals, new-set establishing views, scale/weather shifts, and group moments so the environment carries its share of the story.
+- Use as many shots per beat as the action and comprehension genuinely require (one clean continuous move, a held reaction, or quick inserts when revealing detail).
+- Camera motion does not advance the story on its own — each beat should show a meaningful subject, state, or informational change.
+- Every shot must have a clear visual purpose. Change framing, scale, or focus when it improves understanding, reveals new information, or advances the action; hold a framing when continuity and comprehension benefit from it.
 - Frame fit rule: if an object, vehicle, creature, or group does not fit comfortably in the frame with the character, NEVER push it to the edge or clip it off-screen. Split the moment into two separate shots/frames (e.g., wide establishing frame for the world/scale, then a clean separate shot focused on the object or character).
-- Shot-scale rhythm (wide → medium → close/insert): alternate framing sizes so the film breathes and keeps retention. Never hold 3+ consecutive shots at the exact same shot size (e.g., medium → medium → medium).
-- Balance shot focus across the film: alternate between environment ("all"), key objects/props (insert or close-up on the changing object), and characters. Do not focus solely on characters for 3+ beats in a row when a prop, place, or cutaway can tell the beat better.
-- No shot may hold the same picture for more than 4 seconds. If a beat runs longer, cut to the next change.
-- Open a new set on wide or full. Use close for emotion and insert for a prop detail.
-- The first shot of the film must move.
+- Use "all" freely for establishing views, environmental reveals, scale/weather shifts, and group moments; use close/insert for key object details, mechanisms, or reactions.
+- Match shot-scale rhythm to the content (e.g., wide → medium → close/insert, or continuous tracking) so the viewer always knows where to look without feeling dizzy from forced cuts.
+- Open a new set on wide or full when orientation helps. The first shot of the film should engage immediately (motion, reveal, or strong composition).
 - Use "cut" or "glide" inside a set. Use another transition only when changing sets or time.
 size: {_opts('shot_sizes')}
 focus: a character id, a prop id, or "all"
@@ -632,9 +639,9 @@ angle:
 
 {comp_text}EVENTS
 - "at" is a word copied exactly from that beat's narration. The action lands on that word.
-- List events in spoken order. Use 1 to 5 per beat. Every beat has at least one visible change.
-- When a beat has a "change", one event must act it out with that subject and action.
-- The first beat has an event within its first two words.
+- List events in spoken order (0 to 5 per beat). A visible physical action is required only when the beat's communication depends on movement/change — holding a clear mechanism or diagram view while narration explains is valid.
+- When a beat has a physical "change", act it out with that subject and action.
+- The first beat must engage immediately, timed naturally to the narration.
 - Actions must follow from the world: a character can only put_down, give or throw what they hold.
 - Leave the last moment of a beat to settle.
 
@@ -662,9 +669,10 @@ Return:
 "expect":[{{"id":"flask","state":"held_by:maya"}}]{staging_field}}}]}}"""
     bible = {
         "format": story["format"],
+        "treatment_type": story.get("treatment_type") or "fiction",
         "look": story["look"],
         "story_mode": story.get("story_mode") or "narrative",
-        "motif": story["motif"],
+        **({"motif": story["motif"]} if story.get("motif") else {}),
         "cast": [{"id": m["id"], "kind": m["kind"], "personality": m["personality"]} for m in story["cast"]],
         "sets": [{"id": s["id"], "kind": s["kind"], "time": s["time"], "about": s.get("description", "")} for s in story["sets"]],
         "props": [{"id": p["id"], "kind": p["kind"], "size": p["size"], "name": p["name"], "about": p.get("description", "")} for p in story["props"]],

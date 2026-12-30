@@ -119,6 +119,8 @@ def keep_edit(story: dict, edited: dict, issues: list[str], duration: int) -> bo
 
 def weak_arc(edited: dict) -> str | None:
     critique = edited.get("critique") or {}
+    if "topic_fidelity" in critique and critique["topic_fidelity"] < 6:
+        return edited.get("rewrite_story") or "drifted from the user's requested topic"
     low = [k for k in (*REVIEW_KEYS, "engagement") if k in critique and critique[k] < 5]
     if edited.get("rewrite_story"):
         return edited["rewrite_story"]
