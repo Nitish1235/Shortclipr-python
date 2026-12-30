@@ -377,6 +377,12 @@ Structure, in order: {" → ".join(fmt['structure'])}. The first beat is "hook" 
 
 SCRIPT RULES
 {length}
+- Real-world spatial logic & support furniture (universal rule for EVERY setting):
+  - Never place tabletop or workstation objects (`laptop`, `computer`, `cup`, `book`, `flask`, `microscope`, `candle`, `lamp`, `cake`, `pizza`, `document`, `phone`, `camera`) flat on the bare floor. Always include the matching support furniture (`desk`, `table`, `counter`, `shelf`, `bench`) in the same set and beat (for example: office -> `desk` + `laptop`; lab -> `table`/`counter` + `flask`/`microscope`; kitchen -> `counter`/`table` + food/fire; cafe/home/library -> `table` + `cup`/`book`/`lamp`).
+- Topic relevance (universal rule for EVERY subject — fitness, science, history, repair, cooking, animals, finance):
+  - Never leave the brief's main tool or prop idle on the floor. If the topic names an object (dumbbell, wrench, rocket, heart, map, guitar, pan), the character or beat must actively hold, operate, transform, or reveal it on screen.
+  - When a topic targets a body part, muscle, organ, or hidden mechanism (e.g., triceps, heart, brain, engine, wing airflow, battery), use BOTH `stage.focus` (glow/xray/outline on the exact region) AND `stage.cutaway` (e.g., fibers, cells, flow, gears, circuit, core) so the viewer sees the exact thing working—not a generic person standing still.
+  - For exercise/workout topics (e.g., triceps extension, press, squat, curl), stage the character in the matching active rep pose (`lift` for overhead/triceps extension, `workout` for rhythmic reps) holding the equipment—never just standing beside it.
 - Separate frames over cramming: if an object, cutaway, or group does not fit cleanly inside one frame alongside everything else, do NOT shrink, distort, or push it off-screen — give it its own separate dedicated shot/frame (for example: wide frame for the place, then a clean separate close-up/insert frame for the oversized object).
 - Short-form 2.5D craft (follow how top visual storytellers pace a clip):
   - Visual reset every 2.5–3.5 seconds: each beat shifts at least two of scale, focus type (world / object / character), place/weather/time, prop state, or cutaway.

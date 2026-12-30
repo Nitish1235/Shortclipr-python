@@ -1772,9 +1772,11 @@
         } else if (name === 'eat') {
             f.eR = P.eR + Math.sin(t * 7) * 0.25; f.tilt = Math.sin(t * 7) * 0.05;
         } else if (name === 'workout') {
-            const w = (Math.sin(t * 5) + 1) / 2;
-            f.aL = lerp(0.3, P.aL, w); f.aR = lerp(0.3, P.aR, w);
-            toStance(f, STANCES.squat, (1 - w) * 0.4);
+            const w = (Math.sin(t * 5.2) + 1) / 2;
+            f.aL = lerp(0.55, 2.35, w); f.aR = lerp(0.55, 2.35, w);
+            f.eL = lerp(1.35, 0.18, w); f.eR = lerp(-1.35, -0.18, w);
+            f.lean = lerp(0.06, -0.02, w);
+            toStance(f, STANCES.squat, (1 - w) * 0.25);
         } else if (name === 'climb') {
             const w = Math.sin(t * 5);
             f.aL = P.aL + w * 0.4; f.aR = P.aR - w * 0.4;
@@ -1784,7 +1786,12 @@
             f.aL = 1.5 + Math.sin(w) * 1.1; f.aR = 1.5 - Math.sin(w) * 1.1;
             f.legL[3] += Math.sin(w * 2) * 15; f.legR[3] -= Math.sin(w * 2) * 15;
         } else if (name === 'lift') {
-            f.lift = 0; f.eL = P.eL + Math.sin(t * 3) * 0.08; f.eR = P.eR - Math.sin(t * 3) * 0.08;
+            // Overhead press / triceps extension rep cycle: bend elbows back, extend cleanly overhead.
+            const rep = (Math.sin(t * 4.2) + 1) / 2;
+            f.lift = 0;
+            f.aL = lerp(2.55, 2.95, rep); f.aR = lerp(2.55, 2.95, rep);
+            f.eL = lerp(1.55, 0.15, rep); f.eR = lerp(-1.55, -0.15, rep);
+            f.lean = lerp(0.04, -0.03, rep);
         } else if (name === 'push' || name === 'pull') {
             f.lean += Math.sin(t * 5) * 0.03;
         }

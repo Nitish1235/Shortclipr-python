@@ -616,7 +616,11 @@
     "shoe": "handheld",
     "hat": "handheld",
     "glasses": "handheld",
-    "custom": "small"
+    "custom": "small",
+    "bench": "furniture",
+    "lantern": "handheld",
+    "submarine": "large",
+    "jellyfish": "medium"
   },
   "prop_sizes": {
     "handheld": 0.2,

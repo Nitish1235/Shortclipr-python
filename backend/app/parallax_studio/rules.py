@@ -22,22 +22,32 @@ def technique_info(key: str | None) -> dict:
 
 def default_technique(fmt: str, look: str) -> str:
     """Choose a compatible visual technique from format and look when none is given."""
+    candidates = []
     if fmt == "how_it_works":
-        return "exploded_view"
-    if fmt == "what_if":
-        return "cross_section"
-    if fmt == "comparison":
-        return "comic_panel" if look in ("bold_comic", "vivid_ink", "stickman") else "motion_poster"
-    if fmt == "parallel":
-        return "multiplane_depth"
+        candidates.append("exploded_view")
+    elif fmt == "what_if":
+        candidates.append("cross_section")
+    elif fmt == "comparison":
+        candidates.append("comic_panel" if look in ("bold_comic", "vivid_ink", "stickman") else "motion_poster")
+    elif fmt == "parallel":
+        candidates.append("multiplane_depth")
     if look == "paper_cut":
-        return "layered_paper_cutout"
-    if look == "noir":
-        return "silhouette_theatre"
-    if look == "bold_comic":
-        return "comic_panel"
-    if look == "flat_modern":
-        return "isometric"
+        candidates.append("layered_paper_cutout")
+    elif look == "noir":
+        candidates.append("silhouette_theatre")
+    elif look in ("bold_comic", "stickman"):
+        candidates.append("comic_panel")
+    elif look == "flat_modern":
+        candidates.append("isometric")
+    candidates.append("cinematic_illustrated")
+    for key in candidates:
+        spec = TECHNIQUES.get(key) or {}
+        compat = spec.get("compatible_looks") or []
+        if not compat or look in compat:
+            return key
+    for key, spec in TECHNIQUES.items():
+        if look in (spec.get("compatible_looks") or []):
+            return key
     return "cinematic_illustrated"
 
 

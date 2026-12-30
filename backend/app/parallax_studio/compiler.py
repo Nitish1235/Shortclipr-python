@@ -17,6 +17,7 @@ from .rules import RuleBook, reaction_to, separate_colors, stagger
 from .picture import (
     ROLE_POSES,
     ROLE_PROPS,
+    grounding_issues,
     identity_issues,
     named,
     occlusion_issues,
@@ -35,7 +36,9 @@ CHAR_H = 400
 DEPTH = {"front": (80, 1.08), "middle": (0, 1.0), "back": (-95, 0.8)}
 IRIS = ["#5a3a22", "#3a6a9a", "#4a7a4a", "#2a2020", "#7a5a2a", "#6a4a7a"]
 SEATED = ("sit", "sit_floor", "kneel", "crouch")
-FLOATING = {"sun", "moon", "cloud", "planet", "satellite", "plane", "bird", "question", "lightbulb", "heart", "star", "atom", "dna", "cell", "virus", "lightning", "arrow", "check", "eye", "brain"}
+FLOATING = {"sun", "moon", "cloud", "planet", "satellite", "plane", "bird", "fish", "submarine", "jellyfish", "question", "lightbulb", "heart", "star", "atom", "dna", "cell", "virus", "lightning", "arrow", "check", "eye", "brain"}
+SURFACES = ("table", "desk", "counter", "shelf", "bench")
+TABLETOP = {"laptop", "computer", "phone", "cup", "book", "bottle", "flask", "lamp", "microscope", "camera", "document", "letter", "ticket", "clock", "cake", "pizza", "apple", "trophy", "candle", "screen", "tv", "pill", "key", "money", "coin"}
 SFX = {
     "appear": "pop", "disappear": "pop", "grow": "rise", "shrink": "fall", "spin": "whoosh", "shake": "rattle",
     "bounce": "boing", "float": "rise", "fall": "thud", "glow": "chime", "activate": "click", "deactivate": "click",
@@ -328,8 +331,10 @@ def build_props(story: dict) -> list[dict]:
         if kind == "custom" and not p.get("parts"):
             kind = "box"
         size = CHAR_H * VOCAB["prop_sizes"][p["size"]]
-        if kind in ("house", "factory", "mountain", "volcano", "tower", "tree", "wind_turbine"):
-            size *= 1.05
+        if kind in ("mountain", "volcano", "tower", "factory"):
+            size *= 1.85
+        elif kind in ("house", "tree", "wind_turbine"):
+            size *= 1.35
         out.append({"id": p["id"], "kind": kind, "color": p["color"], "accent": p["accent"], "size": round(size, 1),
                     "cls": p["size"], "parts": p.get("parts") or []})
     return out
@@ -424,7 +429,8 @@ class Compiler:
             st = self.state[eid] = {"x": x, "y": y, "s": s, "set": set_id, "facing": facing, "visible": not hidden,
                                     "held": None, "holder": None, "lift": lift, "on": 0, "scale": 1.0, "pose": "idle", "emotion": "neutral"}
             if eid in self.C:
-                actor = {"x": x, "y": y, "s": s, "facing": facing, "visible": not hidden, "pose": "idle", "emotion": "neutral", "events": []}
+                base_emo = "worried" if (self.story.get("look") == "noir" or self.story.get("music") in ("tense", "mysterious")) else "neutral"
+                actor = {"x": x, "y": y, "s": s, "facing": facing, "visible": not hidden, "pose": "idle", "emotion": base_emo, "events": []}
                 if self.C[eid].get("identity"):
                     actor["identity"] = self.C[eid]["identity"]
                 self.actors[eid] = actor
@@ -475,7 +481,9 @@ class Compiler:
         if self.multi and len(cast_new) == 1 and beat["props"] and self.vrng.random() < 0.5:
             default_marks = ["left" if prop_marks[0] == "right" else "right"]
         pi = 0
-        for eid in fresh:
+        # Place support surfaces (table, desk, counter, shelf, bench) before props that rest on them.
+        fresh_ordered = sorted(fresh, key=lambda e: (0 if e in self.P and self.P[e]["kind"] in SURFACES else 1 if e in self.C else 2))
+        for eid in fresh_ordered:
             b = blocking.get(eid)
             if b:
                 mark, depth = b["mark"], b["depth"]
@@ -491,16 +499,18 @@ class Compiler:
             lift = 0.0
             if eid in self.P:
                 on = b.get("on") if b else None
-                if not on and self.P[eid]["cls"] in ("handheld", "small"):
+                kind_e = self.P[eid]["kind"]
+                if not on and (self.P[eid]["cls"] in ("handheld", "small") or kind_e in TABLETOP):
                     surfaces = [o for o in beat["props"] if o != eid and o in self.state and self.state[o]["set"] == set_id
-                                and self.P[o]["kind"] in ("table", "desk", "counter") and self.rests_on(eid, o)
-                                and (not b or abs(self.state[o]["x"] - x) < 160)]
-                    on = surfaces[0] if surfaces else None
+                                and self.P[o]["kind"] in ("table", "desk", "counter") and self.rests_on(eid, o)]
+                    if surfaces:
+                        # Prefer the closest surface in the same set, never dropping a tabletop object on the floor.
+                        on = min(surfaces, key=lambda o: abs(self.state[o]["x"] - x))
                 if on and on in self.state and self.state[on]["set"] == set_id and self.rests_on(eid, on):
                     o = self.state[on]
                     x, y, s = o["x"] + (self.rng.uniform(-0.2, 0.2) * self.P[on]["size"] * o["s"]), o["y"] + 0.5, o["s"]
                     lift = self.P[on]["size"] * VOCAB["surfaces"][self.P[on]["kind"]]
-                elif self.P[eid]["kind"] in FLOATING and not (b and b["depth"] == "front"):
+                elif self.P[eid]["kind"] in FLOATING:
                     lift = 220.0 if self.P[eid]["cls"] != "medium" else 260.0
             if not lift or (eid in self.P and self.P[eid]["kind"] in FLOATING):
                 x = self.free_x(eid, x, y, taken)
@@ -1568,6 +1578,7 @@ def check_film(film: dict, problems: list[str], fixes: list[str]) -> dict:
     issues += technique_issues(film, VOCAB)
     issues += visual_balance_issues(film)
     issues += shot_rhythm_issues(film)
+    issues += grounding_issues(film, VOCAB)
     return {"issues": issues, "fixes": fixes, "score": max(0, 100 - 8 * len(issues))}
 
 

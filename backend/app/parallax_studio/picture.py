@@ -202,7 +202,7 @@ def repeated_pictures(film: dict) -> list[str]:
         pv = next((k["v"] for k in reversed(prog.get("keys") or []) if k["t"] < sh["end"]), None)
         sh_key = (key, pv)
         for rkey, other, ostates in recent[-3:]:
-            if rkey[0] != key or active:
+            if rkey[0] != key or active or other["beat"] == sh["beat"]:
                 continue
             if pv is not None and rkey[1] is not None and abs(pv - rkey[1]) > 0.2:
                 continue
@@ -366,4 +366,34 @@ def shot_rhythm_issues(film: dict) -> list[str]:
                 out.append(f"shot rhythm: 4 consecutive '{sz}' shots; vary scale (wide -> medium -> close/insert)")
         else:
             run_size, run_len = sz, 1
+    return out
+
+
+_GROUNDED_TABLETOP = {"laptop", "computer", "microscope", "flask", "cup", "cake", "pizza", "lamp", "candle"}
+
+
+def grounding_issues(film: dict, vocab: dict | None = None) -> list[str]:
+    """Flag tabletop/workstation props left unheld on the bare indoor floor (lift == 0)."""
+    sets_meta = (vocab or {}).get("sets") or {}
+    sets_by_id = {s["id"]: s for s in film.get("sets") or []}
+    props_by_id = {p["id"]: p for p in film.get("props") or []}
+    objects = film.get("objects") or {}
+    out: list[str] = []
+    seen: set[tuple] = set()
+    for sh in film.get("shots") or []:
+        s_meta = sets_by_id.get(sh.get("set") or "") or {}
+        if sets_meta.get(s_meta.get("kind") or "") != "indoor":
+            continue
+        t = (sh["start"] + sh["end"]) / 2
+        for pid in sh.get("props") or []:
+            tr = objects.get(pid)
+            pkind = (props_by_id.get(pid) or {}).get("kind")
+            if not tr or pkind not in _GROUNDED_TABLETOP:
+                continue
+            st = state_at(tr, t)
+            if st["vis"] and not st.get("held") and float(st.get("lift", 0)) < 15:
+                key = ("ground", pid, sh.get("set"))
+                if key not in seen:
+                    seen.add(key)
+                    out.append(f"spatial grounding: '{pid}' ({pkind}) is on the bare floor in '{sh.get('set')}'; place it on a desk, table, or counter")
     return out

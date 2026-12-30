@@ -105,7 +105,13 @@
     const dna = Object.assign({}, spec.dna || {});
     dna.renderStyle = LOOKS[look] || 'cel_ink';
     const acc = spec.accessory;
-    if (HATS[acc]) { dna.hat = HATS[acc]; dna.hatColor = acc === 'crown' ? '#f2c14e' : spec.accent; }
+    const arch = (spec.identity && spec.identity.archetype) || '';
+    if (HATS[acc]) {
+      if (acc === 'hat' && (spec.outfit === 'apron' || /chef|baker|cook/i.test(arch))) { dna.hat = 'toque'; dna.hatColor = '#ffffff'; }
+      else if (acc === 'hat' && /wizard|witch|mage|sorcerer/i.test(arch)) { dna.hat = 'wizard'; dna.hatColor = spec.accent; }
+      else if (acc === 'hat' && /santa|winter|snow|skier/i.test(arch)) { dna.hat = 'beanie'; dna.hatColor = '#d62828'; }
+      else { dna.hat = HATS[acc]; dna.hatColor = acc === 'crown' ? '#f2c14e' : spec.accent; }
+    }
     if (acc === 'glasses') { dna.glasses = dna.glasses && dna.glasses !== 'none' ? dna.glasses : 'round'; }
     if (acc === 'beard') dna.beard = dna.beard && dna.beard !== 'none' ? dna.beard : 'full';
     const ink = P.look.inkColor;
@@ -397,19 +403,19 @@
       else for (const sd of [-1, 1]) { line(g, [sd * 24, earY + 10, sd * 44, earY - 48], P.shade(fur, -0.3), 6); circ(g, sd * 44, earY - 52, 11, spec.accent); }
     }
     ell(g, hx, hy, pr.hw, pr.hh, fur, { shadeBox: [hx - pr.hw, hy - pr.hh, pr.hw * 2, pr.hh * 2] });
-    // Muzzle / snout for animals
-    if (pr.snout === 'long') {
-      poly(g, [hx - 18, hy + 8, hx + 18, hy + 8, hx, hy + 38], '#f8f0e4', { ink: 2, paper: false });
-      circ(g, hx, hy + 26, 7, '#221a1e', { ink: 0, paper: false });
-    } else if (pr.snout === 'round') {
-      ell(g, hx, hy + 18, pr.hw * 0.44, pr.hh * 0.34, belly, { ink: 0, paper: false });
-      ell(g, hx, hy + 10, 12, 8, '#221a1e', { ink: 0, paper: false });
-    } else if (pr.snout === 'short') {
-      ell(g, hx, hy + 16, pr.hw * 0.3, pr.hh * 0.22, belly, { ink: 0, paper: false });
-      poly(g, [hx - 7, hy + 8, hx + 7, hy + 8, hx, hy + 16], '#e88a96', { ink: 0, paper: false });
-    }
     const fspec = Object.assign({}, spec, { skin: fur, hair: P.shade(fur, -0.4) });
-    face(g, fspec, hx, hy - 6, pr.hw * 0.78, st, st.turn + (j.turn || 0));
+    face(g, fspec, hx, hy - (pr.snout ? 18 : 6), pr.hw * 0.72, st, st.turn + (j.turn || 0));
+    // Draw muzzle / snout cleanly below eyes without overlapping the mouth
+    if (pr.snout === 'long') {
+      poly(g, [hx - 18, hy + 10, hx + 18, hy + 10, hx, hy + 42], '#f8f0e4', { ink: 2, paper: false });
+      circ(g, hx, hy + 30, 6.5, '#221a1e', { ink: 0, paper: false });
+    } else if (pr.snout === 'round') {
+      ell(g, hx, hy + 20, pr.hw * 0.4, pr.hh * 0.28, belly, { ink: 0, paper: false });
+      ell(g, hx, hy + 14, 10, 7, '#221a1e', { ink: 0, paper: false });
+    } else if (pr.snout === 'short') {
+      ell(g, hx, hy + 18, pr.hw * 0.28, pr.hh * 0.18, belly, { ink: 0, paper: false });
+      poly(g, [hx - 6, hy + 12, hx + 6, hy + 12, hx, hy + 19], '#e88a96', { ink: 0, paper: false });
+    }
     if (animal && (sp === 'cat' || sp === 'mouse' || sp === 'rabbit' || sp === 'fox')) {
       for (const sd of [-1, 1]) for (const k of [-1, 1]) line(g, [hx + sd * 22, hy + 14 + k * 4, hx + sd * 62, hy + 12 + k * 10], P.shade(fur, -0.5), 2.2);
     }

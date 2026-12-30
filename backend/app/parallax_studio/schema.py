@@ -465,7 +465,7 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
         seen.add(cid)
         w = f"cast.{cid}"
         kind = c.enum(raw.get("kind"), VOCAB["cast_kinds"], "human", f"{w}.kind")
-        species = c.enum(raw.get("species"), VOCAB["species"], "dog", f"{w}.species", required=kind == "animal")
+        species = c.enum(raw.get("species"), VOCAB["species"], "dog", f"{w}.species", required=kind == "animal") if kind == "animal" else None
         age = c.enum(raw.get("age"), VOCAB["ages"], "adult", f"{w}.age", required=kind == "human")
         member = {
             "id": cid,
@@ -657,6 +657,9 @@ def validate_story(data: Any, concept: dict, duration: int) -> tuple[dict, list[
     from .rules import TECHNIQUES, default_technique
     raw_tech = data.get("visual_technique") or concept.get("visual_technique")
     visual_technique = c.enum(raw_tech, TECHNIQUES, default_technique(fmt, concept["look"]), "visual_technique", required=False) if raw_tech else default_technique(fmt, concept["look"])
+    compat = (TECHNIQUES.get(visual_technique) or {}).get("compatible_looks") or []
+    if compat and concept["look"] not in compat:
+        visual_technique = default_technique(fmt, concept["look"])
 
     story = {
         "title": _s(data.get("title"), 90, concept["title"]),
