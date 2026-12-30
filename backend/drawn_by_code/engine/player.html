@@ -105,6 +105,25 @@ const loadScript = (src) => new Promise((ok, ko) => {
     }
     if (def.setup) env.state = (await def.setup(env)) ?? env.state;
 
+    const lastGood = document.createElement('canvas');
+    lastGood.width = c.width;
+    lastGood.height = c.height;
+    const lg = lastGood.getContext('2d');
+    let hasGoodFrame = false;
+    const probe = document.createElement('canvas');
+    probe.width = 16;
+    probe.height = 16;
+    const pg = probe.getContext('2d', { willReadFrequently: true });
+
+    function frameHasInk() {
+        pg.clearRect(0, 0, 16, 16);
+        pg.drawImage(c, 0, 0, 16, 16);
+        const d = pg.getImageData(0, 0, 16, 16).data;
+        let opaque = 0;
+        for (let p = 3; p < d.length; p += 4) if (d[p] > 16) opaque++;
+        return opaque >= 8;
+    }
+
     function renderFrame(i) {
         const t = i / fps;
         ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -118,9 +137,28 @@ const loadScript = (src) => new Promise((ok, ko) => {
         ctx.setLineDash([]);
         ctx.clearRect(0, 0, c.width, c.height);
         ctx.setTransform(k, 0, 0, k, 0, 0);
+        let drewOk = true;
         ctx.save();
-        def.draw(ctx, t, env);
+        try {
+            def.draw(ctx, t, env);
+        } catch (err) {
+            drewOk = false;
+            showErr(`[f${i} ${t.toFixed(2)}s] ${err?.message || err}`);
+        }
         ctx.restore();
+        if (!drewOk || !frameHasInk()) {
+            if (hasGoodFrame) {
+                ctx.setTransform(1, 0, 0, 1, 0, 0);
+                ctx.globalAlpha = 1;
+                ctx.globalCompositeOperation = 'source-over';
+                ctx.clearRect(0, 0, c.width, c.height);
+                ctx.drawImage(lastGood, 0, 0);
+            }
+        } else {
+            lg.clearRect(0, 0, lastGood.width, lastGood.height);
+            lg.drawImage(c, 0, 0);
+            hasGoodFrame = true;
+        }
         if (def.post) {
             ctx.setTransform(1, 0, 0, 1, 0, 0);
             def.post(ctx, t, env);

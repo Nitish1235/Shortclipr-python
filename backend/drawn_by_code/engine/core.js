@@ -71,7 +71,16 @@ const Motion = (() => {
         if (!Array.isArray(shots) || !shots.length) {
             return { shot: [0, 1, ''], name: '', t0: 0, t1: 1, local: Math.max(0, Number(t) || 0), u: 0 };
         }
-        const s = shots.find(([a, b]) => t >= a && t < b) ?? shots[shots.length - 1];
+        let s = shots.find(([a, b]) => t >= a && t < b);
+        if (!s) {
+            if (t < shots[0][0]) s = shots[0];
+            else {
+                for (let idx = shots.length - 1; idx >= 0; idx--) {
+                    if (t >= shots[idx][0]) { s = shots[idx]; break; }
+                }
+                s = s ?? shots[shots.length - 1];
+            }
+        }
         return { shot: s, name: s[2], t0: s[0], t1: s[1], local: t - s[0], u: Ease.seg(t, s[0], s[1]) };
     }
 
