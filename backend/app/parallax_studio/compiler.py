@@ -17,6 +17,7 @@ from .rules import RuleBook, reaction_to, separate_colors, stagger
 from .picture import (
     ROLE_POSES,
     ROLE_PROPS,
+    frozen_prop_issues,
     grounding_issues,
     identity_issues,
     named,
@@ -770,11 +771,16 @@ class Compiler:
             t2 = min(end - 0.05, t + 0.45)
             k = self.C[a]["scale"]
             pid = self.drop(a, t2, st["x"] + st["facing"] * 120 * st["s"] * k, st["y"] + 1, st["s"], 300 * k)
-            self.ev(pid, t2, "move", x=tx, y=ty, s=ts_, d=0.6, arc=120, lift=0)
+            # Dynamic parabolic flight arc so launched/thrown objects actually soar through the sky.
+            flight_d = 0.95 if end - t2 >= 1.15 else max(0.55, (end - t2) * 0.8)
+            arc_h = max(240.0, min(360.0, abs(tx - st["x"]) * 0.55 + 160.0))
+            self.ev(pid, t2, "move", x=tx, y=ty, s=ts_, d=round(flight_d, 3), arc=round(arc_h, 1), lift=0)
+            if t2 + flight_d + 0.35 < end:
+                self.ev(pid, round(t2 + flight_d, 3), "bounce", d=0.35)
             self.state[pid]["lift"] = 0
             self.state[pid].update(x=tx, y=ty, s=ts_)
             self.cue(t2, "whoosh")
-            self.cue(t2 + 0.6, material_sound(self.P[pid]["kind"], "thud"), 0.7)
+            self.cue(t2 + flight_d, material_sound(self.P[pid]["kind"], "thud"), 0.7)
         elif do == "sit_on":
             o = self.state[tg]
             t = self.walk(a, t, o["x"], o["y"] + 2, o["s"], end=end)
@@ -865,7 +871,13 @@ class Compiler:
 
     def prop_act(self, pid: str, e: dict, t: float, end: float) -> None:
         st, do = self.state[pid], e["do"]
-        if st.get("holder") and do in ("move", "fall", "float", "disappear", "appear"):
+        if st.get("holder") and do in ("move", "fall", "float"):
+            # Release a held prop before launching/moving it instead of leaving it frozen at hand level.
+            holder = st["holder"]
+            hst = self.state[holder]
+            hk = self.C[holder]["scale"]
+            self.drop(holder, t, hst["x"] + hst["facing"] * 80 * hst["s"] * hk, hst["y"] + 1, hst["s"], 260 * hk)
+        elif st.get("holder") and do in ("disappear", "appear"):
             self.problems.append(f"beat: {pid} cannot {do} while held by {st['holder']}")
             return
         if do == "move":
@@ -1323,7 +1335,7 @@ class Compiler:
     def _fit(self, a: str, do: str, tg: str | None, beat: dict) -> dict:
         st = self.state[a]
         if a in self.P:
-            if st.get("holder") and do in ("move", "fall", "float", "disappear", "appear"):
+            if st.get("holder") and do in ("disappear", "appear"):
                 do = "glow"
             if do == "activate" and st.get("on"):
                 do = "pulse"
@@ -1353,6 +1365,9 @@ class Compiler:
         if do == "put_down" and not held:
             do = "use" if prop else "pose"
         if do == "throw" and not held:
+            small = [p for p in props if self.P[p]["cls"] in ("handheld", "small")]
+            if small:
+                return self._event(a, "pick_up", tg if tg in small else small[0])
             return self._event(a, "pose", tg, "throw")
         if do == "give":
             other = tg if tg in self.C else next((c for c in beat["cast"] if c != a), None)
@@ -1579,6 +1594,7 @@ def check_film(film: dict, problems: list[str], fixes: list[str]) -> dict:
     issues += visual_balance_issues(film)
     issues += shot_rhythm_issues(film)
     issues += grounding_issues(film, VOCAB)
+    issues += frozen_prop_issues(film)
     return {"issues": issues, "fixes": fixes, "score": max(0, 100 - 8 * len(issues))}
 
 

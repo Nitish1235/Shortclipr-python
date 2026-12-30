@@ -397,3 +397,21 @@ def grounding_issues(film: dict, vocab: dict | None = None) -> list[str]:
                     seen.add(key)
                     out.append(f"spatial grounding: '{pid}' ({pkind}) is on the bare floor in '{sh.get('set')}'; place it on a desk, table, or counter")
     return out
+
+
+def frozen_prop_issues(film: dict) -> list[str]:
+    """Flag a hero/focus prop that stays frozen at the same coordinates across 3+ distinct beats."""
+    objects = film.get("objects") or {}
+    shots = film.get("shots") or []
+    if len({s.get("beat") for s in shots}) < 3:
+        return []
+    out: list[str] = []
+    for pid, tr in objects.items():
+        evs = tr.get("events") or []
+        focused_beats = sorted({sh.get("beat") for sh in shots if sh.get("focus") == pid})
+        if len(focused_beats) < 3:
+            continue
+        moving = any(e.get("k") in ("move", "float", "fall", "spin", "bounce", "shake", "glow", "activate", "fill", "grow", "shrink", "break", "held") for e in evs)
+        if not moving:
+            out.append(f"frozen prop: '{pid}' is focused across {len(focused_beats)} beats with zero movement or action")
+    return out

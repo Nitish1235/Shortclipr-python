@@ -227,6 +227,10 @@
       const isActor = !!film.actors[c.follow];
       const s = isActor ? evalActor(film, c.follow, t) : evalProp(film, c.follow, t);
       cam.x = clamp(s.x + (c.followOffset || 0), -film.world.panRange, film.world.panRange) * (film.paneOf ? film.paneFollow : 1);
+      // Track high-flying projectiles/objects up into the sky instead of locking the camera to ground level.
+      if (!isActor && s.lift > 90) {
+        cam.y = clamp(cam.y - (s.lift - 90) * 0.65, -film.world.tiltRange, film.world.tiltRange);
+      }
     }
     const A = ANGLES[c.angle] || ANGLES.eye;
     const tr = film.world.tiltRange;

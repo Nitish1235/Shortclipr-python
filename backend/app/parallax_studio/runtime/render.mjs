@@ -38,9 +38,11 @@ async function openPage(browser) {
   return page;
 }
 
-const frame = async (page, t, type = 'image/jpeg', q = 0.92) => Buffer.from(await page.evaluate(([t, type, q]) => window.__frame(t, type, q), [t, type, q]), 'base64');
+const frame = async (page, t, type = 'image/jpeg', q = 0.88) => Buffer.from(await page.evaluate(([t, type, q]) => window.__frame(t, type, q), [t, type, q]), 'base64');
 
-const browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--font-render-hinting=none'] });
+const launchArgs = ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--font-render-hinting=none'];
+if (process.env.PARALLAX_SOFTWARE_GL === '1') launchArgs.push('--disable-gpu');
+const browser = await chromium.launch({ executablePath: chrome, args: launchArgs });
 try {
   if (stills) {
     const page = await openPage(browser);
