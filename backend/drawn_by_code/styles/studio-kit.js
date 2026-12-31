@@ -1406,6 +1406,160 @@
         g.restore();
     }
 
+    function _accentProgress(opts) {
+        const p = clamp(opts && opts.progress !== undefined ? opts.progress : 1, 0, 1);
+        return p <= 0.01 ? 0 : p;
+    }
+
+    function _accentCenter(x, y, w, h) {
+        const SW = stageW(), SH = stageH();
+        const cap = SH * 0.70;
+        return [
+            fitRange(Number(x) || SW * 0.5, w * 0.5 + 28, SW - 28 - w * 0.5),
+            fitRange(Number(y) || SH * 0.34, h * 0.5 + 96, Math.max(h * 0.5 + 96, cap - h * 0.5)),
+        ];
+    }
+
+    // Phone-style message card. Draw large; keep clear of the subject and captions.
+    function messagePopup(g, x, y, text, opts = {}) {
+        const p = _accentProgress(opts);
+        if (!p) return;
+        const SW = stageW();
+        const w = clamp(Number(opts.w) || Math.min(720, SW - 80), 420, SW - 64);
+        const body = String(text || '').trim() || 'New message';
+        const title = String(opts.title || 'Message').trim().slice(0, 28);
+        g.font = '800 30px system-ui, -apple-system, sans-serif';
+        const lines = wrapLines(g, body, w - 132, 2);
+        const h = Math.max(132, 56 + lines.length * 36);
+        const [cx, cy] = _accentCenter(x, y, w, h);
+        const accent = opts.accent || '#38BDF8';
+        const dark = opts.dark !== undefined ? opts.dark : !_lastBackdropLight;
+        g.save();
+        g.translate(cx, cy);
+        g.globalAlpha = p;
+        g.scale(0.92 + 0.08 * p, 0.92 + 0.08 * p);
+        g.fillStyle = 'rgba(0,0,0,0.28)';
+        rr(g, -w * 0.5 + 6, -h * 0.5 + 10, w, h, 28); g.fill();
+        g.fillStyle = dark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 252, 246, 0.98)';
+        rr(g, -w * 0.5, -h * 0.5, w, h, 28); g.fill();
+        g.strokeStyle = hexRgba(accent, 0.85); g.lineWidth = 3; g.stroke();
+        g.fillStyle = accent;
+        g.beginPath(); g.arc(-w * 0.5 + 46, 0, 26, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = '#F8FAFC'; g.lineWidth = 2.4; g.lineJoin = 'round';
+        g.strokeRect(-w * 0.5 + 34, -10, 24, 18);
+        g.beginPath(); g.moveTo(-w * 0.5 + 34, -10); g.lineTo(-w * 0.5 + 46, 2); g.lineTo(-w * 0.5 + 58, -10); g.stroke();
+        g.textAlign = 'left'; g.textBaseline = 'middle';
+        const blockH = 22 + lines.length * 34;
+        const titleY = -blockH * 0.5 + 10;
+        g.fillStyle = accent;
+        fitFont(g, title.toUpperCase(), w - 150, 20, 14, '800', 'system-ui, -apple-system, sans-serif');
+        g.fillText(title.toUpperCase(), -w * 0.5 + 86, titleY);
+        g.fillStyle = dark ? '#F8FAFC' : '#0F172A';
+        g.font = '800 30px system-ui, -apple-system, sans-serif';
+        lines.forEach((ln, i) => g.fillText(ln, -w * 0.5 + 86, titleY + 28 + i * 34));
+        g.restore();
+    }
+
+    // Chat bubble with optional sender name. Distinct from comic speechBubble.
+    function chatBubble(g, x, y, text, opts = {}) {
+        const p = _accentProgress(opts);
+        if (!p) return;
+        const SW = stageW();
+        const w = clamp(Number(opts.w) || Math.min(620, SW - 96), 360, SW - 72);
+        const body = String(text || '').trim() || 'Hey';
+        const from = String(opts.from || '').trim().slice(0, 22);
+        const side = opts.side === 'right' ? 'right' : 'left';
+        g.font = '800 30px system-ui, -apple-system, sans-serif';
+        const lines = wrapLines(g, body, w - 56, 3);
+        const h = Math.max(from ? 128 : 104, (from ? 52 : 28) + lines.length * 36);
+        const [cx, cy] = _accentCenter(x, y, w, h);
+        const accent = opts.accent || (side === 'right' ? '#2563EB' : '#0F766E');
+        const fill = opts.bg || (side === 'right' ? accent : '#F8FAFC');
+        const ink = side === 'right' && !opts.bg ? '#F8FAFC' : '#0F172A';
+        g.save();
+        g.translate(cx, cy);
+        g.globalAlpha = p;
+        g.scale(0.92 + 0.08 * p, 0.92 + 0.08 * p);
+        g.fillStyle = 'rgba(0,0,0,0.22)';
+        rr(g, -w * 0.5 + 5, -h * 0.5 + 8, w, h, 26); g.fill();
+        g.fillStyle = fill;
+        rr(g, -w * 0.5, -h * 0.5, w, h, 26); g.fill();
+        const tailX = side === 'right' ? w * 0.5 - 28 : -w * 0.5 + 28;
+        g.beginPath();
+        g.moveTo(tailX - 12, h * 0.5 - 4);
+        g.lineTo(tailX + (side === 'right' ? 18 : -18), h * 0.5 + 22);
+        g.lineTo(tailX + 12, h * 0.5 - 4);
+        g.closePath(); g.fill();
+        g.textAlign = 'left'; g.textBaseline = 'middle';
+        let ty = -h * 0.5 + (from ? 34 : 0) + (lines.length === 1 && !from ? h * 0.5 : 36);
+        if (from) {
+            g.fillStyle = side === 'right' && !opts.bg ? 'rgba(248,250,252,0.78)' : accent;
+            fitFont(g, from, w - 48, 18, 13, '800', 'system-ui, -apple-system, sans-serif');
+            g.fillText(from, -w * 0.5 + 24, -h * 0.5 + 28);
+            ty = -h * 0.5 + 68;
+        }
+        g.fillStyle = ink;
+        g.font = '800 30px system-ui, -apple-system, sans-serif';
+        lines.forEach((ln, i) => g.fillText(ln, -w * 0.5 + 24, ty + i * 36));
+        g.restore();
+    }
+
+    // Compact notification chip / pill.
+    function notifyChip(g, x, y, text, opts = {}) {
+        const p = _accentProgress(opts);
+        if (!p) return;
+        const label = String(text || '').trim() || 'Alert';
+        const SW = stageW();
+        g.font = '800 28px system-ui, -apple-system, sans-serif';
+        const tw = Math.min(SW - 96, Math.max(280, g.measureText(label).width + 92));
+        const th = 76;
+        const [cx, cy] = _accentCenter(x, y, tw, th);
+        const accent = opts.accent || '#F59E0B';
+        const dark = opts.dark !== undefined ? opts.dark : !_lastBackdropLight;
+        g.save();
+        g.translate(cx, cy);
+        g.globalAlpha = p;
+        g.scale(0.92 + 0.08 * p, 0.92 + 0.08 * p);
+        g.fillStyle = dark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 252, 246, 0.98)';
+        g.strokeStyle = accent; g.lineWidth = 3;
+        g.beginPath(); g.roundRect(-tw * 0.5, -th * 0.5, tw, th, 38); g.fill(); g.stroke();
+        g.fillStyle = accent;
+        g.beginPath(); g.arc(-tw * 0.5 + 34, 0, 12, 0, Math.PI * 2); g.fill();
+        g.fillStyle = dark ? '#F8FAFC' : '#0F172A';
+        g.textAlign = 'left'; g.textBaseline = 'middle';
+        fitFont(g, label, tw - 78, 28, 18, '800', 'system-ui, -apple-system, sans-serif');
+        g.fillText(label, -tw * 0.5 + 56, 1);
+        g.restore();
+    }
+
+    // Color swatch callout for a named color or highlight.
+    function colorCallout(g, x, y, text, opts = {}) {
+        const p = _accentProgress(opts);
+        if (!p) return;
+        const label = String(text || '').trim() || 'Color';
+        const SW = stageW();
+        const w = clamp(Number(opts.w) || Math.min(560, SW - 96), 320, SW - 72);
+        const h = 96;
+        const [cx, cy] = _accentCenter(x, y, w, h);
+        const color = opts.color || opts.accent || '#EF4444';
+        const dark = opts.dark !== undefined ? opts.dark : !_lastBackdropLight;
+        g.save();
+        g.translate(cx, cy);
+        g.globalAlpha = p;
+        g.scale(0.92 + 0.08 * p, 0.92 + 0.08 * p);
+        g.fillStyle = dark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 252, 246, 0.98)';
+        rr(g, -w * 0.5, -h * 0.5, w, h, 22); g.fill();
+        g.strokeStyle = hexRgba(color, 0.9); g.lineWidth = 3; g.stroke();
+        g.fillStyle = color;
+        g.beginPath(); g.arc(-w * 0.5 + 48, 0, 26, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 3; g.stroke();
+        g.fillStyle = dark ? '#F8FAFC' : '#0F172A';
+        g.textAlign = 'left'; g.textBaseline = 'middle';
+        fitFont(g, label, w - 110, 30, 18, '800', 'system-ui, -apple-system, sans-serif');
+        g.fillText(label, -w * 0.5 + 88, 1);
+        g.restore();
+    }
+
     const StudioKit = Object.freeze({
         backdrop, roomBackdrop, sphere3D, glowRing, warpedGrid, bezelDial,
         studioCard, glassCard: studioCard, lineChart, isoProj, isoBox,
@@ -1413,6 +1567,7 @@
         dimensionLine, comicBurst, dossierCard, redString,
         speechBubble, pixelBar, flowArrow, titleBanner,
         calloutLabel, compareBars, cutawayLens, flowNode, hexRgba, shadeHex,
+        messagePopup, chatBubble, notifyChip, colorCallout,
     });
 
     root.StudioCam = StudioCam;

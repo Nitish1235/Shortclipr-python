@@ -32,7 +32,13 @@ from .animation_contracts import (
     validate_visual_bible,
 )
 from .art_direction import build_art_direction, format_art_direction, validate_art_direction
-from .sequence_continuity import link_scene_sequence, prop_size_factor, sequence_prompt
+from .sequence_continuity import (
+    drop_unsupported_accents,
+    is_frame_accent,
+    link_scene_sequence,
+    prop_size_factor,
+    sequence_prompt,
+)
 from .shot_design_contracts import build_visual_continuity_contract
 from .character_rig import (
     EXPRS as RIG_EXPRS,
@@ -83,6 +89,7 @@ CORE RUNTIME PRIMITIVES (pre-loaded globals — NEVER redefine them):
    - StudioKit.speechBubble(g, x, y, text, { w, tailDir }) | StudioKit.pixelSprite(g, gridRows, x, y, pxSize, paletteMap) | StudioKit.pixelBar(g, x, y, w, h, progress, color, label)
    - StudioKit.studioCard(g, x, y, w, h, { theme:'dark'|'editorial', accent, kicker, value, subtitle, progress }) & StudioKit.titleBanner(g, env, title, subtitle, opts) — ALWAYS auto-fit & auto-clamp; draw OUTSIDE StudioCam.apply!
    - StudioKit.calloutLabel(g, targetX, targetY, labelX, labelY, text, { progress, accent }) — crisp mobile-readable 2-4 word pointer label with glowing anchor dot & animated leader line (auto-clamped!)
+   - StudioKit.messagePopup / chatBubble / notifyChip / colorCallout — draw only when this shot lists the matching tagged SCENE_OBJECT; otherwise leave them unused
    - StudioKit.compareBars(g, x, y, w, h, [{ label, valueText, ratio, color }], progress) — crisp Kurzgesagt/Vox side-by-side animated bar & number comparison card (auto-clamped!)
    - StudioKit.cutawayLens(g, x, y, r, (g, R) => { /* draw magnified/cross-section interior centered at (0,0) */ }, { rimColor, bg, label, progress }) — circular cutaway viewport, ONLY for `labeled_cutaway`/`zoom_reveal` shots and never over a character
    - StudioKit.flowNode(g, x, y, w, h, { step, title, subtitle, accent, drawIcon, progress }) — sleek numbered Cause -> Effect / Process node card with icon medallion (auto-clamped!)
@@ -130,6 +137,34 @@ CORE RUNTIME PRIMITIVES (pre-loaded globals — NEVER redefine them):
    - STAGE_GEO.W, STAGE_GEO.H, STAGE_GEO.safeCaptionY (keep hero focal visuals cleanly above safeCaptionY).
    - `const f = STAGE_GEO.frameChar(shotScale)` -> `{ y, scale, showShadow }` for grounding characters. Do not use it for objects or diagrams.
 """.strip() + "\n" + rig_runtime_reference()
+
+_ACCENT_KIT = {
+    "popup": "messagePopup",
+    "chat": "chatBubble",
+    "notify": "notifyChip",
+    "color": "colorCallout",
+}
+
+
+def frame_accent_prompt(scene_objects: Any) -> str:
+    """Tell the shot compiler which kit drawing to use for tagged scene objects."""
+    lines: list[str] = []
+    for item in scene_objects or []:
+        text = str(item or "").strip()
+        if not is_frame_accent(text):
+            continue
+        tag, _, body = text.partition(":")
+        fn = _ACCENT_KIT.get(tag.strip().lower())
+        if not fn:
+            continue
+        label = body.strip() or text
+        lines.append(
+            f"- `{text}` → `StudioKit.{fn}(g, x, y, {json.dumps(label, ensure_ascii=False)}, {{ progress }})`"
+        )
+    if not lines:
+        return ""
+    return "FRAME ACCENTS (draw large enough to read; keep clear of the subject and captions):\n" + "\n".join(lines) + "\n"
+
 
 _CRAFT_REFERENCE_SNIPPET = """
 STUDIO 2D ANIMATION CRAFT (BOLD, LUMINOUS, LIVING CINEMA — NEVER TINY DOTS IN AN EMPTY VOID!):
@@ -1516,7 +1551,8 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             "   - `0.72..1.00`: Hold the result with subtle living motion.\n"
             "   - The change on `TRIGGER_T` must be obvious to a muted viewer on a phone: something large moves, transforms, grows, breaks, or is revealed. A small wobble or fade is not enough.\n"
             "   - Draw the shot's main subject large and detailed enough to be the clear focus, and let it act. Do not add people, presenters, or mascots that the shot plan does not list.\n"
-            "5. TECHNICAL: Draw `titleBanner`, `studioCard`, `compareBars`, `flowNode`, and `calloutLabel` OUTSIDE camera transforms (`StudioCam.apply` / `cameraRig`). "
+            "   - Draw a tagged accent only when that tagged SCENE_OBJECT is present on this shot: `popup:` → `StudioKit.messagePopup`, `chat:` → `StudioKit.chatBubble`, `notify:` → `StudioKit.notifyChip`, `color:` → `StudioKit.colorCallout`. Draw them large enough to read, without covering the subject or the caption area. Do not add a chat bubble, popup, chip, or callout just because the kit function exists. Untagged objects stay ordinary drawings.\n"
+            "5. TECHNICAL: Draw `titleBanner`, `studioCard`, `compareBars`, `flowNode`, `calloutLabel`, `messagePopup`, `chatBubble`, `notifyChip`, and `colorCallout` OUTSIDE camera transforms (`StudioCam.apply` / `cameraRig`). "
             "NEVER wrap `StudioKit.cutawayLens`, `compareBars`, `flowNode`, or `studioCard` inside `MotionFX.popIn` (use their `{ progress }` option). "
             "Inside `MotionFX.popIn`/`slamIn` callbacks draw custom shapes centered at `(0, 0)`. Pair every `g.save()`/`g.restore()`. NEVER use `Math.random`, `g.filter`, `drawShotImage`, `mix()`, or `Motion.scene`.\n"
             "6. Return ONLY raw executable JS statements for the body of `drawShot_N(g, t, env, absoluteTime)` (no function wrapper, no markdown).\n\n"
@@ -1615,6 +1651,10 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             end_s = scene["end_frame"] / 30
             shot_dur = max(0.2, end_s - start_s)
             shot_idx = int(scene["index"])
+            scene["scene_objects"] = drop_unsupported_accents(
+                list(scene.get("scene_objects") or []),
+                scene.get("narration_beat") or "",
+            )
             shot_visual_context = self._shot_visual_context(visual_bible, scene)
             compact_scene = self._compact_scene_for_prompt(scene)
             compact_scene.pop("character_acting", None)
@@ -1687,6 +1727,7 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
                 f"TIMING (seconds): setup 0..{shot_dur*0.22:.2f}, action {shot_dur*0.22:.2f}..{shot_dur*0.72:.2f}, settle {shot_dur*0.72:.2f}..{shot_dur:.2f}\n"
                 f"VISUAL_PROOF: {visual_proof}\n"
                 f"SCENE_OBJECTS (draw and animate these one-off tables, lists, shapes, or objects; [] means none): {json.dumps(scene.get('scene_objects') or [], ensure_ascii=False)}\n"
+                f"{frame_accent_prompt(scene.get('scene_objects'))}"
                 f"{sequence_prompt(scenes, scene_positions[shot_idx])}\n"
                 f"ON_SCREEN_LABELS (draw ONLY these if non-empty; [] means pure visual with ZERO label badges): {json.dumps(on_screen_labels, ensure_ascii=False)}\n"
                 f"TRIGGER_T = {trigger_t:.2f}s (spoken trigger word: '{trigger_word or 'key reveal'}') | IS_PEAK_ACCENT = {str(is_peak).lower()}"
