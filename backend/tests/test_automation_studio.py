@@ -179,8 +179,8 @@ class AutomationStudioTests(unittest.TestCase):
         self.assertLessEqual(window["disappear_at"], 18.0)
         overlay = overlay_filter()
         self.assertIn("between(t,10.0,17.0)", overlay)
-        self.assertIn("scale=169:-1", overlay)
-        self.assertIn("overlay=(W-w)/2:H*0.734", overlay)
+        self.assertIn("scale=230:-1", overlay)
+        self.assertIn("overlay=(W-w)/2:H*0.719", overlay)
         self.assertTrue(ASSET_PATH.is_file())
         self.assertEqual(BRAND_TAG_TEXT, "Made with ShortClipr.com")
         header = ASSET_PATH.read_bytes()
@@ -222,9 +222,9 @@ class BrandTagCompositeTests(unittest.IsolatedAsyncioTestCase):
             subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(source), "-ss", "12", "-frames:v", "1", str(visible)], check=True)
             hidden_px = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(hidden), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],)
             visible_px = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(visible), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
-            # 1080x1920 rgb24; sample the badge center at y ~= 0.734*H.
+            # 1080x1920 rgb24; sample the badge center at y ~= 0.719*H plus half the scaled height.
             def pixel(buf: bytes, x: int, y: int) -> tuple[int, int, int]:
                 index = (y * 1080 + x) * 3
                 return buf[index], buf[index + 1], buf[index + 2]
-            self.assertEqual(pixel(hidden_px, 540, 1435), pixel(hidden_px, 40, 1435))
-            self.assertNotEqual(pixel(visible_px, 540, 1435), pixel(visible_px, 40, 1435))
+            self.assertEqual(pixel(hidden_px, 540, 1424), pixel(hidden_px, 40, 1424))
+            self.assertNotEqual(pixel(visible_px, 540, 1424), pixel(visible_px, 40, 1424))
