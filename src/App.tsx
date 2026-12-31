@@ -14,7 +14,7 @@ declare global {
 }
 
 const navItems = [
-  ['/studio','⌂','Overview'],['/studio/create','✦','Create video'],['/studio/projects','▤','My projects'],['/studio/screening','▶','Screening room'],['/studio/credits','◒','Render time & plan']
+  ['/studio','⌂','Overview'],['/studio/create','✦','Create video'],['/studio/projects','▤','My projects'],['/studio/credits','◒','Render time & plan']
 ] as const
 
 const statusName = (status:Project['status']) => ({queued:'Queued',planning:'Planning',rendering:'Rendering',complete:'Complete',failed:'Cancelled',cancelled:'Cancelled',draft:'Draft'}[status])
@@ -65,7 +65,6 @@ const mobileNavLabels: Record<string, string> = {
   '/studio': 'Home',
   '/studio/create': 'Create',
   '/studio/projects': 'Projects',
-  '/studio/screening': 'Screen',
   '/studio/credits': 'Plan',
 }
 
