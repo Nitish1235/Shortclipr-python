@@ -325,7 +325,7 @@ def normalize_acting(raw: Any, character_ids: list[str]) -> dict[str, dict[str, 
 def planner_rig_guide(visual_language: str) -> str:
     face_default, render_style = LANGUAGE_RIG_STYLE.get(visual_language, ("round_cartoon", "cel_ink"))
     return (
-        "CHARACTER RIG CONTRACT (characters are rendered by the built-in ComicRig engine):\n"
+        "CHARACTER RIG CONTRACT (use only when this film needs a person or creature; otherwise keep `characters`: [] and skip this contract. Characters are rendered by the built-in ComicRig engine):\n"
         "   - Set each character's `kind`: `human` for any person or humanoid (adults, kids, kings, wizards, elves), "
         "`pet` for a dog, cat, fox, or wolf, and `custom` ONLY for creatures or objects the rig cannot draw (dragons, birds, fish, robots, talking objects).\n"
         "   - For `human`, fill `rig` with exact values from these lists and real `#rrggbb` colors:\n"

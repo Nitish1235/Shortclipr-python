@@ -931,8 +931,8 @@ _ANIME_AND_MORE_SPECS: tuple[tuple[str, str, str, str, str, str, str], ...] = (
 )
 
 _SUBGROUP_STORY_GUIDANCE: dict[str, str] = {
-    "anime": "Plan cinematic anime framing, emotional close-ups, and strong visual atmosphere with 100% original characters (never copyrighted characters).",
-    "vintage": "Plan classic vintage cartoon staging, readable silhouettes, expressive theatrical acting, and charming retro pacing with 100% original characters.",
+    "anime": "Plan cinematic anime framing, emotional close-ups, and strong visual atmosphere. When the film has characters, keep them 100% original (never copyrighted characters).",
+    "vintage": "Plan classic vintage cartoon staging, readable silhouettes, and charming retro pacing. When the film has characters, keep them 100% original and use expressive theatrical acting.",
     "comic_graphic": "Plan bold comic-book/graphic-novel panel compositions, crisp ink contrast, and striking graphic silhouettes.",
     "painterly": "Plan rich hand-painted atmospheric compositions, tactile textures, poetic lighting, and warm expressive storytelling.",
     "mixed_media": "Plan tactile handmade/experimental visual staging that celebrates physical craft, layered depth, or distinctive animation technique.",
@@ -952,7 +952,7 @@ ANIME_AND_MORE_PROFILES: dict[str, dict[str, Any]] = {
             f"{_SUBGROUP_STORY_GUIDANCE[subgroup]} Every shot visual_description & Canvas 2D craft MUST reflect: {base_prompt}"
         ),
         "default_coder_addon": (
-            f"{motion_cue} Keep every character drawn as ONE solid, connected figure (never detached floating pieces). "
+            f"{motion_cue} Keep any character drawn as ONE solid, connected figure (never detached floating pieces). "
             "Respect depth parallax, occlusion ordering, and motivated lighting."
         ),
     }
@@ -972,7 +972,7 @@ _EDU_AND_DOC_SPECS: tuple[tuple[str, str, str, str, str, str, str], ...] = (
     ),
     (
         "animated_vector_explainer", "Animated Vector Explainer", "educational", "cinematic-editorial", "learn",
-        "Original modern science & concept 2D vector explainer animation. Bold flat-to-volumetric geometric silhouettes, vibrant high-contrast colour coding, clean layered backgrounds, friendly simplified characters and scientific metaphors, luminous glow accents, and crystal-clear visual hierarchy.",
+        "Original modern science & concept 2D vector explainer animation. Bold flat-to-volumetric geometric silhouettes, vibrant high-contrast colour coding, clean layered backgrounds, the real mechanism or scientific metaphor, luminous glow accents, and crystal-clear visual hierarchy. Add a character only when the topic needs a person.",
         "Fluid modern explainer motion: spring-eased icon/object entrances (`spring`), smooth scale transitions, glowing energy/data flows (`flowPath`), subtle multi-plane parallax, and spotless uncluttered framing.",
     ),
     (

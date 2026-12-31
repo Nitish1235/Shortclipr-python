@@ -88,9 +88,9 @@ VISUAL_LANGUAGES: dict[str, VisualLanguageSpec] = {
             "- `StudioKit.studioCard(g, env.W / 2, y, env.W * 0.8, 148, { accent, kicker, value, subtitle })` — only for a real stat, never over a character"
         ),
         art_direction=(
-            "Ground characters, pets, and furniture firmly on the floor (below `env.H * 0.72`). Change `expr` and `pose` dramatically "
+            "When characters or pets are on screen, ground them and the furniture firmly on the floor (below `env.H * 0.72`). Change `expr` and `pose` dramatically "
             "across acts to tell an emotional arc. Keep `speechBubble` cleanly above the hair, never overlapping eyes. "
-            "Tell the moment through the characters and their surroundings; do not cover the scene with diagrams."
+            "Tell the moment through the subjects the plan lists. Draw a character only when that shot lists one; furniture, props, and the room can carry a shot with no person. Do not cover a scene with diagrams."
         ),
     ),
     "isometric": VisualLanguageSpec(
@@ -153,8 +153,8 @@ VISUAL_LANGUAGES: dict[str, VisualLanguageSpec] = {
         ),
         art_direction=(
             "Keep the canvas crisp and airy (`lightBg: true`), pair live `ink_reveal` SVG Path2D illustrations with soft `watercolorWash` accents. "
-            "Illustrate the idea as a concrete scene: a person in a recognizable situation, a sketched brain or body, or the real objects involved. "
-            "Use checklists or `highlighterSweep` only when the narration is literally about a list or a written phrase."
+            "Illustrate the idea as a concrete scene: the real objects involved, a sketched brain or body, or a person only when that shot lists one. "
+            "Use checklists, tables, or `highlighterSweep` when the narration is a list, comparison, or written phrase. Do not add a presenter to explain the drawing."
         ),
     ),
     "blueprint_schematic": VisualLanguageSpec(
@@ -216,7 +216,7 @@ VISUAL_LANGUAGES: dict[str, VisualLanguageSpec] = {
         ),
         art_direction=(
             "High-energy poster framing: bold diagonal color blocks, heavy ink outlines, radial speed lines on peak moments, "
-            "expressive `ComicRig` action poses, and 1–2 punchy `comicBurst` callouts (never clutter the screen)."
+            "and 1–2 punchy `comicBurst` callouts (never clutter the screen). Use expressive `ComicRig` action poses only when the shot lists a character."
         ),
     ),
     "noir_documentary": VisualLanguageSpec(

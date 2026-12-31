@@ -169,7 +169,7 @@ class StorytellingTests(unittest.IsolatedAsyncioTestCase):
     def test_shot_rules_keep_diagrams_and_closeups_clear(self):
         from app.services.deepseek_animation import DeepSeekAnimationCompiler
         source = __import__("inspect").getsource(DeepSeekAnimationCompiler._compile_two_stage)
-        self.assertIn("On diagram layouts, keep labels, chart edges, and panel borders fully clear", source)
+        self.assertIn("keep labels, chart edges, and panel borders fully clear", source)
         self.assertIn("A close-up, extreme close-up, or macro fills the frame with the subject", source)
 
     def test_2d_craft_keeps_the_hero_in_a_place(self):
@@ -177,3 +177,132 @@ class StorytellingTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("A full frame is a place", _CRAFT_REFERENCE_SNIPPET)
         self.assertIn("highest contrast on the hero", _CRAFT_REFERENCE_SNIPPET)
         self.assertIn("A close-up, extreme close-up, or macro fills the frame with the subject", _CRAFT_REFERENCE_SNIPPET)
+        self.assertIn("table, list, chart, map, diagram, or shape shot fills the frame", _CRAFT_REFERENCE_SNIPPET)
+
+    async def test_data_format_can_plan_with_no_characters(self):
+        from app.services.video_formats import VIDEO_FORMAT_PROFILES, apply_format_prompt_override
+        from app.services.visual_languages import build_language_prompt_pack
+
+        system, _ = st.story_prompt("How a 100 dollar bill splits into rent, food, transport, and savings", 30, "en", 7, 64, 72, "ai_auto")
+        self.assertIn('Use `"characters": []` when there are none', system)
+        self.assertNotIn("Characters carry the film", system)
+        self.assertNotIn("Follow one person through a concrete struggle", system)
+
+        planner = DeepSeekStoryPlanner.__new__(DeepSeekStoryPlanner)
+        planner._json_completion = AsyncMock(return_value={
+            "title": "Budget",
+            "content_mode": "data",
+            "beats": [{"text": "A hundred dollars splits four ways.", "trigger_word": "splits", "visual_proof": "A table of four shares"}] * 4,
+        })
+        await planner._plan_creative_direction(
+            brief="How a 100 dollar bill splits into rent, food, transport, and savings",
+            duration=15, language="en", aspect_ratio="9:16", target_shots=4,
+            min_words=32, max_words=36, requested_voice_id="ai_auto", explicit_style=None,
+            optional_hint=apply_format_prompt_override(VIDEO_FORMAT_PROFILES["data_money_infographics"], None).get("story_prompt_addon", ""),
+        )
+        creative_prompt = planner._json_completion.await_args.kwargs["system_prompt"]
+        self.assertIn("CHARACTERS ARE OPTIONAL", creative_prompt)
+        self.assertIn("tables, lists, and shape films", creative_prompt)
+        self.assertNotIn("Use characters only for `story` and `human_behavior`", creative_prompt)
+        self.assertNotIn("normally need at least one", creative_prompt)
+
+        planner._json_completion = AsyncMock(return_value={
+            "visual_bible": {
+                "environments": [{"id": "ledger", "name": "Ledger", "design": "Paper grid for a monthly budget"}],
+                "props": [{"id": "bill", "name": "Hundred", "design": "A 100 dollar bill", "state_start": "whole", "state_end": "split"}],
+                "characters": [],
+                "mechanisms": [],
+            },
+            "scenes": [
+                {
+                    "index": i, "purpose": f"Share {i}", "environment": "ledger", "props": ["bill"], "characters": [],
+                    "layout_type": "scale_comparison", "visual_description": "A four-row table of rent, food, transport, and savings",
+                    "scene_objects": ["budget table with four labeled rows"], "visual_change": "The matching row fills",
+                }
+                for i in range(3)
+            ],
+        })
+        bible, scenes = await planner._plan_animation_blueprint(
+            brief="How a 100 dollar bill splits into rent, food, transport, and savings",
+            creative={
+                "title": "Budget", "content_mode": "data", "style_id": "risograph",
+                "visual_language": "editorial", "style_notes": "", "core_premise": "A bill splits",
+                "visual_metaphor": "four shares", "motion_personality": {}, "visual_direction": {},
+                "beats": [
+                    {"index": i, "text": "A hundred dollars splits four ways.", "trigger_word": "splits", "visual_proof": "A table"}
+                    for i in range(3)
+                ],
+            },
+            aspect_ratio="9:16", duration=15, total_frames=450,
+        )
+        blueprint = planner._json_completion.await_args.kwargs["system_prompt"]
+        self.assertEqual(bible["characters"], [])
+        self.assertTrue(all(scene["characters"] == [] for scene in scenes))
+        self.assertEqual(scenes[0]["scene_objects"], ["budget table with four labeled rows"])
+        self.assertIn('Use `"characters": []`', blueprint)
+        self.assertIn("Zero is correct for explainers, maps, data, diagrams, tables, lists, and shape films", blueprint)
+        self.assertNotIn("normally need at least one", blueprint)
+        self.assertIn("otherwise keep `characters`: []", blueprint)
+
+        pack = build_language_prompt_pack("whiteboard")
+        self.assertNotIn("a person in a recognizable situation", pack)
+        cartoon = build_language_prompt_pack("cartoon_world")
+        self.assertIn("Draw a character only when that shot lists one", cartoon)
+        comic = build_language_prompt_pack("comic_pop")
+        self.assertIn("only when the shot lists a character", comic)
+
+    def test_compiler_carries_tables_without_a_character(self):
+        import asyncio
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock
+        from app.core.config import Settings
+        from app.services.deepseek_animation import DeepSeekAnimationCompiler
+
+        compiler = DeepSeekAnimationCompiler(Settings(OPENAI_API_KEY="sk-test"))
+        prompts: list[tuple[str, str]] = []
+
+        async def fake_create(**kwargs):
+            system = kwargs["messages"][0]["content"]
+            user = kwargs["messages"][1]["content"]
+            prompts.append((system, user))
+            if len(prompts) == 1:
+                content = "const PALETTE = { bg: '#f7f2e7' };"
+            elif user.startswith("Write `function draw"):
+                name = user.split("function ")[1].split("(")[0]
+                content = f"function {name}(g, x, y, state = {{}}) {{}}"
+            else:
+                content = "g.fillRect(0, 0, 10, 10);"
+            return SimpleNamespace(
+                choices=[SimpleNamespace(message=SimpleNamespace(content=content), finish_reason="stop")], usage=None,
+            )
+
+        compiler.client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=AsyncMock(side_effect=fake_create))))
+        shared, compiled = asyncio.run(compiler._compile_two_stage(
+            scenes=[{
+                "index": 0, "start_frame": 0, "end_frame": 150, "purpose": "Split",
+                "narration_beat": "Rent takes half.", "trigger_word": "half", "trigger_t": 1.2,
+                "environment": "ledger", "props": [], "characters": [],
+                "layout_type": "scale_comparison",
+                "visual_proof": "A budget table",
+                "scene_objects": ["budget table with rent, food, transport, and savings"],
+                "visual_description": "Four labeled rows fill the frame",
+                "start_state": "Empty table", "end_state": "Rent row filled",
+            }],
+            visual_bible={
+                "style_id": "risograph", "content_mode": "data", "visual_language": "editorial",
+                "characters": [], "props": [],
+                "environments": [{"id": "ledger", "name": "Ledger", "design": "Paper grid"}],
+            },
+            art_direction_instructions="", duration=5, logical=[900, 1600], aspect="9:16",
+            style_id="risograph", visual_direction={"palette": {"bg": "#f7f2e7"}},
+        ))
+        shot_system, shot_user = next((system, user) for system, user in prompts if user.startswith("Write `drawShot_"))
+        self.assertIn("UNIVERSAL VISUAL COMPOSITION", shot_system)
+        self.assertIn("StudioKit.studioCard", shot_system)
+        self.assertIn("Do not add a person, presenter, or mascot", shot_system)
+        self.assertIn("Do not add people, presenters, or mascots that the shot plan does not list", shot_system)
+        self.assertIn("SCENE_OBJECTS", shot_user)
+        self.assertIn("budget table with rent, food, transport, and savings", shot_user)
+        self.assertNotIn("CHARACTERS TO REUSE", shot_user)
+        self.assertNotIn("drawChar_", shared)
+        self.assertEqual(len(compiled), 1)

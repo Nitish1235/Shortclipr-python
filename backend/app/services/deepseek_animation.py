@@ -135,7 +135,7 @@ _CRAFT_REFERENCE_SNIPPET = """
 STUDIO 2D ANIMATION CRAFT (BOLD, LUMINOUS, LIVING CINEMA — NEVER TINY DOTS IN AN EMPTY VOID!):
 1. BOLD HERO PRESENCE & LUMINOUS FIGURE-GROUND CONTRAST:
    - Hero subjects MUST command the mobile frame (340-480px wide/tall at scale 1.0 — immediately readable at phone size!). NEVER draw timid 80px objects lost in 85% empty dark fog!
-   - A full frame is a place: far plane, midground landmark, and a near edge. The hero is not alone on a gradient. Keep the highest contrast on the hero. Put texture and smaller shapes at the frame edges. Leave a quiet pool around the subject so the action reads. A close-up, extreme close-up, or macro fills the frame with the subject.
+   - A full frame is a place: far plane, midground landmark, and a near edge. The hero is not alone on a gradient. Keep the highest contrast on the hero. Put texture and smaller shapes at the frame edges. Leave a quiet pool around the subject so the action reads. A close-up, extreme close-up, or macro fills the frame with the subject. A table, list, chart, map, diagram, or shape shot fills the frame with that structure instead of extra scenery.
    - Paint rich high-contrast hero forms: vivid saturated base fills, bright luminous rim highlights (`#fff7d6` / `#ffffff` at 0.65-0.90 alpha), strong specular glow (`ShortcliprStyles.glow`), deep shadow planes, and clear silhouette separation from the atmospheric backdrop.
 2. CONTRAST & RESTRAINT IN MOTION:
    - Keep 75% of motion smooth, weighted, and deliberate (`MotionFX.glide`, `MotionFX.popIn`, `MotionFX.breathe`, `MotionFX.focusDim`, `MotionFX.staggerProgress`, gentle `cameraRig` drift).
@@ -1490,12 +1490,15 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             "SHOT CHOREOGRAPHY RULES:\n"
             "0. ONE FILM, NOT A SLIDESHOW: This shot is one link in a sequence. Begin on `START STATE`, perform the single `visual_change`, and finish on `END STATE`. "
             "Use the shared `drawEnv_*`, `drawChar_*`, and `drawProp_*` functions given for this shot exactly as directed, and never redraw those subjects yourself.\n"
-            "1. DRAW WHAT THE LINE IS ABOUT: Start with `drawEnv_<id>`, then draw the specific subjects and physical objects from `VISUAL_PROOF`. "
-            "Follow ONLY the `LAYOUT RECIPE` given for this shot. Do not add diagram widgets, lenses, cards, arrows, or icons that the recipe does not ask for.\n"
-            "   - FULL FRAME: After the backdrop, the place must still be readable. Draw the listed scene objects and supporting props so the hero is not alone. "
-            "On scene layouts, a near edge may overlap the frame corners. On diagram layouts, keep labels, chart edges, and panel borders fully clear. "
+            "1. DRAW WHAT THE LINE IS ABOUT: Start with `drawEnv_<id>`, then draw the specific subjects and physical objects from `VISUAL_PROOF` and `SCENE_OBJECTS`. "
+            "Follow the `LAYOUT RECIPE` given for this shot. Do not add diagram widgets, lenses, cards, arrows, or icons that neither the recipe nor a table, list, chart, map, or process line asks for.\n"
+            "   - FULL FRAME: After the backdrop, the place must still be readable on scene layouts. Draw the listed scene objects and supporting props so the hero is not alone. "
+            "On scene layouts, a near edge may overlap the frame corners. On diagram, table, list, chart, map, and shape layouts, fill the frame with that structure and keep labels, chart edges, and panel borders fully clear. "
             "A close-up, extreme close-up, or macro fills the frame with the subject. Keep faces and the hero unobstructed. Do not fill the quiet center with decoration.\n"
-            "   - Represent ideas with recognizable things: people, places, bodies, tools, nature, machines. "
+            "   - UNIVERSAL VISUAL COMPOSITION: When the line is a table, list, comparison, timeline, map, process, or shape idea, draw and animate that structure large enough to read on a phone. "
+            "Use `StudioKit.studioCard` for list or table rows, `StudioKit.compareBars` or `StudioKit.lineChart` for quantities, `StudioKit.flowNode` and `StudioKit.flowArrow` for processes, and Canvas paths for maps and shapes. "
+            "Build the structure on, then move, fill, highlight, or reveal it on `TRIGGER_T`. Do not add a person, presenter, or mascot to stand beside it.\n"
+            "   - Represent ideas with recognizable things: objects, places, bodies, tools, nature, machines, tables, lists, and shapes. Add a person only when this shot lists one. "
             "NEVER use generic symbols (check marks, crosses, equals signs, question marks, floating arrows, empty circles or rings) as the main visual or as decoration.\n"
             "2. FRAMING:\n"
             f"   - **Top headline (y = {round(H*0.09)}..{round(H*0.15)}):** Draw `StudioKit.titleBanner(g, env, punchyTitle, shortKicker, {{ y: {round(H*0.11)} }})` **ONLY when `SHOW_TITLE = true`**.\n"
@@ -1521,7 +1524,7 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
         )
 
         layout_recipes = {
-            "story_scene": "Stage a film scene: the characters act in this place with the physical objects the story needs. Show the ground, a landmark behind them, and a near framing edge. No diagram widgets, lenses, cards, or symbols.",
+            "story_scene": "Stage a film scene: the listed subjects act in this place with the physical objects the story needs. Draw a character only when this shot lists one. Show the ground, a landmark behind them, and a near framing edge. No diagram widgets, lenses, cards, or symbols unless the line is a table or list.",
             "character_moment": "Focus on the character's reaction or exchange. Add the physical objects that belong in the moment, and keep the place visible behind them. No diagram widgets, lenses, cards, or symbols.",
             "illustrated_scene": "Illustrate the concrete scene or physical process itself with detailed objects in a real place: far plane, the process in the middle, and a near edge. No diagram widgets or lenses.",
             "object_showcase": "Draw one large, detailed physical object and animate its real parts, sitting in its place with a ground or surface and something behind it. A `calloutLabel` is allowed only for ON_SCREEN_LABELS.",
@@ -1683,6 +1686,7 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
                 f"LAYOUT RECIPE: {layout_recipes[layout_type]}\n"
                 f"TIMING (seconds): setup 0..{shot_dur*0.22:.2f}, action {shot_dur*0.22:.2f}..{shot_dur*0.72:.2f}, settle {shot_dur*0.72:.2f}..{shot_dur:.2f}\n"
                 f"VISUAL_PROOF: {visual_proof}\n"
+                f"SCENE_OBJECTS (draw and animate these one-off tables, lists, shapes, or objects; [] means none): {json.dumps(scene.get('scene_objects') or [], ensure_ascii=False)}\n"
                 f"{sequence_prompt(scenes, scene_positions[shot_idx])}\n"
                 f"ON_SCREEN_LABELS (draw ONLY these if non-empty; [] means pure visual with ZERO label badges): {json.dumps(on_screen_labels, ensure_ascii=False)}\n"
                 f"TRIGGER_T = {trigger_t:.2f}s (spoken trigger word: '{trigger_word or 'key reveal'}') | IS_PEAK_ACCENT = {str(is_peak).lower()}"
