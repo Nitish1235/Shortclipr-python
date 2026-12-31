@@ -172,13 +172,12 @@ class AutomationStudioTests(unittest.TestCase):
     def test_brand_tag_timing_window(self):
         window = brand_tag_window()
         self.assertEqual(window["text"], "Made with ShortClipr.com")
-        self.assertEqual(window["appear_at"], 10.0)
-        self.assertGreaterEqual(window["visible_seconds"], 6.0)
-        self.assertLessEqual(window["visible_seconds"], 8.0)
-        self.assertGreaterEqual(window["disappear_at"], 16.0)
-        self.assertLessEqual(window["disappear_at"], 18.0)
+        self.assertTrue(window["continuous"])
+        self.assertEqual(window["appear_at"], 0.0)
+        self.assertIsNone(window["disappear_at"])
         overlay = overlay_filter()
-        self.assertIn("between(t,10.0,17.0)", overlay)
+        self.assertNotIn("between(t,", overlay)
+        self.assertNotIn("fade=", overlay)
         self.assertIn("scale=230:-1", overlay)
         self.assertIn("overlay=(W-w)/2:H*0.719", overlay)
         self.assertTrue(ASSET_PATH.is_file())
@@ -216,15 +215,11 @@ class BrandTagCompositeTests(unittest.IsolatedAsyncioTestCase):
             ).strip())
             self.assertAlmostEqual(before, after, delta=0.15)
             self.assertGreater(source.stat().st_size, 1000)
-            hidden = Path(folder) / "hidden.png"
-            visible = Path(folder) / "visible.png"
-            subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(source), "-ss", "5", "-frames:v", "1", str(hidden)], check=True)
-            subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(source), "-ss", "12", "-frames:v", "1", str(visible)], check=True)
-            hidden_px = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(hidden), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],)
-            visible_px = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(visible), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
-            # 1080x1920 rgb24; sample the badge center at y ~= 0.719*H plus half the scaled height.
             def pixel(buf: bytes, x: int, y: int) -> tuple[int, int, int]:
                 index = (y * 1080 + x) * 3
                 return buf[index], buf[index + 1], buf[index + 2]
-            self.assertEqual(pixel(hidden_px, 540, 1424), pixel(hidden_px, 40, 1424))
-            self.assertNotEqual(pixel(visible_px, 540, 1424), pixel(visible_px, 40, 1424))
+            for stamp in ("0.2", "5", "12", "19"):
+                frame = Path(folder) / f"frame-{stamp}.png"
+                subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(source), "-ss", stamp, "-frames:v", "1", str(frame)], check=True)
+                pixels = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(frame), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
+                self.assertNotEqual(pixel(pixels, 540, 1424), pixel(pixels, 40, 1424), stamp)

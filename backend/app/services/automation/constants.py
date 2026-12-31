@@ -5,9 +5,8 @@ from ...core.config import LUNA_MODEL
 AUTOMATION_MODEL = LUNA_MODEL  # gpt-6-luna
 DEFAULT_INTERVAL_MINUTES = 150
 BRAND_TAG_TEXT = "Made with ShortClipr.com"
-BRAND_TAG_APPEAR_AT = 10.0
-BRAND_TAG_VISIBLE_SECONDS = 7.0  # within the required 6–8 second window
-BRAND_TAG_DISAPPEAR_AT = BRAND_TAG_APPEAR_AT + BRAND_TAG_VISIBLE_SECONDS  # 17.0
+# The badge stays on screen for the whole video, from the first frame to the last.
+BRAND_TAG_CONTINUOUS = True
 # Compact badge sits just above captions at H * 0.78 on a 1080×1920 frame.
 # Raised slightly from 0.734 so the 230px-wide badge still clears the caption.
 BRAND_TAG_Y_RATIO = 0.719

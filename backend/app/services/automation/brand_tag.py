@@ -7,10 +7,8 @@ from pathlib import Path
 
 from ..quality import QualityError, run
 from .constants import (
-    BRAND_TAG_APPEAR_AT,
-    BRAND_TAG_DISAPPEAR_AT,
+    BRAND_TAG_CONTINUOUS,
     BRAND_TAG_TEXT,
-    BRAND_TAG_VISIBLE_SECONDS,
     BRAND_TAG_WIDTH_PX,
     BRAND_TAG_Y_RATIO,
 )
@@ -18,12 +16,11 @@ from .constants import (
 ASSET_PATH = Path(__file__).resolve().parents[3] / "assets" / "brand-tag-shortclipr.png"
 
 
-def brand_tag_window() -> dict[str, float]:
+def brand_tag_window() -> dict[str, float | bool | str]:
     return {
-        "hidden_until": BRAND_TAG_APPEAR_AT,
-        "appear_at": BRAND_TAG_APPEAR_AT,
-        "visible_seconds": BRAND_TAG_VISIBLE_SECONDS,
-        "disappear_at": BRAND_TAG_DISAPPEAR_AT,
+        "continuous": BRAND_TAG_CONTINUOUS,
+        "appear_at": 0.0,
+        "disappear_at": None,
         "y_ratio": BRAND_TAG_Y_RATIO,
         "width_px": BRAND_TAG_WIDTH_PX,
         "text": BRAND_TAG_TEXT,
@@ -31,15 +28,10 @@ def brand_tag_window() -> dict[str, float]:
 
 
 def overlay_filter() -> str:
-    appear = BRAND_TAG_APPEAR_AT
-    disappear = BRAND_TAG_DISAPPEAR_AT
-    fade = 0.35
-    fade_out_start = disappear - fade
     y = f"H*{BRAND_TAG_Y_RATIO}"
     return (
-        f"[1:v]scale={BRAND_TAG_WIDTH_PX}:-1,format=rgba,fade=t=in:st={appear}:d={fade}:alpha=1,"
-        f"fade=t=out:st={fade_out_start}:d={fade}:alpha=1[tag];"
-        f"[0:v][tag]overlay=(W-w)/2:{y}:enable='between(t,{appear},{disappear})':shortest=1"
+        f"[1:v]scale={BRAND_TAG_WIDTH_PX}:-1,format=rgba[tag];"
+        f"[0:v][tag]overlay=(W-w)/2:{y}:shortest=1"
     )
 
 
