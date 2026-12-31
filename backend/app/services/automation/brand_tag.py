@@ -11,6 +11,7 @@ from .constants import (
     BRAND_TAG_DISAPPEAR_AT,
     BRAND_TAG_TEXT,
     BRAND_TAG_VISIBLE_SECONDS,
+    BRAND_TAG_WIDTH_PX,
     BRAND_TAG_Y_RATIO,
 )
 
@@ -24,6 +25,7 @@ def brand_tag_window() -> dict[str, float]:
         "visible_seconds": BRAND_TAG_VISIBLE_SECONDS,
         "disappear_at": BRAND_TAG_DISAPPEAR_AT,
         "y_ratio": BRAND_TAG_Y_RATIO,
+        "width_px": BRAND_TAG_WIDTH_PX,
         "text": BRAND_TAG_TEXT,
     }
 
@@ -35,9 +37,9 @@ def overlay_filter() -> str:
     fade_out_start = disappear - fade
     y = f"H*{BRAND_TAG_Y_RATIO}"
     return (
-        f"[1:v]format=rgba,fade=t=in:st={appear}:d={fade}:alpha=1,"
+        f"[1:v]scale={BRAND_TAG_WIDTH_PX}:-1,format=rgba,fade=t=in:st={appear}:d={fade}:alpha=1,"
         f"fade=t=out:st={fade_out_start}:d={fade}:alpha=1[tag];"
-        f"[0:v][tag]overlay=(W-w)/2:{y}:enable='between(t,{appear},{disappear})'"
+        f"[0:v][tag]overlay=(W-w)/2:{y}:enable='between(t,{appear},{disappear})':shortest=1"
     )
 
 
@@ -53,8 +55,10 @@ async def apply_brand_tag(video_path: Path, asset_path: Path | None = None) -> d
         await run(
             ffmpeg, "-y", "-v", "error",
             "-i", str(video_path),
+            "-loop", "1",
             "-i", str(source),
             "-filter_complex", overlay_filter(),
+            "-shortest",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
             "-c:a", "copy",
             "-movflags", "+faststart",

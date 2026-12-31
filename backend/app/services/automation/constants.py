@@ -8,7 +8,9 @@ BRAND_TAG_TEXT = "Made with ShortClipr.com"
 BRAND_TAG_APPEAR_AT = 10.0
 BRAND_TAG_VISIBLE_SECONDS = 7.0  # within the required 6–8 second window
 BRAND_TAG_DISAPPEAR_AT = BRAND_TAG_APPEAR_AT + BRAND_TAG_VISIBLE_SECONDS  # 17.0
-BRAND_TAG_Y_RATIO = 0.66  # above captions at H * 0.78
+# Compact badge sits just above captions at H * 0.78 on a 1080×1920 frame.
+BRAND_TAG_Y_RATIO = 0.734
+BRAND_TAG_WIDTH_PX = 169
 AUTOMATION_CLIP_TYPE = "AI Auto"
 AUTOMATION_ASPECT_RATIO = "9:16"
 AUTOMATION_NOTIFY_CHANNEL = "shortclipr_automation"
