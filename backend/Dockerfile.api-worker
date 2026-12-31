@@ -32,6 +32,7 @@ RUN node --check /app/drawn_by_code/engine/validate-scene.mjs \
     && node /app/drawn_by_code/engine/validate-scene.mjs /tmp/linker-smoke-scene.js \
     && rm -f /tmp/linker-smoke-scene.js
 COPY app/ /app/app/
+COPY assets/ /app/assets/
 COPY start.sh /app/start.sh
 RUN chmod +x /app/start.sh
 ENV PORT=8080 \

@@ -1,0 +1,46 @@
+.admin-console .automation-admin { color:#fff; padding:28px 0 40px; }
+.admin-console .automation-admin h1,.admin-console .automation-admin h2,.admin-console .automation-admin h3 { color:#fff; }
+.admin-console .automation-notice,.admin-console .automation-missing,.admin-console .automation-inline-notice { margin:16px 0; padding:12px 14px; border:1px solid #86efac; background:#0b2b70; color:#dcfce7; }
+.admin-console .automation-missing { border-color:#ff8b80; color:#ffd9d5; }
+.admin-console .automation-status-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; margin:18px 0; }
+.admin-console .automation-status-row p { margin:0; padding:12px; background:#0b2b70; border:1px solid #6688d2; }
+.admin-console .automation-card-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px; }
+.admin-console .automation-channel-card { background:#0b2b70; border:1px solid #6688d2; padding:16px; display:grid; gap:8px; }
+.admin-console .automation-channel-card small { color:#ffaaa2; letter-spacing:.12em; font-weight:800; }
+.admin-console .automation-channel-card h2 { margin:0; font-size:22px; }
+.admin-console .automation-channel-card p,.admin-console .automation-channel-card dd { color:#d2def7; margin:0; }
+.admin-console .automation-channel-card dl { display:grid; gap:6px; margin:8px 0; }
+.admin-console .automation-channel-card dl div { display:flex; justify-content:space-between; gap:8px; font-size:12px; }
+.admin-console .automation-channel-card dt { color:#ffaaa2; }
+.admin-console .automation-channel-card button,.admin-console .automation-form button,.admin-console .automation-connections button,.admin-console .automation-videos button,.admin-console .automation-job-list button { border:1px solid #ff8b80; background:#164fc1; color:#fff; padding:10px 12px; cursor:pointer; font-weight:800; }
+.admin-console .automation-channel-tabs { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px; }
+.admin-console .automation-channel-tabs button { border:1px solid #6688d2; background:#0b2b70; color:#fff; padding:8px 10px; cursor:pointer; }
+.admin-console .automation-channel-tabs button.active { border-color:#ff6d66; background:#164fc1; }
+.admin-console .automation-form,.admin-console .automation-connections article,.admin-console .automation-scheduler,.admin-console .automation-videos section { background:#0a1f4d; border:1px solid #9bb6ea; padding:18px; display:grid; gap:12px; margin:16px 0; color:#fff; }
+.admin-console .automation-form label,.admin-console .automation-connections p { display:grid; gap:6px; color:#f4f7ff; font-size:14px; font-weight:700; }
+.admin-console .automation-form input:not([type=checkbox]),.admin-console .automation-form textarea,.admin-console .automation-form select { width:100%; background:#041433 !important; color:#ffffff !important; border:1px solid #c5d7ff !important; padding:10px 12px; font-size:15px; line-height:1.45; }
+.admin-console .automation-form textarea { min-height:88px; resize:vertical; }
+.admin-console .automation-toggles { display:grid; gap:10px; margin:4px 0 0; padding:14px; border:1px solid #9bb6ea; background:#07183d; }
+.admin-console .automation-toggles legend { color:#ffd0cb; font-size:12px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; padding:0 6px; }
+.admin-console .automation-check { display:flex !important; align-items:center; gap:10px; color:#ffffff !important; font-size:15px; font-weight:700; }
+.admin-console .automation-form input[type=checkbox] { appearance:none; -webkit-appearance:none; width:20px !important; height:20px !important; min-height:20px !important; margin:0; padding:0; flex:0 0 20px; background:#041433 !important; border:2px solid #d7e4ff !important; border-radius:4px; }
+.admin-console .automation-form input[type=checkbox]:checked { background:#ff8b80 !important; border-color:#ffd0cb !important; box-shadow:inset 0 0 0 3px #041433; }
+.admin-console .automation-select { display:grid; gap:6px; }
+.admin-console .automation-save { justify-self:start; min-width:160px; }
+.admin-console .automation-connections { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:14px; }
+.admin-console .automation-connections article { background:#0a1f4d; }
+.admin-console .automation-connections h3,.admin-console .automation-connections p { color:#ffffff; font-weight:600; }
+.admin-console .automation-connections p { margin:0; line-height:1.45; font-weight:500; }
+.admin-console .automation-connection-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.admin-console .automation-connection-actions button { min-height:44px; }
+.admin-console .automation-job-list { list-style:none; padding:0; display:grid; gap:8px; }
+.admin-console .automation-job-list li { background:#0b2b70; border:1px solid #6688d2; padding:10px; display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+.admin-console .automation-video-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px; }
+.admin-console .automation-video-grid article { background:#0b2b70; border:1px solid #6688d2; padding:12px; display:grid; gap:8px; }
+.admin-console .automation-video-grid video { width:100%; background:#071f53; }
+.admin-console .automation-video-grid pre { white-space:pre-wrap; font-size:11px; color:#d2def7; max-height:140px; overflow:auto; }
+@media (max-width:700px) {
+  .admin-console .automation-card-grid,.admin-console .automation-connections,.admin-console .automation-video-grid { grid-template-columns:1fr; }
+  .admin-console .automation-save { width:100%; }
+  .admin-console .automation-connection-actions button { width:100%; }
+}

@@ -10,7 +10,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from .core.config import get_settings
 from .core.log import configure_logging, get_logger
 from .db import create_pool
-from .routers import admin_formats, admin_workers, auth, billing, catalog, internal, projects, showcase
+from .routers import admin_automation, admin_formats, admin_workers, auth, automation_oauth, billing, catalog, internal, internal_automation, projects, showcase
 from .services.deepseek_planner import DeepSeekStoryPlanner
 from .services.drawn_by_code_renderer import DrawnByCodeRenderer
 from .services.deepseek_animation import DeepSeekAnimationCompiler
@@ -86,6 +86,11 @@ async def lifespan(app: FastAPI):
                 )
             except Exception:
                 logger.warning("startup.relax_landing_media_slot_check_skipped", exc_info=True)
+            try:
+                from .services.automation.migrate import apply_automation_migration
+                await apply_automation_migration(app.state.db)
+            except Exception:
+                logger.warning("startup.automation_schema_skipped", exc_info=True)
     elif settings.SERVICE_ROLE == "api-worker":
         app.state.planner=DeepSeekStoryPlanner(settings)
         app.state.scene_compiler=DeepSeekAnimationCompiler(settings)
@@ -123,10 +128,15 @@ if settings.SERVICE_ROLE == "api":
     app.include_router(billing.checkout_router)
     app.include_router(admin_workers.router)
     app.include_router(admin_formats.router)
+    app.include_router(admin_automation.router)
+    app.include_router(automation_oauth.router)
+    app.include_router(internal_automation.router)
 elif settings.SERVICE_ROLE == "api-worker":
     app.include_router(internal.api_router)
+    app.include_router(internal_automation.router)
 else:
     app.include_router(internal.ffmpeg_router)
+    app.include_router(internal_automation.router)
 
 
 @app.get("/health",tags=["health"])

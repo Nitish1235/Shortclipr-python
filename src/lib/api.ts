@@ -1,5 +1,5 @@
 import { demoStore } from './demo-store'
-import type { AdminJob, BillingCheckoutStatus, CreateProjectInput, CreditBalance, FormatPromptItem, FormatPromptsResponse, LandingMedia, LandingMediaRevision, ParallaxPreviews, Project, ShowcaseClip, User, Voice, VoiceLibraryGeneration, WorkerFleetStatus } from '../types'
+import type { AdminJob, AutomationChannel, AutomationDashboard, BillingCheckoutStatus, CreateProjectInput, CreditBalance, FormatPromptItem, FormatPromptsResponse, LandingMedia, LandingMediaRevision, ParallaxPreviews, Project, ShowcaseClip, User, Voice, VoiceLibraryGeneration, WorkerFleetStatus } from '../types'
 
 const configuredBase = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '')
 export const apiConfigured = Boolean(configuredBase)
@@ -165,6 +165,50 @@ class ApiClient {
     if(demoMode){throw new Error('Billing management is disabled in local demo mode')}
     const result=await this.request<{portalUrl:string}>('/v1/billing/portal',{method:'POST'})
     location.assign(result.portalUrl)
+  }
+  async automationDashboard(): Promise<AutomationDashboard> {
+    if (demoMode) return demoStore.automationDashboard()
+    return this.request('/v1/admin/automation/dashboard')
+  }
+  async automationChannel(id: string): Promise<AutomationChannel> {
+    if (demoMode) return demoStore.automationChannel(id)
+    return this.request(`/v1/admin/automation/channels/${id}`)
+  }
+  async updateAutomationChannel(id: string, patch: Record<string, unknown>): Promise<AutomationChannel> {
+    if (demoMode) return demoStore.updateAutomationChannel(id, patch)
+    return this.request(`/v1/admin/automation/channels/${id}`, { method: 'PATCH', body: JSON.stringify(patch) })
+  }
+  async updateAutomationScheduler(patch: Record<string, unknown>): Promise<Record<string, unknown>> {
+    if (demoMode) return demoStore.updateAutomationScheduler(patch)
+    return this.request('/v1/admin/automation/scheduler', { method: 'PATCH', body: JSON.stringify(patch) })
+  }
+  async runAutomationBatch(): Promise<Record<string, unknown>> {
+    if (demoMode) return demoStore.runAutomationBatch()
+    return this.request('/v1/admin/automation/scheduler/run', { method: 'POST' })
+  }
+  async connectAutomationInstagram(id: string): Promise<{ url: string }> {
+    if (demoMode) return { url: '#demo-instagram-connect' }
+    return this.request(`/v1/admin/automation/channels/${id}/instagram/connect`, { method: 'POST' })
+  }
+  async refreshAutomationInstagram(id: string): Promise<AutomationChannel> {
+    if (demoMode) return demoStore.refreshAutomationInstagram(id)
+    return this.request(`/v1/admin/automation/channels/${id}/instagram/refresh`, { method: 'POST' })
+  }
+  async connectAutomationYoutube(id: string): Promise<{ url: string }> {
+    if (demoMode) return { url: '#demo-youtube-connect' }
+    return this.request(`/v1/admin/automation/channels/${id}/youtube/connect`, { method: 'POST' })
+  }
+  async disconnectAutomation(id: string, platform: 'instagram' | 'youtube'): Promise<AutomationChannel> {
+    if (demoMode) return demoStore.disconnectAutomation(id, platform)
+    return this.request(`/v1/admin/automation/channels/${id}/${platform}/disconnect`, { method: 'POST' })
+  }
+  async retryAutomationPublish(jobId: string): Promise<Record<string, unknown>> {
+    if (demoMode) return demoStore.retryAutomationPublish(jobId)
+    return this.request(`/v1/admin/automation/publish-jobs/${jobId}/retry`, { method: 'POST' })
+  }
+  async publishAutomationVideo(videoId: string): Promise<Record<string, unknown>> {
+    if (demoMode) return demoStore.publishAutomationVideo(videoId)
+    return this.request(`/v1/admin/automation/videos/${videoId}/publish`, { method: 'POST' })
   }
 }
 

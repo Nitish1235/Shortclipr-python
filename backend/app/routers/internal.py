@@ -1471,6 +1471,18 @@ async def run_render(
                 }
         await set_render_progress(pool, project_id, attempt_id, lease_token, 94)
 
+        try:
+            automation_video = await pool.fetchrow(
+                "SELECT id FROM automation_videos WHERE project_id=$1", project_id
+            )
+        except Exception:
+            automation_video = None
+        if automation_video:
+            from ..services.automation.brand_tag import apply_brand_tag
+            async with timed(logger, "render.brand_tag") as ctx:
+                ctx.update(await apply_brand_tag(output_path))
+            quality = await validate_final(output_path, project["aspect_ratio"], project["duration_seconds"])
+
         # ── Upload final MP4 to GCS ───────────────────────────────────────
         async with timed(logger, "render.upload") as ctx:
             output_object = await storage.upload_file_private(
@@ -1535,6 +1547,7 @@ async def run_render(
                     completed_project = dict(locked)
                     completed_project["output_object"] = output_object
                     logger.info("render.settled", extra={"credits_settled": settled, "output_object": output_object})
+                    await connection.execute("SELECT pg_notify('shortclipr_automation',$1)", str(project_id))
 
         output_committed = completed_project is not None
 

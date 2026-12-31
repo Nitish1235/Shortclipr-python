@@ -179,3 +179,72 @@ export interface ParallaxPreviews {
   formats: Record<string, ParallaxPreviewFilm>
   looks: Record<string, ParallaxPreviewFilm>
 }
+
+export interface AutomationConnection {
+  status: string
+  displayName?: string | null
+  handle?: string | null
+  externalAccountId?: string | null
+  permissionStatus?: string
+  tokenExpiresAt?: string | null
+  connectedAt?: string | null
+  lastError?: string | null
+  hasRefreshToken?: boolean
+}
+
+export interface AutomationChannel {
+  id: string
+  slot: number
+  name: string
+  niche: string
+  audience: string
+  topicsFocus: string
+  topicsAvoid: string
+  language: string
+  storytellingPersonality: string
+  tone: string
+  creativeInstructions: string
+  visualDirection: string
+  generationEnabled: boolean
+  instagramPublishEnabled: boolean
+  youtubePublishEnabled: boolean
+  youtubePrivacy: string
+  instagramShareToFeed: boolean
+  paused: boolean
+  lastGenerationAt?: string | null
+  lastPublishAt?: string | null
+  instagram: AutomationConnection
+  youtube: AutomationConnection
+  generatedCount: number
+  publishedCount: number
+  pendingJobs: number
+  failedJobs: number
+  topics?: Array<Record<string, unknown>>
+  videos?: Array<Record<string, unknown>>
+}
+
+export interface AutomationDashboard {
+  scheduler: {
+    intervalMinutes?: number
+    interval_minutes?: number
+    paused?: boolean
+    nextRunAt?: string
+    next_run_at?: string
+    lastRunAt?: string
+    last_run_at?: string
+    lastSuccessAt?: string
+    last_success_at?: string
+    lastError?: string | null
+    last_error?: string | null
+  }
+  channels: AutomationChannel[]
+  totals: { generated: number; published: number; pending: number; failed: number }
+  generationJobs?: Array<Record<string, unknown>>
+  generation_jobs?: Array<Record<string, unknown>>
+  publishJobs?: Array<Record<string, unknown>>
+  publish_jobs?: Array<Record<string, unknown>>
+  workers?: { available: number; queuedGeneration?: number; queued_generation?: number }
+  model?: string
+  missingSecrets?: string[]
+  missing_secrets?: string[]
+}

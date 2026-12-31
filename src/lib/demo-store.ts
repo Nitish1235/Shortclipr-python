@@ -1,9 +1,10 @@
-import type { AdminJob, CreateProjectInput, CreditBalance, Project, ShowcaseClip, User, Voice } from '../types'
+import type { AdminJob, AutomationChannel, AutomationDashboard, CreateProjectInput, CreditBalance, Project, ShowcaseClip, User, Voice } from '../types'
 import { estimateCredits } from '../data/catalog'
 
 const PROJECTS_KEY = 'shortclipr.projects.v2'
 const SHOWCASE_KEY = 'shortclipr.showcase.v2'
 const CREDITS_KEY = 'shortclipr.render-time.v5'
+const AUTOMATION_KEY = 'shortclipr.automation.v1'
 
 const now = () => new Date().toISOString()
 const read = <T,>(key: string, fallback: T): T => {
@@ -60,5 +61,123 @@ export const demoStore = {
     {id:'aura-2-uzume-ja',name:'Uzume',language:'Japanese',gender:'Female',ageGroup:'Young Adult',accent:'Japanese',description:'Expressive Japanese female — anime & storytelling'}
   ] },
   showcase(): ShowcaseClip[] { return read(SHOWCASE_KEY, starterClips) },
-  saveShowcase(clips: ShowcaseClip[]) { write(SHOWCASE_KEY, clips) }
+  saveShowcase(clips: ShowcaseClip[]) { write(SHOWCASE_KEY, clips) },
+  automationDashboard(): AutomationDashboard { return read(AUTOMATION_KEY, starterAutomation()) },
+  saveAutomation(value: AutomationDashboard) { write(AUTOMATION_KEY, value) },
+  automationChannel(id: string): AutomationChannel {
+    const channel = this.automationDashboard().channels.find(item => item.id === id)
+    if (!channel) throw new Error('Channel not found')
+    return channel
+  },
+  updateAutomationChannel(id: string, patch: Record<string, unknown>): AutomationChannel {
+    const dash = this.automationDashboard()
+    dash.channels = dash.channels.map(channel => channel.id === id ? { ...channel, ...normalizeChannelPatch(patch) } : channel)
+    this.saveAutomation(dash)
+    return this.automationChannel(id)
+  },
+  updateAutomationScheduler(patch: Record<string, unknown>) {
+    const dash = this.automationDashboard()
+    const interval = Number(patch.intervalMinutes ?? patch.interval_minutes ?? dash.scheduler.intervalMinutes ?? 150)
+    dash.scheduler = {
+      ...dash.scheduler,
+      intervalMinutes: interval,
+      interval_minutes: interval,
+      paused: patch.paused === undefined ? dash.scheduler.paused : Boolean(patch.paused),
+    }
+    this.saveAutomation(dash)
+    return dash.scheduler
+  },
+  runAutomationBatch() {
+    const dash = this.automationDashboard()
+    dash.scheduler = { ...dash.scheduler, lastRunAt: now(), last_run_at: now(), lastSuccessAt: now(), last_success_at: now(), paused: false }
+    const jobs = (dash.generationJobs ?? dash.generation_jobs ?? []) as Array<Record<string, unknown>>
+    dash.generationJobs = jobs.map(job => job.status === 'queued' ? { ...job, status: 'assigned' } : job)
+    this.saveAutomation(dash)
+    return { ran: true }
+  },
+  refreshAutomationInstagram(id: string): AutomationChannel {
+    return this.updateAutomationChannel(id, { instagram: { status: 'connected', displayName: 'Demo Instagram', handle: '@demo', permissionStatus: 'connected', hasRefreshToken: false } })
+  },
+  disconnectAutomation(id: string, platform: 'instagram' | 'youtube'): AutomationChannel {
+    return this.updateAutomationChannel(id, { [platform]: { status: 'disconnected', permissionStatus: 'unknown', hasRefreshToken: false } })
+  },
+  retryAutomationPublish(jobId: string) {
+    const dash = this.automationDashboard()
+    const jobs = (dash.publishJobs ?? dash.publish_jobs ?? []) as Array<Record<string, unknown>>
+    dash.publishJobs = jobs.map(job => job.id === jobId ? { ...job, status: 'queued', last_error: null } : job)
+    this.saveAutomation(dash)
+    return { status: 'queued' }
+  },
+  publishAutomationVideo(videoId: string) {
+    return { id: videoId, status: 'publishing' }
+  },
+}
+
+function normalizeChannelPatch(patch: Record<string, unknown>): Partial<AutomationChannel> {
+  const mapped: Record<string, unknown> = { ...patch }
+  const aliases: Record<string, string> = {
+    topicsFocus: 'topicsFocus', topics_focus: 'topicsFocus',
+    topicsAvoid: 'topicsAvoid', topics_avoid: 'topicsAvoid',
+    storytellingPersonality: 'storytellingPersonality', storytelling_personality: 'storytellingPersonality',
+    creativeInstructions: 'creativeInstructions', creative_instructions: 'creativeInstructions',
+    visualDirection: 'visualDirection', visual_direction: 'visualDirection',
+    generationEnabled: 'generationEnabled', generation_enabled: 'generationEnabled',
+    instagramPublishEnabled: 'instagramPublishEnabled', instagram_publish_enabled: 'instagramPublishEnabled',
+    youtubePublishEnabled: 'youtubePublishEnabled', youtube_publish_enabled: 'youtubePublishEnabled',
+    youtubePrivacy: 'youtubePrivacy', youtube_privacy: 'youtubePrivacy',
+    instagramShareToFeed: 'instagramShareToFeed', instagram_share_to_feed: 'instagramShareToFeed',
+  }
+  for (const [from, to] of Object.entries(aliases)) {
+    if (from in patch) mapped[to] = patch[from]
+  }
+  return mapped as Partial<AutomationChannel>
+}
+
+function starterAutomation(): AutomationDashboard {
+  const seeds = [
+    ['Pulse Atlas', 'Health, fitness, exercise and human body', 'Curious adults who train or want to understand their bodies', '2D anatomical illustration'],
+    ['Bright Circuit', 'Fun, entertainment and interesting facts', 'Short-form viewers who want a delightful surprise', '2D comic and kinetic illustration'],
+    ['Field Notes', 'Science, psychology and educational content', 'Lifelong learners who want one clear idea', '2D educational illustration'],
+    ['Night Archive', 'Mysteries, stories and discoveries', 'Viewers who like a compact story with a reveal', '2D noir and storybook illustration'],
+    ['Future Bench', 'Technology, innovation and futuristic concepts', 'Builders tracking what tools change next', '2D blueprint and minimal motion graphics'],
+  ] as const
+  const channels: AutomationChannel[] = seeds.map((seed, index) => ({
+    id: `channel-${index + 1}`,
+    slot: index + 1,
+    name: seed[0],
+    niche: seed[1],
+    audience: seed[2],
+    topicsFocus: '',
+    topicsAvoid: '',
+    language: 'en',
+    storytellingPersonality: '',
+    tone: '',
+    creativeInstructions: '',
+    visualDirection: seed[3],
+    generationEnabled: false,
+    instagramPublishEnabled: false,
+    youtubePublishEnabled: false,
+    youtubePrivacy: 'public',
+    instagramShareToFeed: true,
+    paused: false,
+    instagram: { status: 'disconnected', permissionStatus: 'unknown' },
+    youtube: { status: 'disconnected', permissionStatus: 'unknown' },
+    generatedCount: index === 0 ? 2 : 0,
+    publishedCount: index === 0 ? 1 : 0,
+    pendingJobs: index === 1 ? 1 : 0,
+    failedJobs: index === 3 ? 1 : 0,
+    topics: index === 0 ? [{ topic: 'Why your muscles actually grow after you finish your workout.', status: 'generated', hook: 'The growth starts when the set ends.' }] : [],
+    videos: index === 0 ? [{ id: 'video-1', status: 'ready', title: 'Why muscles grow after the workout', preview_url: '' }] : [],
+  }))
+  const next = new Date(Date.now() + 150 * 60 * 1000).toISOString()
+  return {
+    scheduler: { intervalMinutes: 150, interval_minutes: 150, paused: false, nextRunAt: next, next_run_at: next, lastSuccessAt: now() },
+    channels,
+    totals: { generated: 2, published: 1, pending: 1, failed: 1 },
+    generationJobs: [{ id: 'gen-1', channel_name: 'Bright Circuit', status: 'queued', batch_index: 1 }],
+    publishJobs: [{ id: 'pub-1', channel_name: 'Night Archive', platform: 'youtube', status: 'failed', last_error: 'YouTube is not connected for this channel' }],
+    workers: { available: 2, queuedGeneration: 1 },
+    model: 'gpt-6-luna',
+    missingSecrets: ['OPENAI_API_KEY', 'POSTFORME_API_KEY', 'GOOGLE_CLIENT_SECRET'],
+  }
 }

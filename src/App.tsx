@@ -5,6 +5,7 @@ import { allPlans, formatRenderTime, paidPlans, type PaidPlanId } from './data/p
 import { track, trackPage } from './lib/tracking'
 import { PARALLAX_CLIP_TYPE, describeParallaxStyle } from './ParallaxStudioPage'
 import type { AdminJob, LandingHeroCardSlot, AspectRatio, CreateProjectInput, CreditBalance, Department, FormatPromptItem, FormatPromptPlaceholder, LandingMedia, LandingMediaRevision, LandingMediaSlot, Project, ShowcaseClip, User, Voice, WorkerFleetStatus } from './types'
+import { AutomationAdmin } from './AutomationAdmin'
 
 declare global {
   interface Window {
@@ -13,7 +14,7 @@ declare global {
 }
 
 const navItems = [
-  ['/studio','⌂','Overview'],['/studio/create','✦','Create video'],['/studio/projects','▤','My projects'],['/studio/screening','▶','Screening room'],['/studio/credits','◒','Render time & plan']
+  ['/studio','⌂','Overview'],['/studio/create','✦','Create video'],['/studio/projects','▤','My projects'],['/studio/credits','◒','Render time & plan']
 ] as const
 
 const statusName = (status:Project['status']) => ({queued:'Queued',planning:'Planning',rendering:'Rendering',complete:'Complete',failed:'Cancelled',cancelled:'Cancelled',draft:'Draft'}[status])
@@ -64,7 +65,6 @@ const mobileNavLabels: Record<string, string> = {
   '/studio': 'Home',
   '/studio/create': 'Create',
   '/studio/projects': 'Projects',
-  '/studio/screening': 'Screen',
   '/studio/credits': 'Plan',
 }
 
@@ -102,15 +102,19 @@ function StudioShell({path,user,credits,children,onSignOut}:{path:string;user:Us
 }
 
 
-type AdminSectionId = 'overview' | 'jobs' | 'library' | 'sections' | 'thumbnails' | 'assets' | 'prompts' | 'workers' | 'voices'
+type AdminSectionId = 'overview' | 'jobs' | 'library' | 'sections' | 'thumbnails' | 'assets' | 'prompts' | 'workers' | 'voices' | 'automation' | 'automation-channels' | 'automation-scheduler' | 'automation-videos'
 
-const adminNavItems: ReadonlyArray<{ id: AdminSectionId; icon: string; label: string; group: 'content' | 'landing' | 'system' }> = [
+const adminNavItems: ReadonlyArray<{ id: AdminSectionId; icon: string; label: string; group: 'content' | 'landing' | 'system' | 'automation' }> = [
   { id: 'overview', icon: '⌂', label: 'Overview', group: 'content' },
   { id: 'jobs', icon: '▶', label: 'Video history', group: 'content' },
   { id: 'library', icon: '▤', label: 'Video library', group: 'content' },
   { id: 'sections', icon: '◫', label: 'Landing sections', group: 'landing' },
   { id: 'thumbnails', icon: '⊞', label: 'Landing thumbnails', group: 'landing' },
   { id: 'assets', icon: '◈', label: 'Public page assets', group: 'landing' },
+  { id: 'automation', icon: '▣', label: 'Channel overview', group: 'automation' },
+  { id: 'automation-channels', icon: '☰', label: 'Channel setup', group: 'automation' },
+  { id: 'automation-scheduler', icon: '⏱', label: 'Scheduler', group: 'automation' },
+  { id: 'automation-videos', icon: '▶', label: 'Automation videos', group: 'automation' },
   { id: 'prompts', icon: '✦', label: 'Format prompts', group: 'system' },
   { id: 'workers', icon: '⚡', label: 'Worker capacity', group: 'system' },
   { id: 'voices', icon: '♫', label: 'Voice previews', group: 'system' },
@@ -145,6 +149,8 @@ function AdminShell({user,activeSection,onSelectSection,children,onSignOut}:{use
         {adminNavItems.filter(i=>i.group==='content').map(item=><button type="button" key={item.id} className={activeSection===item.id?'active':''} onClick={()=>pick(item.id)}><span className="admin-nav-icon">{item.icon}</span><b>{item.label}</b></button>)}
         <p className="admin-nav-group-label">Landing &amp; Public Site</p>
         {adminNavItems.filter(i=>i.group==='landing').map(item=><button type="button" key={item.id} className={activeSection===item.id?'active':''} onClick={()=>pick(item.id)}><span className="admin-nav-icon">{item.icon}</span><b>{item.label}</b></button>)}
+        <p className="admin-nav-group-label">Automation studio</p>
+        {adminNavItems.filter(i=>i.group==='automation').map(item=><button type="button" key={item.id} className={activeSection===item.id?'active':''} onClick={()=>pick(item.id)}><span className="admin-nav-icon">{item.icon}</span><b>{item.label}</b></button>)}
         <p className="admin-nav-group-label">Engine &amp; Operations</p>
         {adminNavItems.filter(i=>i.group==='system').map(item=><button type="button" key={item.id} className={activeSection===item.id?'active':''} onClick={()=>pick(item.id)}><span className="admin-nav-icon">{item.icon}</span><b>{item.label}</b></button>)}
       </nav>
@@ -1233,6 +1239,11 @@ function AdminPage({
           )}
         </section>
       )}
+
+      {activeSection==='automation'&&<AutomationAdmin view="overview"/>}
+      {activeSection==='automation-channels'&&<AutomationAdmin view="channels"/>}
+      {activeSection==='automation-scheduler'&&<AutomationAdmin view="scheduler"/>}
+      {activeSection==='automation-videos'&&<AutomationAdmin view="videos"/>}
 
       {activeSection==='library'&&(
         <div id="admin-clip-library" className="admin-grid">
