@@ -1263,6 +1263,98 @@ def resolve_video_format(
     return dict(VIDEO_FORMAT_PROFILES["ai_auto"])
 
 
+# Languages that passed the forced look check. Failed languages stay unmapped.
+PASSED_LOOK_LANGUAGES: frozenset[str] = frozenset({
+    "cosmos",
+    "editorial",
+    "cartoon_world",
+    "isometric",
+    "paper_cutout",
+    "blueprint_schematic",
+    "tech_glass",
+    "noir_documentary",
+    "anatomical_bio",
+    "retro_pixel_arcade",
+    "storybook_myth",
+})
+
+# Passing format id -> existing visual language. AI Auto is intentionally absent.
+FORMAT_LANGUAGE_BY_ID: dict[str, str] = {
+    "grotesque_cartoon": "cartoon_world",
+    "tex_avery_wild_take": "cartoon_world",
+    "modern_expressive_cartoon": "cartoon_world",
+    "angular_chaotic_cartoon": "cartoon_world",
+    "deadpan_to_chaotic_comedy": "cartoon_world",
+    "bold_graphic_cartoon": "cartoon_world",
+    "horror_comedy_cartoon": "cartoon_world",
+    "dark_slapstick_cartoon": "cartoon_world",
+    "modern_digital_fantasy_cartoon": "cartoon_world",
+    "bw_manga": "cartoon_world",
+    "psychedelic_cartoon": "cartoon_world",
+    "90s_tv_cartoon": "cartoon_world",
+    "silent_era_monochrome": "cartoon_world",
+    "graphic_novel": "cartoon_world",
+    "ligne_claire": "cartoon_world",
+    "cel_shaded_animation": "cartoon_world",
+    "graphic_novel_cinema": "cartoon_world",
+    "paper_cutout": "paper_cutout",
+    "cut_paper_documentary": "paper_cutout",
+    "tactile_paper_diorama": "paper_cutout",
+    "folk_art": "paper_cutout",
+    "storybook_illustration": "storybook_myth",
+    "atmospheric_25d_illustration": "storybook_myth",
+    "isometric_miniature_cinema": "isometric",
+    "architecture_city_evolution": "isometric",
+    "pixel_art_animation": "retro_pixel_arcade",
+    "cinematic_pixel_art": "retro_pixel_arcade",
+    "technical_blueprint_systems": "blueprint_schematic",
+    "cinematic_blueprint_drafting": "blueprint_schematic",
+    "sports_tactical_breakdown": "blueprint_schematic",
+    "space_cosmic_scale": "cosmos",
+    "animated_vector_explainer": "editorial",
+    "dark_keynote_motion": "editorial",
+    "animated_maps_geography": "editorial",
+    "visual_quiz_brain_teaser": "editorial",
+    "news_event_recap": "editorial",
+    "kinetic_editorial_motion": "editorial",
+    "generative_art_cinema": "editorial",
+    "abstract_motion_graphics": "editorial",
+    "pencil_sketch": "editorial",
+    "doodle_scribble": "editorial",
+    "risograph_print": "editorial",
+    "retro_risograph_print": "editorial",
+    "archival_parchment_history": "editorial",
+    "25d_parallax_animation": "editorial",
+    "editorial_2d_cinema": "editorial",
+    "retro_futurist_illustration": "editorial",
+    "cyberpunk_neon_scifi": "tech_glass",
+    "creeping_horror_dread": "noir_documentary",
+    "unsolved_mystery_true_crime": "noir_documentary",
+    "neon_noir_motion": "noir_documentary",
+    "inside_look_cutaway": "anatomical_bio",
+}
+
+
+def locked_visual_language_for_format(
+    clip_type: str | None = None,
+    visual_style: str | None = None,
+    format_profile: dict[str, Any] | None = None,
+) -> str | None:
+    """Return the locked visual language for a passing format, or None for AI Auto / unmapped formats."""
+    profile = format_profile or resolve_video_format(clip_type=clip_type, visual_style=visual_style)
+    if profile.get("ai_auto") or str(profile.get("id") or "") == "ai_auto":
+        return None
+    language = FORMAT_LANGUAGE_BY_ID.get(str(profile.get("id") or ""))
+    if language in PASSED_LOOK_LANGUAGES:
+        return language
+    raw = (clip_type or visual_style or "").split("|", 1)[0].strip()
+    if raw:
+        by_name = FORMAT_LANGUAGE_BY_ID.get(_FORMAT_BY_UI_NAME.get(raw.lower(), ""))
+        if by_name in PASSED_LOOK_LANGUAGES:
+            return by_name
+    return None
+
+
 PROMPT_PLACEHOLDERS: tuple[dict[str, str], ...] = (
     {"token": "{{brief}}", "description": "User's exact topic or creative brief"},
     {"token": "{{duration}}", "description": "Video duration in seconds (e.g. 30)"},

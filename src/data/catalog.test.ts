@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest'
-import {animeMoreSubgroups,buildVisualStyleString,clipTypes,comicStyleModifiers,estimateCredits,styleCategories} from './catalog'
+import {animeMoreSubgroups,buildVisualStyleString,clipTypes,comicStyleModifiers,estimateCredits,selectableClipTypes,styleCategories} from './catalog'
 
 describe('ShortClipr 73-style visual genre catalogue',()=>{
   it('exposes all 5 genres with 73 distinct styles and unique artwork',()=>{
@@ -27,6 +27,18 @@ describe('ShortClipr 73-style visual genre catalogue',()=>{
         expr:'shock',move:'wild_take',bg:'speed_lines',tone:'dark'
       })
     ).toBe('Cyberpunk & Neon Sci-Fi|expr:shock|move:wild_take|bg:speed_lines|tone:dark|captions:hormozi_gold')
+  })
+
+  it('keeps the create-page picker on AI Auto plus passing formats only',()=>{
+    const names=selectableClipTypes.map(format=>format.name)
+    expect(names[0]).toBe('AI Auto')
+    expect(names).toContain('Grotesque / Gross-out Cartoon')
+    expect(names).toContain('Space & Cosmic Scale')
+    expect(names).not.toContain('Rubber Hose Animation')
+    expect(names).not.toContain('Mixed-Media Collage')
+    expect(names).not.toContain('Rotoscope Animation')
+    expect(selectableClipTypes).toHaveLength(41)
+    expect(clipTypes).toHaveLength(74)
   })
 
   it('uses render seconds as the transparent user entitlement',()=>{
