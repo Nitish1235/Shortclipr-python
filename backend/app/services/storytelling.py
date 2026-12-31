@@ -23,11 +23,11 @@ ARCS = {
 }
 MODE_GUIDE = {
     "story": "Tell a journey. If the topic already names the subjects and the place, keep them and invent the missing events: what is wanted, what blocks it, the turn, and where it arrives. If the topic is thin, vague, or badly worded, invent the plot, the subjects, and the place yourself, then tell that story clearly. A person appears when the topic names one, or when a thin topic needs someone to carry the journey.",
-    "human_behavior": "Open inside a moment the viewer has lived, reveal the hidden reason, show what it does to the person, then give one concrete thing to try. Characters carry the film.",
+    "human_behavior": "Open inside a moment the viewer has lived, reveal the hidden reason, show what it does, then give one concrete thing to try. Use a person only when the idea is clearer as someone living it. A list, habit loop, or diagram can carry the film with no character.",
     "explainer": "Open on one surprising question, answer it step by step with real cause and effect you can picture, and close with the one idea worth remembering. The subject itself is the star; add people only when the topic is about people.",
     "history": "Open on the most dramatic true moment, then follow the events, places, and decisions that led there, and close on why it still matters. People appear only when they act in the story.",
     "data": "Open on one striking number, show the real things it measures growing, shrinking, or moving, and close on what it means for the viewer. Numbers become visible objects, not people.",
-    "motivation": "Follow one person through a concrete struggle. Use actions over slogans and end on a visible change.",
+    "motivation": "Show a concrete struggle and a visible change. Use a person only when the topic needs one; otherwise let the situation, objects, or a clear visual structure carry it. Use actions over slogans.",
     "promo": "Show the problem, then the product solving it, and end with a short call to action. Use only claims from the topic. People appear only when the product is used by someone.",
 }
 ENERGIES = ("curious", "punchy", "dramatic", "warm", "tense")
@@ -128,7 +128,7 @@ SPOKEN SCRIPT
 - Each beat is one or two complete sentences ending with punctuation. Use commas and full stops to shape the rhythm.
 - Spell out symbols, abbreviations and units the way they are spoken.
 - No stage directions, brackets, emoji, speaker names or quotation marks around a line.
-- In `human_behavior`, and in a `story` only when the topic is a conversation, let characters say some lines themselves. A character's line is only their own words. Otherwise the narrator tells the whole story.
+- In `human_behavior` or `story`, let characters say some lines themselves only when the film actually has speaking characters, or when a story is a conversation. A character's line is only their own words. Otherwise the narrator tells the whole story.
 - The last line lands the payoff and echoes the opening. Never end with "like and subscribe".
 - `trigger_word` is the single most visual word copied exactly from that beat's text.
 - `shows` describes what changes on screen during the line: what the subject does, what transforms, or what is revealed. The picture must move the story forward.
