@@ -65,18 +65,32 @@ def normalize_prop_states(raw: Any, prop_ids: list[str]) -> dict[str, dict[str, 
     return out
 
 
+_ACCENT_TAGS = ("popup:", "chat:", "notify:", "color:")
+
+
+def is_frame_accent(text: str) -> bool:
+    lower = str(text or "").strip().lower()
+    return any(lower.startswith(tag) for tag in _ACCENT_TAGS)
+
+
 def normalize_scene_objects(raw: Any) -> list[str]:
     if isinstance(raw, str):
         raw = [raw]
     if not isinstance(raw, list):
         return []
     out: list[str] = []
+    accents = 0
     for item in raw:
         if isinstance(item, dict):
             item = " — ".join(v for v in (_text(item.get("name")), _text(item.get("design"))) if v)
         text = _text(item, 160)
-        if text and text not in out:
-            out.append(text)
+        if not text or text in out:
+            continue
+        if is_frame_accent(text):
+            if accents >= 2:
+                continue
+            accents += 1
+        out.append(text)
     return out[:4]
 
 
