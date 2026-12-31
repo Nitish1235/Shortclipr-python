@@ -51,6 +51,46 @@ def _json(value: Any) -> str:
     return json.dumps(value, default=str)
 
 
+def _text(value: Any) -> str:
+    return str(value or "").strip()
+
+
+def build_project_brief(channel: Any, topic: Any, script: dict[str, Any]) -> str:
+    """Hand the validated Luna script to the existing 2D planner via projects.brief.
+
+    The live planner reads project.brief and writes narration from that text.
+    projects.brief is unlimited, so the full script must stay intact.
+    """
+    scenes = script.get("scenes") if isinstance(script.get("scenes"), list) else []
+    scene_lines = []
+    for index, scene in enumerate(scenes, start=1):
+        if isinstance(scene, dict):
+            scene_lines.append(f"{index}. {_json(scene)}")
+        else:
+            scene_lines.append(f"{index}. {_text(scene)}")
+    sections = [
+        f"TOPIC: {_text(topic['topic'])}",
+        f"HOOK: {_text(topic['hook'])}",
+        f"AUDIENCE: {_text(channel['audience'])}",
+        f"TONE: {_text(channel['tone'])}",
+        f"2D ANIMATION STYLE: {_text(script.get('animation_style'))}",
+        "MODE: 2D animation only. Do not use 2.5D, 3D, or mixed visual modes.",
+        "NARRATION:",
+        _text(script.get("narration")),
+        "SCENE BREAKDOWN:",
+        "\n".join(scene_lines),
+        "VISUAL INSTRUCTIONS:",
+        _text(script.get("visual_instructions")),
+        f"TOPIC VISUAL DIRECTION: {_text(topic['visual_direction'])}",
+        f"CHANNEL VISUAL DIRECTION: {_text(channel['visual_direction'])}",
+        "ANIMATION INSTRUCTIONS:",
+        _text(script.get("animation_instructions")),
+        f"ENDING: {_text(script.get('ending'))}",
+        f"CREATIVE INSTRUCTIONS: {_text(channel['creative_instructions'])}",
+    ]
+    return "\n".join(section for section in sections if section is not None)
+
+
 def _as_dict(value: Any) -> dict:
     if isinstance(value, dict):
         return value
@@ -574,18 +614,7 @@ class AutomationEngine:
         )
 
     def _brief_from(self, channel: asyncpg.Record, topic: asyncpg.Record, script: dict[str, Any]) -> str:
-        parts = [
-            topic["topic"],
-            topic["hook"],
-            script["narration"],
-            f"2D animation only. Style: {script['animation_style']}.",
-            f"Visual direction: {topic['visual_direction']}. {channel['visual_direction']}",
-            f"Audience: {channel['audience']}. Tone: {channel['tone']}.",
-            channel["creative_instructions"],
-            "Do not use 2.5D, 3D, or mixed visual modes.",
-        ]
-        brief = " ".join(part.strip() for part in parts if part and str(part).strip())
-        return brief[:1600]
+        return build_project_brief(channel, topic, script)
 
     async def sync_generation_status(self) -> None:
         rows = await self.pool.fetch(

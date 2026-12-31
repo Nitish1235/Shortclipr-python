@@ -182,21 +182,22 @@ export function AutomationAdmin({ view }: { view: AutomationView }) {
             <label>Tone<input name="tone" defaultValue={channel.tone} key={channel.id + 'tone'} /></label>
             <label>Creative instructions<textarea name="creativeInstructions" defaultValue={channel.creativeInstructions} key={channel.id + 'crea'} /></label>
             <label>Visual direction<textarea name="visualDirection" defaultValue={channel.visualDirection} key={channel.id + 'vis'} /></label>
-            <div className="automation-toggles">
-              <label><input type="checkbox" name="generationEnabled" defaultChecked={channel.generationEnabled} key={channel.id + 'gen'} /> Enable generation</label>
-              <label><input type="checkbox" name="instagramPublishEnabled" defaultChecked={channel.instagramPublishEnabled} key={channel.id + 'igp'} /> Instagram publishing</label>
-              <label><input type="checkbox" name="youtubePublishEnabled" defaultChecked={channel.youtubePublishEnabled} key={channel.id + 'ytp'} /> YouTube publishing</label>
-              <label><input type="checkbox" name="instagramShareToFeed" defaultChecked={channel.instagramShareToFeed} key={channel.id + 'feed'} /> Share Reels to feed</label>
-              <label><input type="checkbox" name="paused" defaultChecked={channel.paused} key={channel.id + 'pause'} /> Pause this channel</label>
-              <label>YouTube visibility
+            <fieldset className="automation-toggles">
+              <legend>Automation controls</legend>
+              <label className="automation-check"><input type="checkbox" name="generationEnabled" defaultChecked={channel.generationEnabled} key={channel.id + 'gen'} /><span>Enable generation</span></label>
+              <label className="automation-check"><input type="checkbox" name="instagramPublishEnabled" defaultChecked={channel.instagramPublishEnabled} key={channel.id + 'igp'} /><span>Instagram publishing</span></label>
+              <label className="automation-check"><input type="checkbox" name="youtubePublishEnabled" defaultChecked={channel.youtubePublishEnabled} key={channel.id + 'ytp'} /><span>YouTube publishing</span></label>
+              <label className="automation-check"><input type="checkbox" name="instagramShareToFeed" defaultChecked={channel.instagramShareToFeed} key={channel.id + 'feed'} /><span>Share Reels to feed</span></label>
+              <label className="automation-check"><input type="checkbox" name="paused" defaultChecked={channel.paused} key={channel.id + 'pause'} /><span>Pause this channel</span></label>
+              <label className="automation-select">YouTube visibility
                 <select name="youtubePrivacy" defaultValue={channel.youtubePrivacy} key={channel.id + 'priv'}>
                   <option value="public">Public</option>
                   <option value="unlisted">Unlisted</option>
                   <option value="private">Private</option>
                 </select>
               </label>
-            </div>
-            <button type="submit" disabled={busy}>Save channel</button>
+            </fieldset>
+            <button type="submit" className="automation-save" disabled={busy}>Save channel</button>
           </form>
           <div className="automation-connections">
             <article>
@@ -205,7 +206,7 @@ export function AutomationAdmin({ view }: { view: AutomationView }) {
               <p>Identity: {channel.instagram?.displayName || 'Not connected'} {channel.instagram?.handle || ''}</p>
               <p>Permissions: {channel.instagram?.permissionStatus || 'unknown'}</p>
               <p>Credentials stay on the server. This panel never shows tokens.</p>
-              <div>
+              <div className="automation-connection-actions">
                 <button type="button" onClick={() => void connect('instagram')} disabled={busy}>Connect Instagram</button>
                 <button type="button" onClick={() => channel && api.refreshAutomationInstagram(channel.id).then(setChannel)} disabled={busy}>Refresh identity</button>
                 <button type="button" onClick={() => channel && api.disconnectAutomation(channel.id, 'instagram').then(setChannel)} disabled={busy}>Disconnect</button>
@@ -217,7 +218,7 @@ export function AutomationAdmin({ view }: { view: AutomationView }) {
               <p>Identity: {channel.youtube?.displayName || 'Not connected'} {channel.youtube?.handle || ''}</p>
               <p>Token status: {channel.youtube?.hasRefreshToken ? 'Refresh token stored' : 'No refresh token'} · expires {when(channel.youtube?.tokenExpiresAt)}</p>
               <p>Permissions: {channel.youtube?.permissionStatus || 'unknown'}</p>
-              <div>
+              <div className="automation-connection-actions">
                 <button type="button" onClick={() => void connect('youtube')} disabled={busy}>Connect YouTube</button>
                 <button type="button" onClick={() => channel && api.disconnectAutomation(channel.id, 'youtube').then(setChannel)} disabled={busy}>Disconnect</button>
               </div>

@@ -11,6 +11,7 @@ from app.services.automation.batches import plan_assignments
 from app.services.automation.brand_tag import ASSET_PATH, brand_tag_window, overlay_filter
 from app.services.automation.constants import AUTOMATION_MODEL, BRAND_TAG_TEXT
 from app.services.automation.crypto import decrypt_secret, encrypt_secret, redact
+from app.services.automation.engine import build_project_brief
 from app.services.automation.isolation import IsolationError, assert_account_available, assert_same_channel, backoff_seconds
 from app.services.automation.constants import PUBLISH_BACKOFF_SECONDS
 from app.services.automation.schemas import (
@@ -128,6 +129,45 @@ class AutomationStudioTests(unittest.TestCase):
         self.assertNotEqual(encrypted, token)
         self.assertEqual(decrypt_secret(settings, encrypted), token)
         self.assertNotIn(token, redact(token))
+
+    def test_long_script_is_kept_in_project_brief(self):
+        narration = (
+            "You finish the last repetition and think the work is over. "
+            + ("Inside the muscle, repair proteins keep arriving long after the set ends. " * 40)
+        )
+        self.assertGreater(len(narration), 1600)
+        brief = build_project_brief(
+            {
+                "audience": "adults who lift",
+                "tone": "calm, vivid, evidence-minded",
+                "visual_direction": "2D anatomical illustration",
+                "creative_instructions": "Never invent medical advice.",
+            },
+            {
+                "topic": "Why your muscles actually grow after you finish your workout.",
+                "hook": "The growth starts when the set ends.",
+                "visual_direction": "2D anatomical illustration of muscle fibers",
+            },
+            {
+                "narration": narration,
+                "animation_style": "educational illustration",
+                "visual_instructions": "Show fibers under tension, then overnight repair with readable labels.",
+                "animation_instructions": "Use clean 2D cutaways and keep the subject visible.",
+                "ending": "Growth is a recovery story.",
+                "scenes": [
+                    {"n": 1, "beat": "The last rep lands."},
+                    {"n": 2, "beat": "Repair proteins arrive."},
+                    {"n": 3, "beat": "The fiber is rebuilt overnight."},
+                ],
+            },
+        )
+        self.assertIn(narration.strip(), brief)
+        self.assertIn("SCENE BREAKDOWN:", brief)
+        self.assertIn("Repair proteins arrive.", brief)
+        self.assertIn("Show fibers under tension, then overnight repair with readable labels.", brief)
+        self.assertIn("educational illustration", brief)
+        self.assertGreater(len(brief), 1600)
+        self.assertNotEqual(brief, brief[:1600])
 
     def test_brand_tag_timing_window(self):
         window = brand_tag_window()
