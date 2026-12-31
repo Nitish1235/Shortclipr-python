@@ -850,6 +850,17 @@ body,
   gap: 12px !important;
 }
 
+.studio-shell .format-picker .type-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  max-height: 560px;
+  overflow: auto;
+}
+
+.studio-shell .format-picker .type-card.selected > span,
+.studio-shell .format-picker .type-card.selected > b {
+  max-width: calc(100% - 78px) !important;
+}
+
 .studio-shell .type-card {
   border-radius: 15px !important;
   border: 1px solid var(--sc-border) !important;

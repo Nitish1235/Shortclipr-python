@@ -958,6 +958,56 @@ export const clipTypes: ClipTypeDefinition[] = [
   }
 ]
 
+/** Formats that passed the live 2D still-frame look check. AI Auto stays selectable separately. */
+export const passingFormatNames = [
+  'Grotesque / Gross-out Cartoon',
+  'Tex Avery / Wild Take Cartoon',
+  'Modern Expressive Cartoon',
+  'Angular / Chaotic Cartoon',
+  'Deadpan-to-Chaotic Comedy',
+  'Bold Graphic Cartoon',
+  'Horror-Comedy Cartoon',
+  'Dark Slapstick Cartoon',
+  'Modern Digital / Fantasy Cartoon',
+  'Black-and-White Manga',
+  'Psychedelic Cartoon',
+  '90s TV Cartoon',
+  'Silent-Era Monochrome Cartoon',
+  'Graphic Novel',
+  'Ligne Claire / Clear Line',
+  'Risograph Print Animation',
+  'Storybook Illustration',
+  'Folk Art Animation',
+  'Pencil Sketch Animation',
+  'Paper Cutout Animation',
+  'Pixel Art Animation',
+  'Doodle / Scribble Animation',
+  'Cel-Shaded Animation',
+  '2.5D Parallax Animation',
+  'Abstract Motion Graphics',
+  'Animated Vector Explainer',
+  'Inside-Look Cutaway',
+  'Dark Keynote Motion',
+  'Technical Blueprint & Systems',
+  'Animated Maps & Geography',
+  'Space & Cosmic Scale',
+  'Visual Quiz & Brain Teaser',
+  'Sports & Tactical Breakdown',
+  'Archival Parchment History',
+  'Cyberpunk & Neon Sci-Fi',
+  'Creeping Horror & Dread',
+  'Unsolved Mystery & True Crime',
+  'Cut-Paper Documentary',
+  'Architecture & City Evolution',
+  'News & Event Recap'
+] as const
+
+const passingFormatNameSet = new Set<string>(passingFormatNames)
+
+export const selectableClipTypes: ClipTypeDefinition[] = clipTypes.filter(
+  (format) => format.name === 'AI Auto' || passingFormatNameSet.has(format.name)
+)
+
 export interface CaptionStyleDefinition {
   id: 'off' | 'hormozi_gold' | 'pill_lime' | 'neon_cyan' | 'karaoke_coral' | 'typewriter_noir' | 'bounce_multi'
   name: string

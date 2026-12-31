@@ -17,8 +17,14 @@ from openai import AsyncOpenAI
 from ..core.config import LUNA_MODEL, Settings
 from .animation_contracts import STYLE_IDS, validate_scene_plan, validate_visual_bible, validate_visual_direction
 from .art_direction import build_art_direction
-from .style_registry import apply_visual_direction, extract_caption_style, resolve_visual_style
-from .video_formats import apply_format_prompt_override, resolve_video_format
+from .style_registry import (
+    SUPPORTED_STYLE_IDS,
+    apply_visual_direction,
+    extract_caption_style,
+    resolve_visual_style,
+    strip_caption_suffix,
+)
+from .video_formats import apply_format_prompt_override, locked_visual_language_for_format, resolve_video_format
 from .sequence_continuity import link_scene_sequence
 from .character_rig import character_kind, normalize_acting, planner_rig_guide
 from .film_sound import normalize_mood, normalize_shift
@@ -34,6 +40,52 @@ from . import storytelling
 from .voices import catalog_for_prompt, resolve_deepgram_voice_id
 
 logger = logging.getLogger(__name__)
+
+LANGUAGE_TO_STYLE = {
+    "cosmos": "cinematic-editorial",
+    "editorial": "risograph",
+    "cartoon_world": "comic",
+    "isometric": "isometric-technical",
+    "paper_cutout": "layered-paper",
+    "whiteboard": "line",
+    "blueprint_schematic": "blueprint",
+    "tech_glass": "cinematic-editorial",
+    "comic_pop": "comic",
+    "noir_documentary": "70s-poster",
+    "anatomical_bio": "cinematic-editorial",
+    "retro_pixel_arcade": "pixel-art",
+    "minimal_kinetic_type": "risograph",
+    "storybook_myth": "cinematic-editorial",
+}
+
+
+def requested_renderer_style(visual_style: Any) -> str | None:
+    """Return a renderer style id only when the user sent one explicitly."""
+    raw = strip_caption_suffix(visual_style)
+    return raw if raw in SUPPORTED_STYLE_IDS else None
+
+
+def apply_format_language_lock(
+    creative: dict[str, Any],
+    *,
+    format_profile: dict[str, Any],
+    visual_style: Any = None,
+) -> dict[str, Any]:
+    """Overwrite the creative result with a mapped format language before the blueprint."""
+    locked = locked_visual_language_for_format(format_profile=format_profile)
+    if not locked:
+        return creative
+    creative["visual_language"] = locked
+    secondary = creative.get("secondary_visual_language")
+    if secondary and secondary != locked:
+        creative["secondary_visual_language"] = None
+    if locked != "cartoon_world":
+        creative["room_theme"] = None
+    if not requested_renderer_style(visual_style):
+        mapped_style = LANGUAGE_TO_STYLE.get(locked)
+        if mapped_style in STYLE_IDS:
+            creative["style_id"] = mapped_style
+    return creative
 
 
 def _compact_json(value: Any) -> str:
@@ -578,24 +630,8 @@ class DeepSeekStoryPlanner:
         raw_room = str(data.get("room_theme") or "").strip().lower()
         room_theme = raw_room if raw_room in {"cozy_living_room", "night_bedroom", "sunny_park"} else None
 
-        _lang_to_style = {
-            "cosmos": "cinematic-editorial",
-            "editorial": "risograph",
-            "cartoon_world": "comic",
-            "isometric": "isometric-technical",
-            "paper_cutout": "layered-paper",
-            "whiteboard": "line",
-            "blueprint_schematic": "blueprint",
-            "tech_glass": "cinematic-editorial",
-            "comic_pop": "comic",
-            "noir_documentary": "70s-poster",
-            "anatomical_bio": "cinematic-editorial",
-            "retro_pixel_arcade": "pixel-art",
-            "minimal_kinetic_type": "risograph",
-            "storybook_myth": "cinematic-editorial",
-        }
         if not explicit_style:
-            mapped_style = _lang_to_style.get(visual_language)
+            mapped_style = LANGUAGE_TO_STYLE.get(visual_language)
             if mapped_style in STYLE_IDS:
                 style_id = mapped_style
 
@@ -912,6 +948,7 @@ class DeepSeekStoryPlanner:
             caption_style=caption_style,
         )
         explicit_style = resolve_visual_style(project.get("visual_style", "AI Auto"))
+        renderer_style = requested_renderer_style(project.get("visual_style", "AI Auto"))
 
         # Treat any legacy format selection or admin override purely as a soft aesthetic hint
         # rather than a rigid contradictory rulebook.
@@ -952,6 +989,11 @@ class DeepSeekStoryPlanner:
             optional_hint=optional_hint,
             story=story,
         )
+        apply_format_language_lock(
+            creative,
+            format_profile=format_profile,
+            visual_style=project.get("visual_style"),
+        )
         await _report(18)
 
         # Kick off Deepgram TTS immediately so audio synthesis overlaps Stage 2 Blueprint!
@@ -974,15 +1016,25 @@ class DeepSeekStoryPlanner:
         if len(scenes) < minimum_scenes:
             raise RuntimeError(f"Animation blueprint must return at least {minimum_scenes} shots")
 
-        bible = apply_visual_direction(bible, explicit_style)
+        locked_language = locked_visual_language_for_format(format_profile=format_profile)
+        if locked_language and not renderer_style:
+            bible["visual_language"] = locked_language
+            bible["style_id"] = creative["style_id"]
+            bible = apply_visual_direction(bible, None)
+        else:
+            bible = apply_visual_direction(bible, explicit_style)
         bible["visual_direction"] = validate_visual_direction(bible.get("visual_direction"), bible["style_id"])
         bible["video_format"] = format_profile["id"]
         bible["video_format_name"] = format_profile["name"]
         bible["caption_style"] = caption_style
+        if locked_language:
+            bible["visual_language"] = locked_language
+            if bible.get("secondary_visual_language") and bible.get("secondary_visual_language") != locked_language:
+                bible["secondary_visual_language"] = None
 
         art_direction = build_art_direction(
             bible["style_id"],
-            requested_style=explicit_style,
+            requested_style=renderer_style or (creative["style_id"] if locked_language else explicit_style),
             style_notes=bible.get("style_notes", ""),
             craft_blueprint=bible["visual_direction"].get("style_craft_blueprint"),
         )

@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, apiConfigured, demoMode } from './lib/api'
-import { buildVisualStyleString, captionStyles, departmentCopy, estimateCredits } from './data/catalog'
+import { buildVisualStyleString, captionStyles, departmentCopy, estimateCredits, selectableClipTypes } from './data/catalog'
 import { allPlans, formatRenderTime, paidPlans, type PaidPlanId } from './data/plans'
 import { track, trackPage } from './lib/tracking'
 import { PARALLAX_CLIP_TYPE, describeParallaxStyle } from './ParallaxStudioPage'
@@ -236,6 +236,7 @@ function CreatePage({voices,credits,user,onCreated}:{voices:Voice[];credits:Cred
   },[])
   const [brief,setBrief]=useState(initialPrompt)
   const [captionStyle,setCaptionStyle]=useState<string>('hormozi_gold')
+  const [clipType,setClipType]=useState('AI Auto')
   const [language,setLanguage]=useState('English (US)')
   const [voiceId,setVoiceId]=useState('ai_auto')
   const [duration,setDuration]=useState(30)
@@ -243,7 +244,6 @@ function CreatePage({voices,credits,user,onCreated}:{voices:Voice[];credits:Cred
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
 
-  const clipType='AI Auto'
   const department:Department='story'
   const style=buildVisualStyleString(clipType,captionStyle)
   const isFreePlan=user.plan.toLowerCase()==='free'
@@ -306,6 +306,7 @@ function CreatePage({voices,credits,user,onCreated}:{voices:Voice[];credits:Cred
             <h2>VOICE, CAPTIONS<br/>&amp; FORMAT.</h2>
           </div>
           <div className="direction-grid">
+            <fieldset className="format-picker style-field"><legend>Visual format</legend><div className="type-grid" role="listbox" aria-label="Visual format">{selectableClipTypes.map(format=><button type="button" role="option" aria-selected={clipType===format.name} key={format.name} className={`type-card ${clipType===format.name?'selected':''}`} onClick={()=>setClipType(format.name)}><img className="clip-type-art" src={format.image} alt=""/><span>{format.tag}</span><b>{format.name}</b><small>{format.description}</small></button>)}</div></fieldset>
             <fieldset><legend>Voice language</legend><select value={language} onChange={event=>setLanguage(event.target.value)}>{languages.map(value=><option key={value}>{value}</option>)}</select></fieldset>
             <VoicePicker voices={visibleVoices} value={voiceId} onChange={setVoiceId}/>
             <fieldset className="style-field"><legend>Subtitles &amp; caption style</legend><div className="choice-row">{captionStyles.map(cap=><button type="button" key={cap.id} className={`choice ${captionStyle===cap.id?'active':''}`} onClick={()=>setCaptionStyle(cap.id)}><span aria-hidden="true" style={{display:'inline-block',width:8,height:8,borderRadius:'50%',background:cap.accentColor,marginRight:6}}/>{cap.name}</button>)}</div></fieldset>
