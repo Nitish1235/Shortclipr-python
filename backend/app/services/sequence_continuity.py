@@ -66,11 +66,39 @@ def normalize_prop_states(raw: Any, prop_ids: list[str]) -> dict[str, dict[str, 
 
 
 _ACCENT_TAGS = ("popup:", "chat:", "notify:", "color:")
+_ACCENT_SUPPORT = {
+    "chat": re.compile(r"\b(chat|chats|chatting|text|texts|texted|texting|sms|dm|dms|imessage|whatsapp)\b", re.I),
+    "popup": re.compile(r"\b(message|messages|messaged|messaging|popup|pop-up|inbox)\b", re.I),
+    "notify": re.compile(r"\b(alert|alerts|notify|notifies|notification|notifications|ping|alarm|reminder)\b", re.I),
+    "color": re.compile(
+        r"\b(color|colour|colors|colours|highlight|highlighted|hue|shade|tint|"
+        r"red|blue|green|yellow|orange|purple|pink|gold|golden)\b",
+        re.I,
+    ),
+}
 
 
 def is_frame_accent(text: str) -> bool:
     lower = str(text or "").strip().lower()
     return any(lower.startswith(tag) for tag in _ACCENT_TAGS)
+
+
+def accent_supported_by_narration(tagged: str, narration: str) -> bool:
+    """Keep a tagged accent only when the spoken line is actually about that accent."""
+    tag = str(tagged or "").strip().split(":", 1)[0].lower()
+    pattern = _ACCENT_SUPPORT.get(tag)
+    if pattern is None:
+        return False
+    return bool(pattern.search(str(narration or "")))
+
+
+def drop_unsupported_accents(objects: list[str], narration: str) -> list[str]:
+    kept: list[str] = []
+    for item in objects:
+        if is_frame_accent(item) and not accent_supported_by_narration(item, narration):
+            continue
+        kept.append(item)
+    return kept
 
 
 def normalize_scene_objects(raw: Any) -> list[str]:
@@ -158,7 +186,10 @@ def link_scene_sequence(scenes: list[dict[str, Any]], visual_bible: dict[str, An
                 props.append(held)
         scene["props"] = props
         scene["prop_states"] = normalize_prop_states(scene.get("prop_states"), props)
-        scene["scene_objects"] = normalize_scene_objects(scene.get("scene_objects"))
+        scene["scene_objects"] = drop_unsupported_accents(
+            normalize_scene_objects(scene.get("scene_objects")),
+            scene.get("narration_beat") or "",
+        )
         scene["character_acting"] = acting
 
         link = "open" if prev is None else _link_for(prev, scene)

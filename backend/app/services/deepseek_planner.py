@@ -697,7 +697,7 @@ class DeepSeekStoryPlanner:
             "`state_start` and `state_end` describe how it can change over the film (a closed box becomes open, a seed becomes a tree). "
             "List a prop in a scene's `props` whenever it is visible there, and set its `prop_states` progress from 0 (`state_start`) to 1 (`state_end`). "
             "Objects seen in only one shot go in that scene's `scene_objects` (0-3 items), never in `props`.\n"
-            "   - Small in-frame accents: only when the spoken line needs a message, chat, alert, or color highlight, add at most 1-2 tagged `scene_objects` such as `popup: New message from Sam` or `chat: You free tonight?` (`notify:` / `color:` also work). Empty is the normal case.\n"
+            "   - Small in-frame accents are optional and usually absent. Add at most 1-2 tagged `scene_objects` (`popup:`, `chat:`, `notify:`, or `color:`) only when that shot's spoken line is actually a message, chat, alert, or highlighted phrase.\n"
             f"{planner_rig_guide(creative['visual_language'])}"
             "2. MUTE-TEST VISUAL PROOF PER SHOT:\n"
             "   - Keep each beat's `layout_type` unless a better fit is obvious. `visual_proof` and `visual_description` must name the specific "

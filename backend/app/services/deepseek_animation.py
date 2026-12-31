@@ -32,7 +32,13 @@ from .animation_contracts import (
     validate_visual_bible,
 )
 from .art_direction import build_art_direction, format_art_direction, validate_art_direction
-from .sequence_continuity import is_frame_accent, link_scene_sequence, prop_size_factor, sequence_prompt
+from .sequence_continuity import (
+    drop_unsupported_accents,
+    is_frame_accent,
+    link_scene_sequence,
+    prop_size_factor,
+    sequence_prompt,
+)
 from .shot_design_contracts import build_visual_continuity_contract
 from .character_rig import (
     EXPRS as RIG_EXPRS,
@@ -83,7 +89,7 @@ CORE RUNTIME PRIMITIVES (pre-loaded globals — NEVER redefine them):
    - StudioKit.speechBubble(g, x, y, text, { w, tailDir }) | StudioKit.pixelSprite(g, gridRows, x, y, pxSize, paletteMap) | StudioKit.pixelBar(g, x, y, w, h, progress, color, label)
    - StudioKit.studioCard(g, x, y, w, h, { theme:'dark'|'editorial', accent, kicker, value, subtitle, progress }) & StudioKit.titleBanner(g, env, title, subtitle, opts) — ALWAYS auto-fit & auto-clamp; draw OUTSIDE StudioCam.apply!
    - StudioKit.calloutLabel(g, targetX, targetY, labelX, labelY, text, { progress, accent }) — crisp mobile-readable 2-4 word pointer label with glowing anchor dot & animated leader line (auto-clamped!)
-   - StudioKit.messagePopup(g, x, y, text, { title, progress, accent }) | StudioKit.chatBubble(g, x, y, text, { from, side, progress, accent }) | StudioKit.notifyChip(g, x, y, text, { progress, accent }) | StudioKit.colorCallout(g, x, y, text, { color, progress }) — large readable 2D accents; keep clear of the subject and captions
+   - StudioKit.messagePopup / chatBubble / notifyChip / colorCallout — draw only when this shot lists the matching tagged SCENE_OBJECT; otherwise leave them unused
    - StudioKit.compareBars(g, x, y, w, h, [{ label, valueText, ratio, color }], progress) — crisp Kurzgesagt/Vox side-by-side animated bar & number comparison card (auto-clamped!)
    - StudioKit.cutawayLens(g, x, y, r, (g, R) => { /* draw magnified/cross-section interior centered at (0,0) */ }, { rimColor, bg, label, progress }) — circular cutaway viewport, ONLY for `labeled_cutaway`/`zoom_reveal` shots and never over a character
    - StudioKit.flowNode(g, x, y, w, h, { step, title, subtitle, accent, drawIcon, progress }) — sleek numbered Cause -> Effect / Process node card with icon medallion (auto-clamped!)
@@ -1545,7 +1551,7 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             "   - `0.72..1.00`: Hold the result with subtle living motion.\n"
             "   - The change on `TRIGGER_T` must be obvious to a muted viewer on a phone: something large moves, transforms, grows, breaks, or is revealed. A small wobble or fade is not enough.\n"
             "   - Draw the shot's main subject large and detailed enough to be the clear focus, and let it act. Do not add people, presenters, or mascots that the shot plan does not list.\n"
-            "   - Tagged SCENE_OBJECTS: `popup:` → `StudioKit.messagePopup`, `chat:` → `StudioKit.chatBubble`, `notify:` → `StudioKit.notifyChip`, `color:` → `StudioKit.colorCallout`. Draw them large enough to read, without covering the subject or the caption area. Untagged objects stay ordinary drawings.\n"
+            "   - Draw a tagged accent only when that tagged SCENE_OBJECT is present on this shot: `popup:` → `StudioKit.messagePopup`, `chat:` → `StudioKit.chatBubble`, `notify:` → `StudioKit.notifyChip`, `color:` → `StudioKit.colorCallout`. Draw them large enough to read, without covering the subject or the caption area. Do not add a chat bubble, popup, chip, or callout just because the kit function exists. Untagged objects stay ordinary drawings.\n"
             "5. TECHNICAL: Draw `titleBanner`, `studioCard`, `compareBars`, `flowNode`, `calloutLabel`, `messagePopup`, `chatBubble`, `notifyChip`, and `colorCallout` OUTSIDE camera transforms (`StudioCam.apply` / `cameraRig`). "
             "NEVER wrap `StudioKit.cutawayLens`, `compareBars`, `flowNode`, or `studioCard` inside `MotionFX.popIn` (use their `{ progress }` option). "
             "Inside `MotionFX.popIn`/`slamIn` callbacks draw custom shapes centered at `(0, 0)`. Pair every `g.save()`/`g.restore()`. NEVER use `Math.random`, `g.filter`, `drawShotImage`, `mix()`, or `Motion.scene`.\n"
@@ -1645,6 +1651,10 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             end_s = scene["end_frame"] / 30
             shot_dur = max(0.2, end_s - start_s)
             shot_idx = int(scene["index"])
+            scene["scene_objects"] = drop_unsupported_accents(
+                list(scene.get("scene_objects") or []),
+                scene.get("narration_beat") or "",
+            )
             shot_visual_context = self._shot_visual_context(visual_bible, scene)
             compact_scene = self._compact_scene_for_prompt(scene)
             compact_scene.pop("character_acting", None)
