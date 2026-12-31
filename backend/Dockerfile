@@ -8,6 +8,7 @@ WORKDIR /app
 COPY --from=builder /install /usr/local
 COPY app/ /app/app/
 COPY migrations/ /app/migrations/
+COPY assets/ /app/assets/
 COPY start.sh /app/start.sh
 RUN chmod +x /app/start.sh
 ENV PORT=8080 \

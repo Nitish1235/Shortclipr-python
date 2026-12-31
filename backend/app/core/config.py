@@ -27,6 +27,11 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_SECRET: str = ""
     JWT_SECRET: str = "development-only-change-me"
     JWT_EXPIRY_DAYS: int = 7
+    TOKEN_ENCRYPTION_KEY: str = ""
+    POSTFORME_API_KEY: str = ""
+    POSTFORME_API_BASE: str = "https://api.postforme.dev"
+    YOUTUBE_OAUTH_REDIRECT_URI: str = "http://127.0.0.1:8080/v1/automation/youtube/callback"
+    AUTOMATION_API_URL: str = ""
 
     OPENAI_API_KEY: str = ""
     OPENAI_LUNA_MODEL: str = LUNA_MODEL

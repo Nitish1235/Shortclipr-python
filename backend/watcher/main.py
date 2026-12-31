@@ -511,13 +511,42 @@ class Dispatcher:
             )
         return bool(launched_api or launched_render)
 
+    async def automation_tick(self, client: httpx.AsyncClient, *, ready_project: str | None = None) -> None:
+        api_url = os.getenv("AUTOMATION_API_URL", "").rstrip("/")
+        if not api_url:
+            return
+        locked = await self.pool.fetchval("SELECT pg_try_advisory_lock($1)", 87215001)
+        if not locked:
+            return
+        try:
+            headers = {"X-Internal-Secret": self.secret}
+            if ready_project:
+                await client.post(
+                    api_url + "/internal/automation/ready",
+                    headers=headers,
+                    json={"projectId": ready_project},
+                    timeout=120,
+                )
+            await client.post(api_url + "/internal/automation/tick", headers=headers, timeout=180)
+        except Exception:
+            logger.exception("watcher.automation_tick_failed")
+        finally:
+            await self.pool.execute("SELECT pg_advisory_unlock($1)", 87215001)
+
     async def run(self) -> None:
         wake = asyncio.Event()
+        pending_ready: list[str] = []
         async with self.pool.acquire() as listener:
             def on_job_notification(*_args: object) -> None:
                 wake.set()
 
+            def on_automation_ready(_connection, _pid, _channel, payload: str) -> None:
+                if payload:
+                    pending_ready.append(payload)
+                wake.set()
+
             await listener.add_listener("shortclipr_jobs", on_job_notification)
+            await listener.add_listener("shortclipr_automation", on_automation_ready)
             self.wake = wake
             logger.info("watcher.listening", extra={"channel": "shortclipr_jobs"})
             try:
@@ -527,6 +556,8 @@ class Dispatcher:
                         try:
                             await self.reconcile()
                             launched = await self.fill_available_slots(client)
+                            ready_project = pending_ready.pop(0) if pending_ready else None
+                            await self.automation_tick(client, ready_project=ready_project)
                         except asyncio.CancelledError:
                             raise
                         except Exception:
@@ -550,6 +581,7 @@ class Dispatcher:
                 if active:
                     await asyncio.gather(*active, return_exceptions=True)
                 await listener.remove_listener("shortclipr_jobs", on_job_notification)
+                await listener.remove_listener("shortclipr_automation", on_automation_ready)
 
 
 # ---------------------------------------------------------------------------
