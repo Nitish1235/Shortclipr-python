@@ -1,4 +1,4 @@
-"""Official Post for Me Instagram connection and Reel publishing."""
+"""Official Post for Me Instagram and YouTube connection and publishing."""
 
 from __future__ import annotations
 
@@ -87,13 +87,34 @@ class PostForMeClient:
             raise PostForMeError("Post for Me did not return an auth URL")
         return str(url)
 
-    async def list_instagram_accounts(self, external_id: str | None = None) -> list[dict[str, Any]]:
-        params: dict[str, str] = {"platform": "instagram"}
+    async def create_youtube_auth_url(self, *, external_id: str, redirect_url: str | None = None) -> str:
+        # Quick Start projects reject redirect_url_override. The return URL belongs
+        # in the Post for Me project dashboard.
+        del redirect_url
+        body: dict[str, Any] = {
+            "platform": "youtube",
+            "external_id": external_id,
+            "permissions": ["posts"],
+        }
+        payload = await self._request("POST", "/v1/social-accounts/auth-url", json=body)
+        url = payload.get("url")
+        if not url:
+            raise PostForMeError("Post for Me did not return an auth URL")
+        return str(url)
+
+    async def list_accounts(self, platform: str, external_id: str | None = None) -> list[dict[str, Any]]:
+        params: dict[str, str] = {"platform": platform}
         if external_id:
             params["external_id"] = external_id
         payload = await self._request("GET", "/v1/social-accounts", params=params)
         data = payload.get("data") if isinstance(payload, dict) else payload
         return list(data or [])
+
+    async def list_instagram_accounts(self, external_id: str | None = None) -> list[dict[str, Any]]:
+        return await self.list_accounts("instagram", external_id)
+
+    async def list_youtube_accounts(self, external_id: str | None = None) -> list[dict[str, Any]]:
+        return await self.list_accounts("youtube", external_id)
 
     async def get_account(self, account_id: str) -> dict[str, Any]:
         return await self._request("GET", f"/v1/social-accounts/{account_id}")
@@ -114,6 +135,39 @@ class PostForMeClient:
                 "instagram": {
                     "placement": "reels",
                     "share_to_feed": share_to_feed,
+                }
+            },
+        }
+        created = await self._request("POST", "/v1/social-posts", json=body, timeout=90.0)
+        post_id = created.get("id")
+        if not post_id:
+            raise PostForMeError("Post for Me did not return a post id")
+        return created
+
+    async def publish_youtube(
+        self,
+        *,
+        account_id: str,
+        video_url: str,
+        title: str,
+        description: str,
+        tags: list[str] | None = None,
+        category_id: str = "27",
+        privacy: str = "public",
+    ) -> dict[str, Any]:
+        privacy_status = privacy if privacy in {"public", "unlisted", "private"} else "public"
+        body = {
+            "caption": title,
+            "social_accounts": [account_id],
+            "media": [{"url": video_url}],
+            "platform_configurations": {
+                "youtube": {
+                    "title": title[:100],
+                    "description": description,
+                    "tags": tags or [],
+                    "category_id": category_id,
+                    "privacy_status": privacy_status,
+                    "made_for_kids": False,
                 }
             },
         }

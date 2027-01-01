@@ -114,6 +114,9 @@ export const demoStore = {
   refreshAutomationInstagram(id: string): AutomationChannel {
     return this.updateAutomationChannel(id, { instagram: { status: 'connected', displayName: 'Demo Instagram', handle: '@demo', permissionStatus: 'connected', hasRefreshToken: false } })
   },
+  refreshAutomationYoutube(id: string): AutomationChannel {
+    return this.updateAutomationChannel(id, { youtube: { status: 'connected', displayName: 'Demo YouTube', handle: '@demo', permissionStatus: 'connected', hasRefreshToken: false } })
+  },
   disconnectAutomation(id: string, platform: 'instagram' | 'youtube'): AutomationChannel {
     return this.updateAutomationChannel(id, { [platform]: { status: 'disconnected', permissionStatus: 'unknown', hasRefreshToken: false } })
   },
@@ -194,6 +197,6 @@ function starterAutomation(): AutomationDashboard {
     publishJobs: [{ id: 'pub-1', channel_name: 'Night Archive', platform: 'youtube', status: 'failed', last_error: 'YouTube is not connected for this channel' }],
     workers: { available: 2, queuedGeneration: 1 },
     model: 'gpt-6-luna',
-    missingSecrets: ['OPENAI_API_KEY', 'POSTFORME_API_KEY', 'GOOGLE_CLIENT_SECRET'],
+    missingSecrets: ['OPENAI_API_KEY', 'POSTFORME_API_KEY'],
   }
 }

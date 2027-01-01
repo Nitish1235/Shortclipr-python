@@ -22,8 +22,13 @@ from .constants import (
     HEALTH_SLOT,
     PUBLISH_BACKOFF_SECONDS,
 )
-from .crypto import decrypt_secret, encrypt_secret
-from .isolation import IsolationError, assert_account_available, assert_same_channel, backoff_seconds
+from .isolation import (
+    IsolationError,
+    assert_account_available,
+    assert_same_channel,
+    backoff_seconds,
+    youtube_connected_via_postforme,
+)
 from .luna import LunaClient
 from .postforme import PostForMeClient, PostForMeError
 from .schedule import next_future_run, public_scheduler
@@ -34,14 +39,7 @@ from .schemas import (
     validate_topic,
     validate_youtube_metadata,
 )
-from .youtube import (
-    YouTubeError,
-    decrypt_refresh_token,
-    fetch_mine_channel,
-    refresh_access_token,
-    token_expiry,
-    upload_video,
-)
+from .youtube import YouTubeError, _category_id
 
 logger = get_logger("shortclipr.automation")
 
@@ -194,10 +192,6 @@ class AutomationEngine:
             missing.append("OPENAI_API_KEY")
         if not self.settings.POSTFORME_API_KEY:
             missing.append("POSTFORME_API_KEY")
-        if not self.settings.GOOGLE_CLIENT_ID:
-            missing.append("GOOGLE_CLIENT_ID")
-        if not self.settings.GOOGLE_CLIENT_SECRET:
-            missing.append("GOOGLE_CLIENT_SECRET")
         return missing
 
     async def channel_card(self, channel: asyncpg.Record) -> dict[str, Any]:
@@ -229,7 +223,7 @@ class AutomationEngine:
         return {
             **self._public_channel(channel),
             "instagram": self._public_connection(by_platform.get("instagram")),
-            "youtube": self._public_connection(by_platform.get("youtube")),
+            "youtube": self._public_connection(by_platform.get("youtube"), platform="youtube"),
             "generated_count": int(generated or 0),
             "published_count": int(published or 0),
             "pending_jobs": int(pending or 0),
@@ -241,9 +235,23 @@ class AutomationEngine:
         data.pop("encrypted_refresh_token", None)
         return data
 
-    def _public_connection(self, row: asyncpg.Record | None) -> dict[str, Any]:
+    def _public_connection(self, row: asyncpg.Record | None, *, platform: str | None = None) -> dict[str, Any]:
         if not row:
             return {"status": "disconnected", "permission_status": "unknown"}
+        # Keep leftover Google YouTube rows readable, but show them as disconnected
+        # until the channel reconnects through Post for Me.
+        if platform == "youtube" and row["encrypted_refresh_token"] and row["status"] == "connected":
+            return {
+                "status": "disconnected",
+                "display_name": None,
+                "handle": None,
+                "external_account_id": None,
+                "permission_status": "unknown",
+                "token_expires_at": None,
+                "connected_at": None,
+                "last_error": row["last_error"],
+                "has_refresh_token": False,
+            }
         return {
             "status": row["status"],
             "display_name": row["display_name"],
@@ -809,6 +817,8 @@ class AutomationEngine:
                 raise RuntimeError("Video is not READY")
             if connection["status"] != "connected" or not connection["external_account_id"]:
                 raise RuntimeError(f"{job['platform']} is not connected for this channel")
+            if job["platform"] == "youtube" and not youtube_connected_via_postforme(connection):
+                raise RuntimeError("YouTube is not connected for this channel")
             project = await self.pool.fetchrow("SELECT * FROM projects WHERE id=$1", video["project_id"])
             if not project or not project["output_object"]:
                 raise RuntimeError("Final video is missing")
@@ -908,34 +918,55 @@ class AutomationEngine:
                 raise PostForMeError("Instagram publish is not confirmed yet", retryable=True)
         return {"post_id": post_id, "url": url, "request_id": post_id}
 
-    async def _publish_youtube(self, channel, connection, video, project) -> dict[str, Any]:
-        refresh = decrypt_refresh_token(self.settings, connection["encrypted_refresh_token"])
-        tokens = await refresh_access_token(self.settings, refresh)
-        access = tokens["access_token"]
-        await self.pool.execute(
-            """UPDATE automation_social_connections
-               SET encrypted_access_token=$2, token_expires_at=$3, status='connected', permission_status='granted'
-               WHERE id=$1""",
-            connection["id"], encrypt_secret(self.settings, access), token_expiry(tokens),
-        )
-        if not self.storage:
-            raise RuntimeError("Storage is not configured")
-        from pathlib import Path
-        import tempfile
-        tmp = Path(tempfile.mkdtemp(prefix="shortclipr-yt-")) / "video.mp4"
+    async def _confirm_postforme_publish(self, post_id: str, *, platform: str) -> str | None:
+        url = None
+        results = []
         try:
-            await self.storage.download_private(project["output_object"], tmp)
-            metadata = _as_dict(video["youtube_metadata"])
-            uploaded = await upload_video(
-                access_token=access,
-                video_bytes=tmp.read_bytes(),
-                metadata=metadata,
-                privacy=channel["youtube_privacy"],
-            )
-        finally:
-            tmp.unlink(missing_ok=True)
-            tmp.parent.rmdir()
-        return {"post_id": uploaded["id"], "url": uploaded["url"], "request_id": uploaded["id"]}
+            results = await self.postforme.get_results(post_id)
+        except PostForMeError:
+            results = []
+        for item in results:
+            url = item.get("platform_url") or item.get("url") or url
+            status = str(item.get("status") or "").lower()
+            if status in {"failed", "error"}:
+                raise PostForMeError(item.get("error") or f"{platform} publish failed", retryable=True)
+        if url:
+            return url
+        post = await self.postforme.get_post(post_id)
+        url = post.get("url") or post.get("platform_url")
+        status = str(post.get("status") or "").lower()
+        if status not in {"published", "success", "completed", "posted"} and not url:
+            raise PostForMeError(f"{platform} publish is not confirmed yet", retryable=True)
+        return url
+
+    async def _publish_youtube(self, channel, connection, video, project) -> dict[str, Any]:
+        if not youtube_connected_via_postforme(connection):
+            raise RuntimeError("YouTube is not connected for this channel")
+        metadata = _as_dict(video["youtube_metadata"])
+        title = metadata.get("title") or project["title"]
+        description = metadata.get("description") or title
+        hashtags = " ".join(metadata.get("hashtags") or [])
+        if hashtags:
+            description = f"{description}\n\n{hashtags}"
+        media_url = None
+        if self.storage:
+            media_url = await self.storage.generate_signed_url(project["output_object"], expiration_minutes=120)
+        if not media_url:
+            raise RuntimeError("A signed video URL is required for YouTube publishing")
+        created = await self.postforme.publish_youtube(
+            account_id=connection["external_account_id"],
+            video_url=media_url,
+            title=str(title)[:100],
+            description=str(description),
+            tags=list(metadata.get("tags") or []),
+            category_id=_category_id(str(metadata.get("category") or "27")),
+            privacy=str(channel["youtube_privacy"] or "public"),
+        )
+        post_id = str(created.get("id"))
+        url = created.get("url") or created.get("platform_url")
+        if not url:
+            url = await self._confirm_postforme_publish(post_id, platform="YouTube")
+        return {"post_id": post_id, "url": url, "request_id": post_id}
 
     async def retry_publish(self, job_id: UUID) -> dict[str, Any]:
         job = await self.pool.fetchrow("SELECT * FROM automation_publish_jobs WHERE id=$1", job_id)
@@ -1013,6 +1044,65 @@ class AutomationEngine:
         )
         return await self.get_channel(channel_id)
 
+    async def connect_youtube_url(self, channel_id: UUID, redirect_url: str | None = None) -> dict[str, str]:
+        channel = await self.pool.fetchrow("SELECT * FROM automation_channels WHERE id=$1", channel_id)
+        if not channel:
+            raise KeyError("Channel not found")
+        url = await self.postforme.create_youtube_auth_url(external_id=str(channel_id), redirect_url=redirect_url)
+        await self.pool.execute(
+            """UPDATE automation_social_connections
+               SET status='pending', last_error=NULL,
+                   encrypted_refresh_token=NULL, encrypted_access_token=NULL, token_expires_at=NULL
+               WHERE channel_id=$1 AND platform='youtube'""",
+            channel_id,
+        )
+        return {"url": url}
+
+    async def refresh_youtube_connection(self, channel_id: UUID) -> dict[str, Any]:
+        accounts = await self.postforme.list_youtube_accounts(external_id=str(channel_id))
+        accounts = [
+            item for item in accounts
+            if str(item.get("platform") or "youtube") == "youtube"
+            and str(item.get("status") or "connected") != "disconnected"
+        ]
+        if not accounts:
+            raise RuntimeError("No YouTube account is connected for this channel yet")
+        account = accounts[0]
+        account_id = str(account.get("id"))
+        existing = await self.pool.fetchrow(
+            """SELECT channel_id FROM automation_social_connections
+               WHERE platform='youtube' AND external_account_id=$1""",
+            account_id,
+        )
+        assert_account_available(existing["channel_id"] if existing else None, channel_id)
+        detail = account
+        try:
+            detail = await self.postforme.get_account(account_id)
+        except PostForMeError:
+            detail = account
+        user_id = str(detail.get("user_id") or account.get("user_id") or "").strip()
+        if user_id:
+            # Leftover Google rows stored the YouTube channel id as external_account_id.
+            existing_legacy = await self.pool.fetchrow(
+                """SELECT channel_id FROM automation_social_connections
+                   WHERE platform='youtube' AND channel_id <> $1
+                     AND external_account_id=$2""",
+                channel_id, user_id,
+            )
+            assert_account_available(existing_legacy["channel_id"] if existing_legacy else None, channel_id)
+        await self.pool.execute(
+            """UPDATE automation_social_connections
+               SET status='connected', external_account_id=$2, display_name=$3, handle=$4,
+                   permission_status=$5, connected_at=now(), last_error=NULL,
+                   encrypted_refresh_token=NULL, encrypted_access_token=NULL, token_expires_at=NULL
+               WHERE channel_id=$1 AND platform='youtube'""",
+            channel_id, account_id,
+            detail.get("name") or detail.get("username") or detail.get("display_name") or "YouTube channel",
+            detail.get("username") or detail.get("handle") or user_id or "",
+            detail.get("status") or "connected",
+        )
+        return await self.get_channel(channel_id)
+
     async def disconnect(self, channel_id: UUID, platform: str) -> dict[str, Any]:
         await self.pool.execute(
             """UPDATE automation_social_connections
@@ -1021,35 +1111,5 @@ class AutomationEngine:
                    permission_status='unknown', last_error=NULL, connected_at=NULL
                WHERE channel_id=$1 AND platform=$2""",
             channel_id, platform,
-        )
-        return await self.get_channel(channel_id)
-
-    async def save_youtube_connection(self, channel_id: UUID, token_payload: dict[str, Any]) -> dict[str, Any]:
-        access = token_payload.get("access_token")
-        refresh = token_payload.get("refresh_token")
-        if not access:
-            raise YouTubeError("YouTube access token missing", auth=True)
-        identity = await fetch_mine_channel(access)
-        existing = await self.pool.fetchrow(
-            """SELECT channel_id FROM automation_social_connections
-               WHERE platform='youtube' AND external_account_id=$1""",
-            identity["id"],
-        )
-        assert_account_available(existing["channel_id"] if existing else None, channel_id)
-        current = await self.pool.fetchrow(
-            "SELECT encrypted_refresh_token FROM automation_social_connections WHERE channel_id=$1 AND platform='youtube'",
-            channel_id,
-        )
-        encrypted_refresh = encrypt_secret(self.settings, refresh) if refresh else (current["encrypted_refresh_token"] if current else None)
-        if not encrypted_refresh:
-            raise YouTubeError("Google did not return a refresh token; reconnect with consent", auth=True)
-        await self.pool.execute(
-            """UPDATE automation_social_connections
-               SET status='connected', external_account_id=$2, display_name=$3, handle=$4,
-                   encrypted_refresh_token=$5, encrypted_access_token=$6, token_expires_at=$7,
-                   permission_status='granted', connected_at=now(), last_error=NULL
-               WHERE channel_id=$1 AND platform='youtube'""",
-            channel_id, identity["id"], identity["title"], identity["handle"],
-            encrypted_refresh, encrypt_secret(self.settings, access), token_expiry(token_payload),
         )
         return await self.get_channel(channel_id)

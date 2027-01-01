@@ -13,7 +13,6 @@ from ..db import get_pool
 from ..dependencies import CurrentUser, admin_user
 from ..services.automation.engine import AutomationEngine
 from ..services.automation.isolation import IsolationError
-from ..services.automation.youtube import YouTubeError, authorization_url
 from ..services.storage import ObjectStorage
 
 router = APIRouter(prefix="/v1/admin/automation", tags=["admin-automation"])
@@ -146,13 +145,27 @@ async def refresh_instagram(
 @router.post("/channels/{channel_id}/youtube/connect")
 async def connect_youtube(
     channel_id: UUID,
+    request: Request,
     _: CurrentUser = Depends(admin_user),
     settings: Settings = Depends(get_settings),
 ):
     try:
-        return {"url": authorization_url(settings, state=str(channel_id))}
-    except YouTubeError as error:
+        return await engine_for(request, settings).connect_youtube_url(channel_id, None)
+    except Exception as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
+
+
+@router.post("/channels/{channel_id}/youtube/refresh")
+async def refresh_youtube(
+    channel_id: UUID,
+    request: Request,
+    _: CurrentUser = Depends(admin_user),
+    settings: Settings = Depends(get_settings),
+):
+    try:
+        return await engine_for(request, settings).refresh_youtube_connection(channel_id)
+    except (IsolationError, RuntimeError) as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
 
 
 @router.post("/channels/{channel_id}/{platform}/disconnect")
