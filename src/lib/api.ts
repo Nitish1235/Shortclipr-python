@@ -198,6 +198,10 @@ class ApiClient {
     if (demoMode) return { url: '#demo-youtube-connect' }
     return this.request(`/v1/admin/automation/channels/${id}/youtube/connect`, { method: 'POST' })
   }
+  async refreshAutomationYoutube(id: string): Promise<AutomationChannel> {
+    if (demoMode) return demoStore.refreshAutomationYoutube(id)
+    return this.request(`/v1/admin/automation/channels/${id}/youtube/refresh`, { method: 'POST' })
+  }
   async disconnectAutomation(id: string, platform: 'instagram' | 'youtube'): Promise<AutomationChannel> {
     if (demoMode) return demoStore.disconnectAutomation(id, platform)
     return this.request(`/v1/admin/automation/channels/${id}/${platform}/disconnect`, { method: 'POST' })

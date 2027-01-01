@@ -49,26 +49,30 @@ export function AutomationAdmin({ view }: { view: AutomationView }) {
   }, [activeId, dash])
   useEffect(() => {
     const params = new URLSearchParams(location.search)
-    if (params.get('provider') !== 'instagram' || params.get('isSuccess') == null) return
-    const channelId = sessionStorage.getItem('shortclipr.instagramConnectChannel')
+    const provider = params.get('provider')
+    if ((provider !== 'instagram' && provider !== 'youtube') || params.get('isSuccess') == null) return
+    const storageKey = provider === 'youtube' ? 'shortclipr.youtubeConnectChannel' : 'shortclipr.instagramConnectChannel'
+    const label = provider === 'youtube' ? 'YouTube' : 'Instagram'
+    const channelId = sessionStorage.getItem(storageKey)
     const clean = () => history.replaceState(null, '', location.pathname)
     if (params.get('isSuccess') !== 'true') {
-      setError(params.get('error') || 'Instagram connection did not finish.')
+      setError(params.get('error') || `${label} connection did not finish.`)
       clean()
       return
     }
     if (!channelId) {
-      setNotice('Instagram returned. Open the channel and click Refresh identity.')
+      setNotice(`${label} returned. Open the channel and click Refresh identity.`)
       clean()
       return
     }
-    void api.refreshAutomationInstagram(channelId).then(updated => {
+    const refresh = provider === 'youtube' ? api.refreshAutomationYoutube(channelId) : api.refreshAutomationInstagram(channelId)
+    void refresh.then(updated => {
       setActiveId(channelId)
       setChannel(camelize(updated) as AutomationChannel)
-      setNotice('Instagram account connected.')
-      sessionStorage.removeItem('shortclipr.instagramConnectChannel')
+      setNotice(`${label} account connected.`)
+      sessionStorage.removeItem(storageKey)
       void load()
-    }).catch(reason => setError(reason instanceof Error ? reason.message : 'Instagram connected, but the channel identity could not be refreshed.')).finally(clean)
+    }).catch(reason => setError(reason instanceof Error ? reason.message : `${label} connected, but the channel identity could not be refreshed.`)).finally(clean)
   }, [load])
 
   const scheduler = dash?.scheduler ?? {}
@@ -118,10 +122,14 @@ export function AutomationAdmin({ view }: { view: AutomationView }) {
     try {
       const result = platform === 'instagram' ? await api.connectAutomationInstagram(channel.id) : await api.connectAutomationYoutube(channel.id)
       if (platform === 'instagram') sessionStorage.setItem('shortclipr.instagramConnectChannel', channel.id)
+      if (platform === 'youtube') sessionStorage.setItem('shortclipr.youtubeConnectChannel', channel.id)
       if (result.url.startsWith('http')) location.assign(result.url)
       else setNotice(`Demo mode: ${platform} connect is simulated. No credentials are shown.`)
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Could not start account connection')
+      const fallback = platform === 'youtube'
+        ? 'Post for Me rejected the YouTube connect request.'
+        : 'Could not start account connection'
+      setError(reason instanceof Error ? reason.message : fallback)
     } finally {
       setBusy(false)
     }
@@ -234,13 +242,14 @@ export function AutomationAdmin({ view }: { view: AutomationView }) {
               </div>
             </article>
             <article>
-              <h3>YouTube · Google OAuth 2.0</h3>
+              <h3>YouTube · Post for Me</h3>
               <p>Status: {channel.youtube?.status || 'disconnected'}</p>
               <p>Identity: {channel.youtube?.displayName || 'Not connected'} {channel.youtube?.handle || ''}</p>
-              <p>Token status: {channel.youtube?.hasRefreshToken ? 'Refresh token stored' : 'No refresh token'} · expires {when(channel.youtube?.tokenExpiresAt)}</p>
               <p>Permissions: {channel.youtube?.permissionStatus || 'unknown'}</p>
+              <p>Credentials stay on the server. This panel never shows tokens.</p>
               <div className="automation-connection-actions">
                 <button type="button" onClick={() => void connect('youtube')} disabled={busy}>Connect YouTube</button>
+                <button type="button" onClick={() => channel && api.refreshAutomationYoutube(channel.id).then(updated => setChannel(camelize(updated) as AutomationChannel)).catch(reason => setError(reason instanceof Error ? reason.message : 'Could not refresh YouTube identity'))} disabled={busy}>Refresh identity</button>
                 <button type="button" onClick={() => channel && api.disconnectAutomation(channel.id, 'youtube').then(setChannel)} disabled={busy}>Disconnect</button>
               </div>
             </article>
