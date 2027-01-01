@@ -1,5 +1,6 @@
 import type { AdminJob, AutomationChannel, AutomationDashboard, CreateProjectInput, CreditBalance, Project, ShowcaseClip, User, Voice } from '../types'
 import { estimateCredits } from '../data/catalog'
+import { nextFutureRun } from './scheduler-time'
 
 const PROJECTS_KEY = 'shortclipr.projects.v2'
 const SHOWCASE_KEY = 'shortclipr.showcase.v2'
@@ -62,7 +63,17 @@ export const demoStore = {
   ] },
   showcase(): ShowcaseClip[] { return read(SHOWCASE_KEY, starterClips) },
   saveShowcase(clips: ShowcaseClip[]) { write(SHOWCASE_KEY, clips) },
-  automationDashboard(): AutomationDashboard { return read(AUTOMATION_KEY, starterAutomation()) },
+  automationDashboard(): AutomationDashboard {
+    const dash = read(AUTOMATION_KEY, starterAutomation())
+    const interval = Number(dash.scheduler.intervalMinutes ?? dash.scheduler.interval_minutes ?? 150)
+    const current = dash.scheduler.nextRunAt ?? dash.scheduler.next_run_at
+    const next = nextFutureRun(current, interval)
+    if (!current || Date.parse(next) !== Date.parse(String(current))) {
+      dash.scheduler = { ...dash.scheduler, nextRunAt: next, next_run_at: next }
+      this.saveAutomation(dash)
+    }
+    return dash
+  },
   saveAutomation(value: AutomationDashboard) { write(AUTOMATION_KEY, value) },
   automationChannel(id: string): AutomationChannel {
     const channel = this.automationDashboard().channels.find(item => item.id === id)
@@ -78,10 +89,13 @@ export const demoStore = {
   updateAutomationScheduler(patch: Record<string, unknown>) {
     const dash = this.automationDashboard()
     const interval = Number(patch.intervalMinutes ?? patch.interval_minutes ?? dash.scheduler.intervalMinutes ?? 150)
+    const next = nextFutureRun(dash.scheduler.nextRunAt ?? dash.scheduler.next_run_at, interval)
     dash.scheduler = {
       ...dash.scheduler,
       intervalMinutes: interval,
       interval_minutes: interval,
+      nextRunAt: next,
+      next_run_at: next,
       paused: patch.paused === undefined ? dash.scheduler.paused : Boolean(patch.paused),
     }
     this.saveAutomation(dash)
@@ -89,7 +103,9 @@ export const demoStore = {
   },
   runAutomationBatch() {
     const dash = this.automationDashboard()
-    dash.scheduler = { ...dash.scheduler, lastRunAt: now(), last_run_at: now(), lastSuccessAt: now(), last_success_at: now(), paused: false }
+    const interval = Number(dash.scheduler.intervalMinutes ?? dash.scheduler.interval_minutes ?? 150)
+    const next = new Date(Date.now() + interval * 60 * 1000).toISOString()
+    dash.scheduler = { ...dash.scheduler, lastRunAt: now(), last_run_at: now(), lastSuccessAt: now(), last_success_at: now(), nextRunAt: next, next_run_at: next, paused: false }
     const jobs = (dash.generationJobs ?? dash.generation_jobs ?? []) as Array<Record<string, unknown>>
     dash.generationJobs = jobs.map(job => job.status === 'queued' ? { ...job, status: 'assigned' } : job)
     this.saveAutomation(dash)
