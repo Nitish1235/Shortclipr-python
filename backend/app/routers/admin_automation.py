@@ -125,8 +125,7 @@ async def connect_instagram(
     settings: Settings = Depends(get_settings),
 ):
     try:
-        redirect = f"{settings.FRONTEND_URL.rstrip('/')}/admin/automation"
-        return await engine_for(request, settings).connect_instagram_url(channel_id, redirect)
+        return await engine_for(request, settings).connect_instagram_url(channel_id, None)
     except Exception as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
 

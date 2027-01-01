@@ -33,30 +33,55 @@ class PostForMeClient:
             "Content-Type": "application/json",
         }
 
+    def _provider_detail(self, response: httpx.Response) -> str:
+        try:
+            payload = response.json()
+        except ValueError:
+            return ""
+        if not isinstance(payload, dict):
+            return ""
+        message = payload.get("message")
+        if isinstance(message, list):
+            text = "; ".join(str(item) for item in message if item)
+        else:
+            text = str(message or "")
+        return text.strip()[:240]
+
     async def _request(self, method: str, path: str, **kwargs) -> Any:
         timeout = kwargs.pop("timeout", 45.0)
         async with httpx.AsyncClient(transport=self.transport, timeout=timeout) as client:
             response = await client.request(method, f"{self.base}{path}", headers=self._headers(), **kwargs)
+        detail = self._provider_detail(response) if response.status_code >= 400 else ""
         if response.status_code in {401, 403}:
             raise PostForMeError("Post for Me authentication failed", auth=True)
         if response.status_code == 429 or response.status_code >= 500:
             raise PostForMeError(f"Post for Me temporary error ({response.status_code})", retryable=True)
         if response.status_code >= 400:
-            raise PostForMeError(f"Post for Me request failed ({response.status_code})")
+            suffix = f": {detail}" if detail else ""
+            raise PostForMeError(f"Post for Me request failed ({response.status_code}){suffix}")
         if not response.content:
             return {}
         return response.json()
 
     async def create_auth_url(self, *, external_id: str, redirect_url: str | None = None) -> str:
+        # Quick Start projects reject redirect_url_override. The return URL belongs
+        # in the Post for Me project dashboard, and the override would also skip
+        # Post for Me's own callback, so the account would never finish connecting.
+        del redirect_url
         body: dict[str, Any] = {
             "platform": "instagram",
             "external_id": external_id,
             "permissions": ["posts"],
             "platform_data": {"instagram": {"connection_type": "instagram"}},
         }
-        if redirect_url:
-            body["redirect_url_override"] = redirect_url
-        payload = await self._request("POST", "/v1/social-accounts/auth-url", json=body)
+        try:
+            payload = await self._request("POST", "/v1/social-accounts/auth-url", json=body)
+        except PostForMeError as error:
+            detail = str(error).lower()
+            if "connection_type" not in detail and "facebook" not in detail and "login" not in detail:
+                raise
+            body["platform_data"] = {"instagram": {"connection_type": "facebook"}}
+            payload = await self._request("POST", "/v1/social-accounts/auth-url", json=body)
         url = payload.get("url")
         if not url:
             raise PostForMeError("Post for Me did not return an auth URL")

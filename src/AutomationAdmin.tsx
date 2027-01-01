@@ -50,6 +50,29 @@ export function AutomationAdmin({ view }: { view: AutomationView }) {
     if (!activeId) return
     api.automationChannel(activeId).then(value => setChannel(camelize(value) as AutomationChannel)).catch(reason => setError(reason instanceof Error ? reason.message : 'Could not open channel'))
   }, [activeId, dash])
+  useEffect(() => {
+    const params = new URLSearchParams(location.search)
+    if (params.get('provider') !== 'instagram' || params.get('isSuccess') == null) return
+    const channelId = sessionStorage.getItem('shortclipr.instagramConnectChannel')
+    const clean = () => history.replaceState(null, '', location.pathname)
+    if (params.get('isSuccess') !== 'true') {
+      setError(params.get('error') || 'Instagram connection did not finish.')
+      clean()
+      return
+    }
+    if (!channelId) {
+      setNotice('Instagram returned. Open the channel and click Refresh identity.')
+      clean()
+      return
+    }
+    void api.refreshAutomationInstagram(channelId).then(updated => {
+      setActiveId(channelId)
+      setChannel(camelize(updated) as AutomationChannel)
+      setNotice('Instagram account connected.')
+      sessionStorage.removeItem('shortclipr.instagramConnectChannel')
+      void load()
+    }).catch(reason => setError(reason instanceof Error ? reason.message : 'Instagram connected, but the channel identity could not be refreshed.')).finally(clean)
+  }, [load])
 
   const scheduler = dash?.scheduler ?? {}
   const interval = Number(pick(scheduler as Record<string, unknown>, 'intervalMinutes', 'interval_minutes', 150))
@@ -97,6 +120,7 @@ export function AutomationAdmin({ view }: { view: AutomationView }) {
     setBusy(true); setError('')
     try {
       const result = platform === 'instagram' ? await api.connectAutomationInstagram(channel.id) : await api.connectAutomationYoutube(channel.id)
+      if (platform === 'instagram') sessionStorage.setItem('shortclipr.instagramConnectChannel', channel.id)
       if (result.url.startsWith('http')) location.assign(result.url)
       else setNotice(`Demo mode: ${platform} connect is simulated. No credentials are shown.`)
     } catch (reason) {
