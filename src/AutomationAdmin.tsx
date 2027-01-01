@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { api } from './lib/api'
+import { formatSchedulerWhen } from './lib/scheduler-time'
 import type { AutomationChannel, AutomationDashboard } from './types'
 
 type AutomationView = 'overview' | 'channels' | 'scheduler' | 'videos'
@@ -10,11 +11,7 @@ const pick = <T,>(row: Record<string, unknown> | undefined, camel: string, snake
   return (value === undefined || value === null ? fallback : value) as T
 }
 
-const when = (value: unknown) => {
-  if (!value) return 'Never'
-  const date = new Date(String(value))
-  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString()
-}
+const when = (value: unknown) => formatSchedulerWhen(value)
 
 const camelize = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(camelize)
