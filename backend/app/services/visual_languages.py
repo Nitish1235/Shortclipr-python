@@ -6,6 +6,7 @@ and `MotionFX` — with zero image generation.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -371,17 +372,60 @@ _ALIAS_MAP: dict[str, str] = {
 }
 
 
-def normalize_visual_language(raw: Any, default: str = "cosmos") -> str:
+_LANGUAGE_HINTS: dict[str, tuple[str, ...]] = {
+    "cosmos": ("space", "planet", "galaxy", "orbit", "astronaut", "black hole", "cosmos", "starlight", "nebula"),
+    "editorial": ("finance", "money", "budget", "economy", "interest", "policy", "journal", "statistic"),
+    "cartoon_world": ("habit", "sleep", "procrastinat", "pet", "cat", "dog", "roommate", "comedy", "cartoon"),
+    "isometric": ("warehouse", "factory", "city block", "shipping", "architecture", "isometric", "logistics"),
+    "paper_cutout": ("fable", "paper boat", "cut paper", "cut-paper", "layered paper"),
+    "whiteboard": ("whiteboard", "classroom", "lesson", "remember", "study", "explain on a board"),
+    "blueprint_schematic": ("blueprint", "gear", "engine", "circuit", "mechanism", "cad", "schematic"),
+    "tech_glass": ("password", "software", "app", "server", "cyber", "login", "algorithm", "phone"),
+    "comic_pop": ("comic", "superhero", "pop art", "free kick"),
+    "noir_documentary": ("mystery", "detective", "crime", "noir", "locked room", "clue"),
+    "anatomical_bio": ("muscle", "cell", "vaccine", "organ", "anatomy", "virus", "blood", "body"),
+    "retro_pixel_arcade": ("arcade", "pixel", "sprite", "video game", "8-bit", "16-bit"),
+    "minimal_kinetic_type": ("quote", "focus", "kinetic type", "slogan"),
+    "storybook_myth": ("myth", "folklore", "lighthouse", "legend", "storybook", "fable"),
+}
+
+
+def infer_visual_language_from_topic(brief: Any, default: str = "editorial") -> str:
+    """Pick a visual language from topic words when the planner omits or invents one."""
+    text = str(brief or "").strip().lower()
+    fallback = default if default in VISUAL_LANGUAGES else "editorial"
+    if not text:
+        return fallback
+    def _hint_hit(hint: str) -> bool:
+        if " " in hint or "-" in hint:
+            return hint in text
+        if hint in {"procrastinat"} or len(hint) >= 5:
+            return re.search(rf"\b{re.escape(hint)}", text) is not None
+        return re.search(rf"\b{re.escape(hint)}\b", text) is not None
+
+    scores = {
+        lang_id: sum(1 for hint in hints if _hint_hit(hint))
+        for lang_id, hints in _LANGUAGE_HINTS.items()
+    }
+    best = max(scores, key=scores.get)
+    return best if scores[best] else fallback
+
+
+def normalize_visual_language(raw: Any, default: str = "editorial") -> str:
     """Resolve any LLM-emitted visual language string to one of the 14 canonical IDs."""
     key = str(raw or "").strip().lower().replace("-", "_").replace(" ", "_")
+    fallback = default if default in VISUAL_LANGUAGES else "editorial"
+    if not key:
+        return fallback
     if key in VISUAL_LANGUAGES:
         return key
     if key in _ALIAS_MAP:
         return _ALIAS_MAP[key]
+    tokens = {part for part in re.split(r"[_\s]+", key) if part}
     for alias, target in _ALIAS_MAP.items():
-        if alias in key:
+        if alias in tokens or ("_" in alias and alias in key):
             return target
-    return default if default in VISUAL_LANGUAGES else "cosmos"
+    return fallback
 
 
 def build_router_menu() -> str:

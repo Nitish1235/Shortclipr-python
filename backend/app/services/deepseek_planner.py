@@ -32,6 +32,7 @@ from .visual_languages import (
     CONTENT_MODES,
     LAYOUT_MENU,
     build_router_menu,
+    infer_visual_language_from_topic,
     normalize_content_mode,
     normalize_layout_type,
     normalize_visual_language,
@@ -189,9 +190,14 @@ def _clean_anchor_map(raw: Any) -> dict[str, dict[str, float]]:
 def _align_scenes_to_beats(raw_scenes: list[Any], beats: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Return exactly one scene per spoken beat, filling any shot the blueprint skipped."""
     valid = [s for s in raw_scenes if isinstance(s, dict)]
-    if len(valid) == len(beats):
-        return valid
     by_text = {str(s.get("narration_beat") or "").strip(): s for s in valid if s.get("narration_beat")}
+    if len(valid) == len(beats) and all(
+        str(scene.get("narration_beat") or "").strip() == str(beat.get("text") or "").strip()
+        for scene, beat in zip(valid, beats)
+    ):
+        return valid
+    if len(valid) == len(beats) and not any(str(scene.get("narration_beat") or "").strip() for scene in valid):
+        return valid
     by_index: dict[int, dict[str, Any]] = {}
     for s in valid:
         if isinstance(s.get("index"), int) and not isinstance(s.get("index"), bool):
@@ -529,12 +535,15 @@ class DeepSeekStoryPlanner:
             "  ]\n"
             "}"
         )
+        topic = storytelling.film_topic(brief) or brief
         user_prompt = (
-            f"TOPIC: {brief}\n"
+            f"TOPIC: {topic}\n"
             f"DURATION: {duration} seconds | ASPECT RATIO: {aspect_ratio} | LANGUAGE: {language}\n"
             f"TARGET BEATS / SHOTS: {target_shots} | SPOKEN WORD BUDGET: {min_words}-{max_words} words.\n"
             "Create an extraordinary, subtle, visually unforgettable animated short film direction and spoken script."
         )
+        if topic != brief:
+            user_prompt += f"\nFULL BRIEF:\n{brief}"
         if story is not None:
             system_prompt = system_prompt.replace(voice_rule, "") + (
                 "\n\nAPPROVED SCRIPT: The storyline, content_mode, spoken lines, speakers and voices are already final. "
@@ -620,7 +629,10 @@ class DeepSeekStoryPlanner:
         dialogue_segments = storytelling.delivery(beats, duration)
         distinct_voices = {seg["voice_id"] for seg in dialogue_segments}
         narration_mode = "multi_voice" if len(distinct_voices) > 1 else "single_narrator"
-        visual_language = normalize_visual_language(data.get("visual_language"), default="cosmos")
+        visual_language = normalize_visual_language(
+            data.get("visual_language"),
+            default=infer_visual_language_from_topic(brief),
+        )
         raw_secondary = data.get("secondary_visual_language")
         secondary_visual_language = (
             normalize_visual_language(raw_secondary, default=visual_language)
@@ -797,8 +809,9 @@ class DeepSeekStoryPlanner:
         if creative.get("room_theme"):
             lang_line += f" | CARTOON ROOM: {creative['room_theme']}"
 
+        topic = storytelling.film_topic(brief) or brief
         user_prompt = (
-            f"TOPIC: {brief}\n"
+            f"TOPIC: {topic}\n"
             f"DURATION: {duration}s ({total_frames} frames @ 30 FPS) | ASPECT: {aspect_ratio} | SHOTS: {n_shots}\n"
             f"TITLE: {creative['title']}\n"
             f"CONTENT MODE: {creative.get('content_mode', 'explainer')}\n"
@@ -813,6 +826,12 @@ class DeepSeekStoryPlanner:
             f"VISUAL DIRECTION: {_compact_json(creative['visual_direction'])}\n"
             f"SPOKEN BEATS ({n_shots} shots — output EXACTLY {n_shots} scenes matching indices 0..{n_shots - 1}):\n"
             f"{_compact_json(beats)}"
+        )
+        if topic != brief:
+            user_prompt += f"\nFULL BRIEF:\n{brief}"
+        user_prompt += (
+            "\nEach scene must show the subject of its spoken beat at a readable size. "
+            "Do not return a landscape, backdrop, or decorative animation with the subject missing."
         )
 
         data = await self._json_completion(
@@ -872,7 +891,15 @@ class DeepSeekStoryPlanner:
             )
             scene["character_acting"] = normalize_acting(scene.get("character_acting"), scene_chars)
             scene["show_title"] = _as_bool(scene["show_title"]) if "show_title" in scene else bool(beat.get("show_title", len(scenes) == 0))
-            scene["visual_proof"] = str(scene.get("visual_proof") or beat.get("visual_proof") or scene.get("visual_description") or "").strip()
+            scene["visual_proof"] = str(
+                scene.get("visual_proof")
+                or beat.get("visual_proof")
+                or scene.get("visual_description")
+                or beat.get("text")
+                or ""
+            ).strip()
+            if not str(scene.get("visual_description") or "").strip():
+                scene["visual_description"] = scene["visual_proof"]
             raw_sc_labels = scene.get("on_screen_labels") if isinstance(scene.get("on_screen_labels"), list) else beat.get("on_screen_labels")
             if scene["layout_type"] in {"story_scene", "character_moment"}:
                 raw_sc_labels = []

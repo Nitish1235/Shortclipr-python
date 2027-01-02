@@ -79,6 +79,33 @@ def voice_menu(language: str) -> list[dict[str, str]]:
     return voices
 
 
+_BRIEF_FIELD_KEYS = (
+    "TOPIC", "ANGLE", "HOOK", "STORY CONCEPT", "NARRATIVE DIRECTION", "TOPIC VISUAL DIRECTION",
+)
+
+
+def film_topic(brief: str) -> str:
+    """Return the subject a viewer should recognize, including labeled automation briefs."""
+    text = str(brief or "").strip()
+    if not text:
+        return ""
+    fields: dict[str, str] = {}
+    for line in text.splitlines():
+        if ":" not in line:
+            continue
+        key, value = line.split(":", 1)
+        label = key.strip().upper()
+        if label in _BRIEF_FIELD_KEYS and value.strip():
+            fields[label] = value.strip()
+    if "TOPIC" not in fields:
+        return text
+    parts = [fields["TOPIC"]]
+    for label in ("ANGLE", "HOOK", "STORY CONCEPT", "NARRATIVE DIRECTION", "TOPIC VISUAL DIRECTION"):
+        if fields.get(label) and fields[label] not in parts:
+            parts.append(fields[label])
+    return " — ".join(parts)
+
+
 def story_prompt(brief: str, duration: int, language: str, n: int, lo: int, hi: int, voice_id: str, hint: str = "") -> tuple[str, str]:
     auto = (voice_id or "").strip().lower() in {"", "ai_auto", "auto"}
     language = lang_name(language)
@@ -143,7 +170,10 @@ Return STRICT JSON only:
 "characters":[{{"id":"snake_case","name":"Name","who":"who they are and what they want","voice_id":"voice id"}}],
 "narrator_voice":"voice id",
 "beats":[{{"role":"{'|'.join(ROLES)}","speaker":"narrator or a character id","energy":"{'|'.join(ENERGIES)}","text":"spoken line","trigger_word":"word","shows":"what the viewer sees during this line"}}]}}"""
-    user = f"TOPIC: {brief}\nDURATION: {duration} seconds\nLANGUAGE: {language}\nBEATS: {n}\nWORDS: {lo}-{hi}"
+    topic = film_topic(brief)
+    user = f"TOPIC: {topic}\nDURATION: {duration} seconds\nLANGUAGE: {language}\nBEATS: {n}\nWORDS: {lo}-{hi}"
+    if topic != str(brief or "").strip():
+        user += f"\nFULL BRIEF:\n{brief}"
     return system, user
 
 
@@ -316,7 +346,7 @@ def script_issues(story: dict, n: int, lo: int, hi: int, brief: str = "") -> lis
         issues.append("The opening line is a generic introduction; start in the action.")
     if re.search(r"(?i)like and subscribe|smash that|hit the bell", beats[-1]["text"]):
         issues.append("The ending is a generic call to subscribe.")
-    topic = _topic_words(brief)
+    topic = _topic_words(film_topic(brief) or brief)
     if len(topic) >= 3:
         spoken = " ".join(b["text"] for b in beats).lower()
         missing = [w for w in topic if w not in spoken and w + "s" not in spoken]

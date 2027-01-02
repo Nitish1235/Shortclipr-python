@@ -50,8 +50,10 @@ from .character_rig import (
     rig_runtime_reference,
     speech_track,
 )
+from .storytelling import film_topic
 from .visual_languages import (
     build_language_prompt_pack,
+    infer_visual_language_from_topic,
     normalize_content_mode,
     normalize_layout_type,
     normalize_visual_language,
@@ -73,6 +75,83 @@ async def _gather_cancel_on_error(*coroutines):
                 task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         raise
+
+
+def required_shot_helpers(
+    scene: dict[str, Any],
+    reusable_envs: dict[str, dict[str, Any]],
+    reusable_chars: dict[str, dict[str, Any]],
+    reusable_props: dict[str, dict[str, Any]],
+) -> list[tuple[str, str, str]]:
+    """Return (kind, id, fn_name) for reusable drawings this shot must show."""
+    required: list[tuple[str, str, str]] = []
+    eid = str(scene.get("environment") or "").strip()
+    if eid in reusable_envs:
+        required.append(("env", eid, reusable_envs[eid]["fn_name"]))
+    for cid in scene.get("characters") or []:
+        cid = str(cid or "").strip()
+        if cid in reusable_chars:
+            required.append(("char", cid, reusable_chars[cid]["fn_name"]))
+    for pid in scene.get("props") or []:
+        pid = str(pid or "").strip()
+        if pid in reusable_props:
+            required.append(("prop", pid, reusable_props[pid]["fn_name"]))
+    return required
+
+
+def missing_shot_helpers(body: str, required: list[tuple[str, str, str]]) -> list[tuple[str, str, str]]:
+    masked = _mask_js_comments_and_strings(body or "")
+    missing: list[tuple[str, str, str]] = []
+    for item in required:
+        if not re.search(rf"(?<![\w$.]){re.escape(item[2])}\s*\(", masked):
+            missing.append(item)
+    return missing
+
+
+def ensure_shot_draws_subjects(
+    body: str,
+    scene: dict[str, Any],
+    required: list[tuple[str, str, str]],
+    width: int,
+    height: int,
+) -> str:
+    """Keep the planned place and subjects visible even if the shot coder omitted them."""
+    missing = missing_shot_helpers(body, required)
+    if not missing:
+        return body
+    anchors = scene.get("entry_anchors") if isinstance(scene.get("entry_anchors"), dict) else {}
+    prefix: list[str] = []
+    suffix: list[str] = []
+    char_slot = 0
+    shot_chars = [str(c).strip() for c in (scene.get("characters") or []) if str(c).strip()]
+    for kind, item_id, fn_name in missing:
+        anchor = anchors.get(item_id) if isinstance(anchors.get(item_id), dict) else {}
+        if kind == "env":
+            prefix.append(f"{fn_name}(g, absoluteTime, env, {{ panX: 0, panY: 0 }});")
+            continue
+        if kind == "char":
+            default_x = 0.5 if len(shot_chars) <= 1 else (0.34 if char_slot == 0 else 0.66)
+            x = round(width * max(0.18, min(0.82, float(anchor.get("x", default_x)))))
+            y = round(height * max(0.42, min(0.78, float(anchor.get("y", 0.72)))))
+            scale = round(max(0.7, min(1.35, float(anchor.get("scale", 1.0)))), 2)
+            suffix.append(
+                f"{fn_name}(g, {x}, {y}, {{ t: t, scale: {scale}, facing: 1, showShadow: true }});"
+            )
+            char_slot += 1
+            continue
+        default_x = 0.5 if not shot_chars else 0.7
+        x = round(width * max(0.18, min(0.82, float(anchor.get("x", default_x)))))
+        y = round(height * max(0.28, min(0.7, float(anchor.get("y", 0.5)))))
+        scale = round(max(0.6, min(1.4, float(anchor.get("scale", 1.0)))), 2)
+        suffix.append(f"{fn_name}(g, {x}, {y}, {{ t: t, scale: {scale}, progress: 0 }});")
+    parts: list[str] = []
+    if prefix:
+        parts.append("// Required place for this shot\n" + "\n".join(prefix))
+    if body:
+        parts.append(body)
+    if suffix:
+        parts.append("// Required subjects for this shot\n" + "\n".join(suffix))
+    return "\n".join(parts)
 
 
 _TOOLKIT_REFERENCE = """
@@ -1262,6 +1341,8 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
         shot_assets: dict[str, dict[str, Any]] | None = None,
         shot_image_bytes: dict[int, tuple[bytes, str]] | None = None,
         image_analyzer: Any = None,
+        topic: str = "",
+        room_theme: str | None = None,
     ) -> tuple[str, list[dict[str, Any]]]:
         """Unified Asset-First + Kinetic Shot Choreography compiler for studio-grade Canvas 2D animation."""
         del shot_assets, shot_image_bytes, image_analyzer  # Legacy hybrid-image hooks unused in pure codegen
@@ -1271,11 +1352,20 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
         motion_personality = visual_bible.get("motion_personality") if isinstance(visual_bible.get("motion_personality"), dict) else {}
         visual_metaphor = str(visual_bible.get("visual_metaphor") or "").strip()
         content_mode = normalize_content_mode(visual_bible.get("content_mode"))
+        film_subject = str(topic or visual_bible.get("core_premise") or visual_metaphor or "").strip()
         lang_match = re.search(r"ACTIVE VISUAL LANGUAGE: `([a-z_]+)`", art_direction_instructions or "")
         visual_language = normalize_visual_language(
             visual_bible.get("visual_language") or (lang_match.group(1) if lang_match else None),
-            default="cartoon_world" if style_id == "comic" else "cosmos",
+            default=infer_visual_language_from_topic(
+                film_subject,
+                default="cartoon_world" if style_id == "comic" else "editorial",
+            ),
         )
+        room = str(room_theme or visual_bible.get("room_theme") or "cozy_living_room").strip() or "cozy_living_room"
+        if visual_language == "cartoon_world":
+            backdrop_call = f"StudioKit.roomBackdrop(g, env, t, '{room}')"
+        else:
+            backdrop_call = f"StudioKit.backdrop(g, env, t, '{visual_language}', PALETTE)"
 
         def _safe_fn(prefix: str, raw_id: str) -> str:
             cleaned = re.sub(r"[^a-zA-Z0-9_]+", "_", str(raw_id or "").strip()).strip("_") or "item"
@@ -1289,6 +1379,7 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             "2. 2-3 lightweight reusable atmospheric/shading/rim-light helpers tailored to this film's aesthetic (each with a 1-line `//` comment above it).\n"
             "3. Do NOT call `Motion.scene(...)`. Return raw executable JavaScript only.\n\n"
             f"CONTENT MODE: {content_mode} | VISUAL LANGUAGE: {visual_language}\n"
+            f"TOPIC: {film_subject or 'the film subject'}\n"
             f"VISUAL METAPHOR: {visual_metaphor or 'topic-native animated world'}\n"
             f"MOTION PERSONALITY: {json.dumps(motion_personality, ensure_ascii=False, separators=(',', ':'))}\n"
             f"VISUAL DIRECTION: {vd_json}\n"
@@ -1371,12 +1462,13 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             f"VISUAL DIRECTION: {vd_json}{seed_const_block}\n"
             "ENVIRONMENT CRAFT RULES (NEVER FLAT MUDDY RECTANGLES!):\n"
             "1. Signature: `function drawEnv_<id>(g, t, env, opts = {}) { ... }` with a 1-line `//` comment above it.\n"
-            "2. RICH 3-PLANE DEPTH + STUDIOKIT BASE: Start with `StudioKit.backdrop(g, env, t, '<lang>', PALETTE)` "
-            "(or `StudioKit.roomBackdrop(g, env, t, theme)` for `cartoon_world`), then build 3 distinct parallax depth planes driven by `opts.panX || 0` and `opts.panY || 0`: "
-            "(a) luminous far sky/atmosphere + soft volumetric light beams (`ShortcliprStyles.lightBeam`), "
+            f"2. RICH 3-PLANE DEPTH + STUDIOKIT BASE: Start with `{backdrop_call}`, then build 3 distinct parallax depth planes driven by `opts.panX || 0` and `opts.panY || 0`: "
+            "(a) a far sky, wall, or atmosphere that belongs to THIS place, "
             "(b) sculpted curved midground landmarks, terrain, architecture, or structural silhouettes matching the topic (NEVER crude flat rectangles!), "
-            "(c) near framing silhouettes at the frame edges, kept clear of the hero's standing area, + living drifting motes (`ShortcliprStyles.particles`). "
-            "The backdrop must read as this place even before the hero is drawn. A flat gradient, a few dots, or an empty fog is not enough.\n"
+            "(c) near framing silhouettes at the frame edges, kept clear of the hero's standing area. "
+            "Add `ShortcliprStyles.lightBeam` or `ShortcliprStyles.particles` only when they belong in this place. "
+            "The backdrop must read as this place even before the hero is drawn. A flat gradient, a few dots, an empty fog, or a starfield on a non-space topic is not enough. "
+            "Leave the hero stage readable: do not cover the center of the frame with decoration.\n"
             "3. LUMINOUS READABILITY & PERFORMANCE: Cache static custom layers with `Motion.sprite('env_<id>_static', { x: 0, y: 0, w: env.W, h: env.H }, env.k, (sg) => { ... }).draw(g)` "
             "and animate living light/particles live on top! Keep high figure-ground contrast so foreground subjects pop vividly.\n"
             "4. PURE BACKDROP ONLY: NEVER call `StudioKit.titleBanner`, `StudioKit.studioCard`, `calloutLabel`, `cutawayLens`, `compareBars`, `flowNode`, or `fillText` inside `drawEnv_*`, and do not draw characters, symbols, or the film's recurring props there.\n"
@@ -1424,6 +1516,8 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
                 sys_p = env_system_prompt
                 usr_p = (
                     f"Write `function {fn_name}(g, t, env, opts = {{}})` for environment `{entry['id']}`.\n"
+                    f"TOPIC: {film_subject or 'the film subject'}\n"
+                    f"VISUAL LANGUAGE: {visual_language}\n"
                     f"ENVIRONMENT SPEC: {json.dumps(entry['spec'], ensure_ascii=False, separators=(',', ':'))}"
                 )
             elif kind == "prop":
@@ -1444,28 +1538,37 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
                     f"(appears in shots {', '.join(str(s + 1) for s in entry['shots'])}).\n"
                     f"CHARACTER SPEC: {json.dumps(entry['spec'], ensure_ascii=False, separators=(',', ':'))}"
                 )
-            async with semaphore:
-                try:
-                    code = await self._code_completion(
-                        sys_p,
-                        usr_p,
-                        min(self.max_output_tokens, 10240),
-                        label=f"Asset {fn_name}",
-                        enable_thinking=self.enable_thinking,
-                    )
-                except Exception as err:
-                    if "OPENAI_API_KEY" in str(err):
-                        raise
-                    logger.warning(
-                        "deepseek.animation.asset_compile_failed",
-                        extra={"fn_name": fn_name, "kind": kind, "error": str(err)[:300]},
-                    )
-                    return kind, entry["id"], ""
-            code = self._strip_motion_scene_call(code)
-            if f"function {fn_name}" not in code:
-                logger.warning("deepseek.animation.asset_missing_fn", extra={"expected_fn": fn_name, "kind": kind})
-                return kind, entry["id"], ""
-            return kind, entry["id"], code.strip()
+            last_error = ""
+            for attempt in range(2):
+                async with semaphore:
+                    try:
+                        code = await self._code_completion(
+                            sys_p,
+                            usr_p,
+                            min(self.max_output_tokens, 10240),
+                            label=f"Asset {fn_name}",
+                            enable_thinking=self.enable_thinking,
+                        )
+                    except Exception as err:
+                        if "OPENAI_API_KEY" in str(err):
+                            raise
+                        last_error = str(err)[:300]
+                        logger.warning(
+                            "deepseek.animation.asset_compile_failed",
+                            extra={"fn_name": fn_name, "kind": kind, "attempt": attempt + 1, "error": last_error},
+                        )
+                        continue
+                code = self._strip_motion_scene_call(code)
+                if f"function {fn_name}" in code:
+                    return kind, entry["id"], code.strip()
+                last_error = "missing function"
+                logger.warning(
+                    "deepseek.animation.asset_missing_fn",
+                    extra={"expected_fn": fn_name, "kind": kind, "attempt": attempt + 1},
+                )
+            raise ValueError(
+                f"Could not compile reusable {kind} `{entry['id']}` needed to show the subject ({last_error or 'unknown error'})"
+            )
 
         asset_jobs: list[tuple[str, dict[str, Any]]] = (
             [("env", e) for e in reusable_envs.values()]
@@ -1478,15 +1581,9 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             )
             valid_blocks: list[str] = []
             for kind, eid, code in asset_results:
-                if code:
-                    valid_blocks.append(code)
-                else:
-                    if kind == "env":
-                        reusable_envs.pop(eid, None)
-                    elif kind == "prop":
-                        reusable_props.pop(eid, None)
-                    else:
-                        reusable_chars.pop(eid, None)
+                if not code:
+                    raise ValueError(f"Reusable {kind} `{eid}` compiled empty, so the shot would lose its subject")
+                valid_blocks.append(code)
             if valid_blocks:
                 combined_shared = shared_js + "\n\n// ── Reusable Animated Asset Library ──\n" + "\n\n".join(valid_blocks)
                 if len(combined_shared) <= MAX_SHARED_SOURCE:
@@ -1502,6 +1599,10 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
                         if len(code) + 2 <= budget:
                             kept.append(code)
                             budget -= len(code) + 2
+                        elif kind in {"char", "env"}:
+                            raise ValueError(
+                                f"Reusable {kind} `{eid}` does not fit in the shared drawing kit, so the subject would disappear"
+                            )
                         else:
                             libraries[kind].pop(eid, None)
                     if kept:
@@ -1526,6 +1627,7 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             "0. ONE FILM, NOT A SLIDESHOW: This shot is one link in a sequence. Begin on `START STATE`, perform the single `visual_change`, and finish on `END STATE`. "
             "Use the shared `drawEnv_*`, `drawChar_*`, and `drawProp_*` functions given for this shot exactly as directed, and never redraw those subjects yourself.\n"
             "1. DRAW WHAT THE LINE IS ABOUT: Start with `drawEnv_<id>`, then draw the specific subjects and physical objects from `VISUAL_PROOF` and `SCENE_OBJECTS`. "
+            "The subject of the spoken line must be large, recognizable, and doing the action. A backdrop, empty landscape, decorative frame, or tiny distant symbol is a failed shot. "
             "Follow the `LAYOUT RECIPE` given for this shot. Do not add diagram widgets, lenses, cards, arrows, or icons that neither the recipe nor a table, list, chart, map, or process line asks for.\n"
             "   - FULL FRAME: After the backdrop, the place must still be readable on scene layouts. Draw the listed scene objects and supporting props so the hero is not alone. "
             "On scene layouts, a near edge may overlap the frame corners. On diagram, table, list, chart, map, and shape layouts, fill the frame with that structure and keep labels, chart edges, and panel borders fully clear. "
@@ -1719,9 +1821,14 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             on_screen_labels = scene.get("on_screen_labels") or []
             show_title = bool(scene.get("show_title", shot_idx == 0))
 
+            required_helpers = required_shot_helpers(scene, reusable_envs, reusable_chars, reusable_props)
+            required_line = ", ".join(f"`{fn}(...)`" for _kind, _id, fn in required_helpers) or "the subjects named in VISUAL_PROOF"
             shot_user_prompt = (
                 f"Write `drawShot_{shot_idx}` ({start_s:.2f}s-{end_s:.2f}s, local duration `t` in 0..{shot_dur:.2f}s).\n"
+                f"TOPIC: {film_subject or 'the film subject'}\n"
                 f"SPOKEN_LINE: \"{spoken_line}\"\n"
+                f"REQUIRED DRAWINGS (call every one; do not replace them with a backdrop-only frame): {required_line}\n"
+                "COMPOSITION: Place the main subject in the hero stage, large enough to recognize on a phone, and animate the action of this line. Keep faces and the hero clear of decoration and captions.\n"
                 f"LAYOUT_TYPE = '{layout_type}' | SHOW_TITLE = {str(show_title).lower()} | SHOT_SCALE = '{scene.get('shot_scale', 'medium')}' | TRANSITION_OUT = '{scene.get('transition_out', 'cut')}'\n"
                 f"LAYOUT RECIPE: {layout_recipes[layout_type]}\n"
                 f"TIMING (seconds): setup 0..{shot_dur*0.22:.2f}, action {shot_dur*0.22:.2f}..{shot_dur*0.72:.2f}, settle {shot_dur*0.72:.2f}..{shot_dur:.2f}\n"
@@ -1746,6 +1853,9 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
                 )
                 body = self._unwrap_shot_body(body, shot_idx)
                 if not isinstance(body, str) or len(body) > MAX_SHOT_SOURCE:
+                    raise ValueError(f"Shot {shot_idx + 1} source length is outside allowed bounds")
+                body = ensure_shot_draws_subjects(body, scene, required_helpers, W, H)
+                if len(body) > MAX_SHOT_SOURCE:
                     raise ValueError(f"Shot {shot_idx + 1} source length is outside allowed bounds")
 
             speaker = str(scene.get("speaking_character") or "").strip()
@@ -1823,7 +1933,11 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             f"\n\nADMIN CUSTOM FORMAT CODER DIRECTIVE:\n{format_profile['coder_prompt_addon']}"
             if format_profile.get("coder_prompt_addon") else ""
         )
-        visual_language = normalize_visual_language(plan.get("visual_language"), default="cosmos")
+        topic = film_topic(str(project.get("brief") or "")) or str(project.get("brief") or "")
+        visual_language = normalize_visual_language(
+            plan.get("visual_language") or visual_bible.get("visual_language"),
+            default=infer_visual_language_from_topic(topic),
+        )
         # One visual language for the whole film keeps independently compiled shots consistent.
         visual_language_pack = build_language_prompt_pack(
             visual_language,
@@ -1853,6 +1967,8 @@ Write the complete shared constants, custom drawing/motion helpers, and all {len
             shot_assets=resolved_shot_assets,
             shot_image_bytes=shot_image_bytes,
             image_analyzer=image_analyzer,
+            topic=topic,
+            room_theme=plan.get("room_theme"),
         )
 
         # Stage 3: Assemble + Syntax / AST Linker / VM-Preflight Auto-Repair Loop
