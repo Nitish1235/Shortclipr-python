@@ -63,10 +63,38 @@ def isoformat_utc(value: Any) -> Any:
     return stamp.isoformat().replace("+00:00", "Z")
 
 
-def public_scheduler(row: Any) -> dict[str, Any]:
+def cycle_is_due(scheduler: Any, now: datetime | None = None) -> bool:
+    """Return True when a generation cycle should run.
+
+    A cycle is due when the stored next run is missing or already past. It is
+    also due when the last cycle is older than the interval, even if a dashboard
+    read pushed `next_run_at` into the future without running the missed slot.
+    """
+    if not scheduler:
+        return False
+    current_now = as_utc(now) or datetime.now(timezone.utc)
+    data = dict(scheduler)
+    next_run = as_utc(data.get("next_run_at"))
+    if next_run is None or next_run <= current_now:
+        return True
+    last_run = as_utc(data.get("last_run_at"))
+    if last_run is None:
+        return True
+    return last_run + timedelta(minutes=interval_minutes(data.get("interval_minutes"))) <= current_now
+
+
+def public_scheduler(row: Any, now: datetime | None = None) -> dict[str, Any]:
     if not row:
         return {}
     data = dict(row)
+    next_run = data.get("next_run_at")
+    interval = data.get("interval_minutes")
+    if next_run is None or isinstance(next_run, datetime):
+        data["next_run_at"] = next_future_run(
+            next_run if isinstance(next_run, datetime) else None,
+            interval,
+            now,
+        )
     for field in SCHEDULER_TIMESTAMP_FIELDS:
         if field in data:
             data[field] = isoformat_utc(data[field])
