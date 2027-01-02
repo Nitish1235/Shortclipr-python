@@ -10,8 +10,7 @@ from app.services.deepseek_animation import DeepSeekAnimationCompiler
 from app.services.film_sound import soundtrack_for_plan
 
 from . import ENGINE
-from .compiler import compile_fallback_program
-from .director import AnimationDirector
+from .director import AnimationDirector, DirectorError
 from .plan import is_cached_director_plan, soundtrack_plan
 
 logger = logging.getLogger("shortclipr.animation_director")
@@ -71,9 +70,10 @@ async def plan_job(
     if not reused:
         try:
             program = await director.write_animation_code(plan)
-        except Exception:
-            logger.warning("director.coding_failed_using_fallback", exc_info=True)
-            program = compile_fallback_program(plan)
+        except DirectorError:
+            raise
+        except Exception as err:
+            raise DirectorError(f"Director animation coding failed: {err}") from err
         program["soundtrack"] = soundtrack_for_plan(
             soundtrack_plan(plan),
             float(project["duration_seconds"]),

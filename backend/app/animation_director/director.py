@@ -11,13 +11,29 @@ from openai import AsyncOpenAI
 from app.core.config import LUNA_MODEL, Settings, get_settings
 from app.services.voices import catalog_for_prompt
 
-from .compiler import compile_fallback_program, compile_generated_program, wrappers_for_plan
+from .compiler import (
+    compile_generated_program,
+    scene_draws_planned_cast,
+    scene_stages_planned_world,
+    validate_scene_body,
+    validate_shared_js,
+    wrappers_for_plan,
+)
 from .plan import ProductionPlanError, is_cached_director_plan, normalize_production_plan, plan_issues
-from .prompts import CODE_SYSTEM, DIRECTOR_SYSTEM, code_user_prompt, production_user_prompt, prompt_contains_preset_markers
+from .prompts import (
+    CODE_SYSTEM,
+    DIRECTOR_SYSTEM,
+    code_user_prompt,
+    production_user_prompt,
+    prompt_contains_preset_markers,
+    scene_code_prompt,
+    shared_code_prompt,
+)
 
 logger = logging.getLogger("shortclipr.animation_director")
 
 LLM = Callable[[str, str, str, int], Awaitable[dict]]
+CODE_REPAIRS = 2
 
 
 class DirectorError(RuntimeError):
@@ -111,34 +127,57 @@ class AnimationDirector:
             repaired = await self._client()("plan.repair", DIRECTOR_SYSTEM, repair, 12000)
             return normalize_production_plan(repaired, project)
 
+    async def _repair_loop(self, stage: str, prompt: str, tokens: int, check) -> Any:
+        last_error: Exception | None = None
+        user = prompt
+        for attempt in range(CODE_REPAIRS + 1):
+            label = stage if attempt == 0 else f"{stage}.repair{attempt}"
+            raw = await self._client()(label, CODE_SYSTEM, user, tokens)
+            try:
+                return check(raw)
+            except (TypeError, ValueError, KeyError) as err:
+                last_error = err
+                logger.warning("director.code_rejected", extra={"stage": label, "error": str(err)[:400]})
+                user = (
+                    prompt
+                    + "\n\nThe previous code failed: "
+                    + str(err)
+                    + "\nPrevious JSON:\n"
+                    + json.dumps(raw, ensure_ascii=False)[:8000]
+                    + "\nReturn corrected JSON."
+                )
+        raise DirectorError(f"{stage} failed after repair: {last_error}")
+
     async def write_animation_code(self, plan: dict[str, Any]) -> dict[str, Any]:
         wrappers = wrappers_for_plan(plan)
-        user = code_user_prompt(plan, wrappers)
-        raw = await self._client()("code", CODE_SYSTEM, user, 24000)
-        try:
-            return compile_generated_program(plan, raw)
-        except (TypeError, ValueError, KeyError) as first:
-            logger.warning("director.code_rejected", extra={"error": str(first)[:400]})
-            repair = (
-                user
-                + "\n\nThe previous code failed: "
-                + str(first)
-                + "\nReturn corrected JSON with shared_js and scene draw_js."
+
+        def check_shared(raw: dict[str, Any]) -> str:
+            return validate_shared_js(str(raw.get("shared_js") or ""))
+
+        shared = await self._repair_loop("code.shared", shared_code_prompt(plan, wrappers), 16000, check_shared)
+        bodies: list[dict[str, Any]] = []
+        for scene in plan["scenes"]:
+            index = int(scene["index"])
+
+            def check_scene(raw: dict[str, Any], scene=scene, index=index) -> str:
+                body = validate_scene_body(str(raw.get("draw_js") or raw.get("js") or ""), index)
+                scene_draws_planned_cast(body, scene, plan.get("characters") or [])
+                scene_stages_planned_world(body, scene)
+                return body
+
+            body = await self._repair_loop(
+                f"code.scene.{index}",
+                scene_code_prompt(plan, wrappers, index, shared),
+                12000,
+                check_scene,
             )
-            try:
-                repaired = await self._client()("code.repair", CODE_SYSTEM, repair, 24000)
-                return compile_generated_program(plan, repaired)
-            except Exception as second:
-                logger.warning("director.code_fallback", extra={"error": str(second)[:400]})
-                return compile_fallback_program(plan)
+            bodies.append({"index": index, "draw_js": body})
+        return compile_generated_program(plan, {"shared_js": shared, "scenes": bodies})
 
     async def direct(self, project: dict[str, Any], cached_plan: dict[str, Any] | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
         if is_cached_director_plan(cached_plan) and not plan_issues(cached_plan):
             plan = cached_plan
         else:
             plan = await self.build_production_plan(project)
-        try:
-            program = await self.write_animation_code(plan)
-        except DirectorError:
-            program = compile_fallback_program(plan)
+        program = await self.write_animation_code(plan)
         return plan, program

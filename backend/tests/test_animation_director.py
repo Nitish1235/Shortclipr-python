@@ -12,8 +12,9 @@ from pathlib import Path
 import pytest
 
 from app.animation_director import CLIP_TYPE, ENGINE, is_director
-from app.animation_director.compiler import compile_fallback_program, compile_generated_program
-from app.animation_director.director import AnimationDirector, assert_prompts_are_preset_free
+from app.animation_director.compiler import compile_generated_program
+from app.animation_director.directed_sample import compile_directed_sample, sample_code_payload
+from app.animation_director.director import AnimationDirector, DirectorError, assert_prompts_are_preset_free
 from app.animation_director.jobs import plan_job
 from app.animation_director.plan import normalize_production_plan, plan_issues, visual_goes_beyond_narration
 from app.animation_director.prompts import CODE_SYSTEM, DIRECTOR_SYSTEM, production_user_prompt
@@ -184,7 +185,16 @@ class FakeLLM:
         if stage.startswith("plan"):
             return self.plan
         if self.code is not None:
+            if callable(self.code):
+                return self.code(stage, user)
             return self.code
+        payload = sample_code_payload()
+        if stage.startswith("code.shared"):
+            return {"shared_js": payload["shared_js"]}
+        if stage.startswith("code.scene."):
+            index = int(stage.split(".")[2])
+            scene = next(item for item in payload["scenes"] if item["index"] == index)
+            return {"index": index, "draw_js": scene["draw_js"]}
         raise RuntimeError("no code")
 
 
@@ -280,18 +290,33 @@ def test_rig_compatibility_is_enforced():
     enforce_rig_usage(wrapper + "\ndrawChar_mara(g,0,0,{}); ComicRig.drawCharacter;", [clean])
 
 
-def test_fallback_program_is_rig_compatible_and_renderable():
-    plan = normalize_production_plan(_raw_plan(), _project())
-    program = compile_fallback_program(plan)
+def test_directed_sample_stages_world_and_is_renderable():
+    plan, program = compile_directed_sample()
+    source = program["scene_js"]
     assert program["engine"] == ENGINE
-    assert "ComicRig.drawCharacter" in program["scene_js"]
-    assert "drawChar_mara" in program["scene_js"]
-    assert "Motion.scene" in program["scene_js"]
+    assert program["compiler"] == "directed-sample"
+    assert "ComicRig.drawCharacter" in source
+    assert "drawChar_mara" in source
+    assert "drawEnv_quay" in source
+    assert "drawProp_tide_clock" in source
+    assert "drawProp_wind_calendar" in source
+    assert "maraX" in source
+    assert source.count("harborCamera") >= 3
     DeepSeekAnimationCompiler.validate_compiled_program(program)
     node = shutil.which("node")
     if node:
-        proc = subprocess.run([node, "--check"], input=program["scene_js"], text=True, capture_output=True)
+        proc = subprocess.run([node, "--check"], input=source, text=True, capture_output=True)
         assert proc.returncode == 0, proc.stderr
+    compositions = [scene["composition"] for scene in plan["scenes"]]
+    assert len(set(compositions)) == len(compositions)
+
+
+def test_jobs_do_not_import_template_fallback():
+    jobs = (ROOT / "app/animation_director/jobs.py").read_text(encoding="utf-8")
+    director = (ROOT / "app/animation_director/director.py").read_text(encoding="utf-8")
+    assert "compile_fallback_program" not in jobs
+    assert "compile_fallback_program" not in director
+    assert not (ROOT / "app/animation_director/fallback.py").exists()
 
 
 def test_generated_code_must_use_rig_wrappers():
@@ -304,8 +329,51 @@ def test_generated_code_must_use_rig_wrappers():
             {"index": 2, "draw_js": "g.fillStyle='#123456'; g.fillRect(0,0,env.W,env.H);"},
         ],
     }
-    with pytest.raises(ValueError, match="ComicRig"):
+    with pytest.raises(ValueError, match="ComicRig|drawEnv_|drawProp_"):
         compile_generated_program(plan, bad)
+
+
+def test_code_generation_asks_per_scene_and_repairs():
+    asyncio.run(_per_scene_code_case())
+
+
+async def _per_scene_code_case():
+    attempts = {"scene0": 0}
+
+    def fake_code(stage, user):
+        payload = sample_code_payload()
+        if stage.startswith("code.shared"):
+            return {"shared_js": payload["shared_js"]}
+        index = int(stage.split(".")[2])
+        if index == 0:
+            attempts["scene0"] += 1
+            if attempts["scene0"] == 1:
+                return {"index": 0, "draw_js": "g.fillRect(0,0,env.W,env.H);"}
+        scene = next(item for item in payload["scenes"] if item["index"] == index)
+        return {"index": index, "draw_js": scene["draw_js"]}
+
+    director = AnimationDirector(llm=FakeLLM(code=fake_code))
+    plan = normalize_production_plan(_raw_plan(), _project())
+    program = await director.write_animation_code(plan)
+    assert program["compiler"] == "director-canvas"
+    assert attempts["scene0"] >= 2
+    stages = [call["stage"] for call in director.llm.calls]
+    assert "code.shared" in stages
+    assert "code.scene.0" in stages
+    assert "code.scene.1" in stages
+    assert "code.scene.2" in stages
+    assert any(stage.startswith("code.scene.0.repair") for stage in stages)
+
+
+def test_failed_code_does_not_ship_a_template():
+    asyncio.run(_failed_code_case())
+
+
+async def _failed_code_case():
+    director = AnimationDirector(llm=FakeLLM(code={"shared_js": "function drawEnv_quay(g){ g.fillRect(0,0,10,10); }"}))
+    plan = normalize_production_plan(_raw_plan(), _project())
+    with pytest.raises(DirectorError):
+        await director.write_animation_code(plan)
 
 
 def test_job_adapter_reuses_persisted_plan_and_returns_scene_js():

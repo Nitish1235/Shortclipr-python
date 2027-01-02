@@ -14,7 +14,7 @@ describe('ShortClipr 73-style visual genre catalogue',()=>{
     expect(docStyles).toHaveLength(10)
     const all73=[...comicStyles,...animeMoreStyles,...eduStyles,...docStyles]
     expect(all73).toHaveLength(73)
-    expect(new Set(clipTypes.map(t=>t.name)).size).toBe(74) // AI Auto + 73 styles
+    expect(new Set(clipTypes.map(t=>t.name)).size).toBe(75) // AI Auto + director + 73 styles
     expect(new Set(all73.map(t=>t.image)).size).toBe(73)
     expect(animeMoreSubgroups).toHaveLength(7)
     expect(comicStyleModifiers).toHaveLength(4)
@@ -32,13 +32,14 @@ describe('ShortClipr 73-style visual genre catalogue',()=>{
   it('keeps the create-page picker on AI Auto plus passing formats only',()=>{
     const names=selectableClipTypes.map(format=>format.name)
     expect(names[0]).toBe('AI Auto')
+    expect(names).toContain('Autonomous Animation Director')
     expect(names).toContain('Grotesque / Gross-out Cartoon')
     expect(names).toContain('Space & Cosmic Scale')
     expect(names).not.toContain('Rubber Hose Animation')
     expect(names).not.toContain('Mixed-Media Collage')
     expect(names).not.toContain('Rotoscope Animation')
-    expect(selectableClipTypes).toHaveLength(41)
-    expect(clipTypes).toHaveLength(74)
+    expect(selectableClipTypes).toHaveLength(42)
+    expect(clipTypes).toHaveLength(75)
   })
 
   it('uses render seconds as the transparent user entitlement',()=>{

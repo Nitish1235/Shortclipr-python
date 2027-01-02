@@ -61,12 +61,14 @@ Write original drawing and motion code for environments, props, camera, lighting
 
 People and listed pets must be drawn only through the provided drawChar_<id> wrappers, which call ComicRig. Do not redraw those bodies yourself. Keep their feet planted with the wrapper origin.
 
+Stage the planned world. Draw the environment design, supporting life, and props as specific objects in the scene, not as floating icons on an empty plate. Move characters through the space. Change composition from scene to scene. Let the character interact with props when the plan says so.
+
 Rules for generated code:
 - Deterministic time only. No Math.random, Date, timers, network, DOM, eval, or import.
 - Pair g.save()/g.restore(). Do not call Motion.scene.
-- Use the supplied function names. Shared helpers are declared once; each scene body is the inside of drawScene_N(g, t, env, localT, duration).
+- Shared helpers are declared once as drawEnv_<id>, drawProp_<id>, and drawCustom_<id>. Each scene body is the inside of drawScene_N(g, t, env, localT, duration).
 - Canvas size is env.W by env.H. Keep the planned subject readable. Backgrounds should stay alive with secondary motion.
-- Return JSON only: {"shared_js": "...", "scenes": [{"index": 0, "draw_js": "..."}]}."""
+- Return JSON only."""
 
 
 def production_user_prompt(project: dict[str, Any], voices: list[dict[str, str]]) -> str:
@@ -114,7 +116,7 @@ def production_user_prompt(project: dict[str, Any], voices: list[dict[str, str]]
     )
 
 
-def code_user_prompt(plan: dict[str, Any], wrappers: str, scene_index: int | None = None) -> str:
+def _plan_brief(plan: dict[str, Any], scene_index: int | None = None) -> dict[str, Any]:
     slim_scenes = []
     for scene in plan.get("scenes") or []:
         if scene_index is not None and int(scene.get("index", -1)) != scene_index:
@@ -136,11 +138,12 @@ def code_user_prompt(plan: dict[str, Any], wrappers: str, scene_index: int | Non
             "duration_seconds": scene.get("duration_seconds"),
             "transition_in": scene.get("transition_in"),
             "transition_out": scene.get("transition_out"),
+            "connection_to_next": scene.get("connection_to_next"),
             "character_acting": scene.get("character_acting"),
             "start_frame": scene.get("start_frame"),
             "end_frame": scene.get("end_frame"),
         })
-    brief = {
+    return {
         "title": plan.get("title"),
         "art_direction": plan.get("art_direction"),
         "characters": plan.get("characters"),
@@ -150,13 +153,47 @@ def code_user_prompt(plan: dict[str, Any], wrappers: str, scene_index: int | Non
         "logical": plan.get("logical"),
         "duration_seconds": plan.get("duration_seconds"),
     }
-    scope = "the shared library and every scene body" if scene_index is None else f"scene {scene_index} only; still return shared_js as an empty string if unused"
+
+
+def code_user_prompt(plan: dict[str, Any], wrappers: str, scene_index: int | None = None) -> str:
+    """Kept for preset-leak tests; live coding uses the shared and scene prompts."""
+    if scene_index is None:
+        return shared_code_prompt(plan, wrappers)
+    return scene_code_prompt(plan, wrappers, scene_index, "")
+
+
+def shared_code_prompt(plan: dict[str, Any], wrappers: str) -> str:
     return (
-        f"Write Canvas animation code for {scope}.\n"
-        f"Production plan:\n{json.dumps(brief, ensure_ascii=False)}\n\n"
-        f"Required ComicRig wrappers (call these; do not redefine them):\n{wrappers}\n\n"
-        "Shared helper names: drawEnv_<id>, drawProp_<id>, drawCustom_<id> for custom creatures. "
-        "Scene body uses those helpers plus drawChar_<id>."
+        "Write the shared Canvas library for this film: environments, props, and custom creatures.\n"
+        "Draw each environment from its design and life notes. Draw each prop from its design and motion notes.\n"
+        f"Production plan:\n{json.dumps(_plan_brief(plan), ensure_ascii=False)}\n\n"
+        f"Required ComicRig wrappers already exist; do not redefine them:\n{wrappers}\n\n"
+        'Return JSON: {"shared_js": "..."}'
+    )
+
+
+def scene_code_prompt(plan: dict[str, Any], wrappers: str, scene_index: int, shared_js: str) -> str:
+    scene = next(item for item in plan.get("scenes") or [] if int(item.get("index", -1)) == scene_index)
+    previous = None
+    for item in plan.get("scenes") or []:
+        if int(item.get("index", -1)) == scene_index - 1:
+            previous = {
+                "name": item.get("name"),
+                "composition": item.get("composition"),
+                "connection_to_next": item.get("connection_to_next"),
+                "character_acting": item.get("character_acting"),
+            }
+    return (
+        f"Write the Canvas body for scene {scene_index} only.\n"
+        "Stage this scene's composition. Move the camera as planned. "
+        "Characters should travel through the set and interact with props. "
+        "Do not repeat the previous scene's framing.\n"
+        f"This scene:\n{json.dumps(_plan_brief(plan, scene_index), ensure_ascii=False)}\n\n"
+        f"Previous scene continuity:\n{json.dumps(previous, ensure_ascii=False)}\n\n"
+        f"Shared helpers already declared:\n{shared_js[:8000]}\n\n"
+        f"Required ComicRig wrappers:\n{wrappers}\n\n"
+        f'Call drawEnv_{scene.get("environment")} and the planned drawProp_ / drawChar_ helpers.\n'
+        f'Return JSON: {{"index": {scene_index}, "draw_js": "..."}}'
     )
 
 

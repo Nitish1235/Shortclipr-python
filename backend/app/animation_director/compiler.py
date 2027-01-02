@@ -8,7 +8,6 @@ from typing import Any
 from app.services.animation_contracts import MAX_FILM_SOURCE, MAX_SHARED_SOURCE, MAX_SHOT_SOURCE, validate_generated_fragment
 
 from . import ENGINE
-from .fallback import fallback_scene_js, fallback_shared_js
 from .rig import character_fn_name, enforce_rig_usage, rig_wrapper_js
 
 _FENCE = re.compile(r"^```(?:javascript|js|json)?\s*|\s*```$", re.I)
@@ -133,11 +132,13 @@ def scene_draws_planned_cast(body: str, scene: dict[str, Any], characters: list[
                 raise ValueError(f"Scene {scene.get('index')} must draw {cid} through the ComicRig wrapper")
 
 
-def compile_fallback_program(plan: dict[str, Any]) -> dict[str, Any]:
-    shared = fallback_shared_js(plan)
-    bodies = [fallback_scene_js(plan, scene) for scene in plan["scenes"]]
-    scene_js = assemble_film(plan, shared, bodies)
-    return program_from_source(plan, scene_js, compiler="fallback-canvas")
+def scene_stages_planned_world(body: str, scene: dict[str, Any]) -> None:
+    env_id = str(scene.get("environment") or "").strip()
+    if env_id and f"drawEnv_{env_id}" not in body:
+        raise ValueError(f"Scene {scene.get('index')} must stage environment drawEnv_{env_id}")
+    for oid in scene.get("objects") or []:
+        if f"drawProp_{oid}" not in body:
+            raise ValueError(f"Scene {scene.get('index')} must draw planned prop drawProp_{oid}")
 
 
 def compile_generated_program(plan: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
@@ -151,6 +152,7 @@ def compile_generated_program(plan: dict[str, Any], payload: dict[str, Any]) -> 
     for scene in plan["scenes"]:
         body = validate_scene_body(str(by_index.get(scene["index"]) or ""), scene["index"])
         scene_draws_planned_cast(body, scene, plan.get("characters") or [])
+        scene_stages_planned_world(body, scene)
         bodies.append(body)
     scene_js = assemble_film(plan, shared, bodies)
     return program_from_source(plan, scene_js, compiler="director-canvas")
