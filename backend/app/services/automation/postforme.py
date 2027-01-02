@@ -13,10 +13,18 @@ logger = get_logger("shortclipr.automation.postforme")
 
 
 class PostForMeError(RuntimeError):
-    def __init__(self, message: str, *, retryable: bool = False, auth: bool = False):
+    def __init__(
+        self,
+        message: str,
+        *,
+        retryable: bool = False,
+        auth: bool = False,
+        confirmed_failed: bool = False,
+    ):
         super().__init__(message)
         self.retryable = retryable
         self.auth = auth
+        self.confirmed_failed = confirmed_failed
 
 
 class PostForMeClient:

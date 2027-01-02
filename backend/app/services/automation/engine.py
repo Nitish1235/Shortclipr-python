@@ -849,6 +849,19 @@ class AutomationEngine:
         for job in jobs:
             await self.run_publish_job(job["id"])
 
+    def _provider_post_id(self, job: Any) -> str | None:
+        value = job["provider_post_id"] if job is not None else None
+        text = str(value or "").strip()
+        return text or None
+
+    async def _remember_provider_post(self, job_id: UUID, post_id: str) -> None:
+        await self.pool.execute(
+            """UPDATE automation_publish_jobs
+               SET provider_post_id=$2, provider_request_id=$2
+               WHERE id=$1""",
+            job_id, post_id,
+        )
+
     async def run_publish_job(self, job_id: UUID, *, manual: bool = False) -> dict[str, Any]:
         async with self.pool.acquire() as connection:
             async with connection.transaction():
@@ -859,12 +872,24 @@ class AutomationEngine:
                     raise KeyError("Publish job not found")
                 if job["status"] == "published":
                     return dict(job)
-                if job["status"] == "running" and not manual:
+                # A running job already owns this publish. Overlapping ticks must
+                # not start a second Post for Me create for the same video.
+                if job["status"] == "running":
                     return dict(job)
-                await connection.execute(
-                    "UPDATE automation_publish_jobs SET status='running', attempts=attempts+1 WHERE id=$1",
+                if job["status"] not in {"queued", "failed"} and not manual:
+                    return dict(job)
+                claimed = await connection.fetchrow(
+                    """UPDATE automation_publish_jobs
+                       SET status='running'
+                       WHERE id=$1 AND status IN ('queued','failed')
+                       RETURNING *""",
                     job_id,
                 )
+                if not claimed:
+                    current = await connection.fetchrow(
+                        "SELECT * FROM automation_publish_jobs WHERE id=$1", job_id
+                    )
+                    return dict(current or job)
         job = await self.pool.fetchrow("SELECT * FROM automation_publish_jobs WHERE id=$1", job_id)
         video = await self.pool.fetchrow("SELECT * FROM automation_videos WHERE id=$1", job["video_id"])
         channel = await self.pool.fetchrow("SELECT * FROM automation_channels WHERE id=$1", job["channel_id"])
@@ -886,9 +911,9 @@ class AutomationEngine:
             if not project or not project["output_object"]:
                 raise RuntimeError("Final video is missing")
             if job["platform"] == "instagram":
-                result = await self._publish_instagram(channel, connection, video, project)
+                result = await self._publish_instagram(channel, connection, video, project, job)
             else:
-                result = await self._publish_youtube(channel, connection, video, project)
+                result = await self._publish_youtube(channel, connection, video, project, job)
             await self.pool.execute(
                 """UPDATE automation_publish_jobs
                    SET status='published', provider_post_id=$2, publication_url=$3,
@@ -914,9 +939,21 @@ class AutomationEngine:
                     )
             return {"status": "published", **result}
         except (PostForMeError, YouTubeError, IsolationError, RuntimeError, SchemaError) as error:
-            retryable = getattr(error, "retryable", False) or isinstance(error, RuntimeError)
+            job = await self.pool.fetchrow("SELECT * FROM automation_publish_jobs WHERE id=$1", job_id) or job
+            if isinstance(error, (PostForMeError, YouTubeError)):
+                retryable = bool(getattr(error, "retryable", False))
+            else:
+                retryable = isinstance(error, RuntimeError)
             auth = getattr(error, "auth", False)
-            attempts = int(job["attempts"] or 1)
+            confirmed_failed = bool(getattr(error, "confirmed_failed", False))
+            attempts = int(job["attempts"] or 0)
+            if confirmed_failed:
+                await self.pool.execute(
+                    "UPDATE automation_publish_jobs SET provider_post_id=NULL WHERE id=$1",
+                    job_id,
+                )
+                job = {**dict(job), "provider_post_id": None}
+            awaiting_confirmation = bool(self._provider_post_id(job)) and not confirmed_failed
             if auth:
                 await self.pool.execute(
                     """UPDATE automation_social_connections
@@ -924,8 +961,16 @@ class AutomationEngine:
                        WHERE channel_id=$1 AND platform=$2""",
                     job["channel_id"], job["platform"], str(error)[:400],
                 )
-            if retryable and attempts < int(job["max_attempts"] or 5) and not auth:
-                delay = backoff_seconds(attempts, PUBLISH_BACKOFF_SECONDS)
+            if awaiting_confirmation and not auth:
+                delay = backoff_seconds(max(attempts, 1), PUBLISH_BACKOFF_SECONDS)
+                await self.pool.execute(
+                    """UPDATE automation_publish_jobs
+                       SET status='queued', due_at=now()+($2 * interval '1 second'), last_error=$3
+                       WHERE id=$1""",
+                    job_id, delay, str(error)[:500],
+                )
+            elif retryable and attempts < int(job["max_attempts"] or 5) and not auth:
+                delay = backoff_seconds(max(attempts, 1), PUBLISH_BACKOFF_SECONDS)
                 await self.pool.execute(
                     """UPDATE automation_publish_jobs
                        SET status='queued', due_at=now()+($2 * interval '1 second'), last_error=$3
@@ -943,7 +988,11 @@ class AutomationEngine:
             )
             return {"status": "failed", "error": str(error)}
 
-    async def _publish_instagram(self, channel, connection, video, project) -> dict[str, Any]:
+    async def _publish_instagram(self, channel, connection, video, project, job) -> dict[str, Any]:
+        existing = self._provider_post_id(job)
+        if existing:
+            url = await self._confirm_postforme_publish(existing, platform="Instagram")
+            return {"post_id": existing, "url": url, "request_id": existing}
         metadata = _as_dict(video["instagram_metadata"])
         caption = metadata.get("caption") or project["title"]
         tags = " ".join(metadata.get("hashtags") or [])
@@ -954,6 +1003,10 @@ class AutomationEngine:
             media_url = await self.storage.generate_signed_url(project["output_object"], expiration_minutes=120)
         if not media_url:
             raise RuntimeError("A signed video URL is required for Instagram publishing")
+        await self.pool.execute(
+            "UPDATE automation_publish_jobs SET attempts=attempts+1 WHERE id=$1",
+            job["id"],
+        )
         created = await self.postforme.publish_reel(
             account_id=connection["external_account_id"],
             video_url=media_url,
@@ -961,24 +1014,10 @@ class AutomationEngine:
             share_to_feed=bool(channel["instagram_share_to_feed"]),
         )
         post_id = str(created.get("id"))
+        await self._remember_provider_post(job["id"], post_id)
         url = created.get("url") or created.get("platform_url")
-        results = []
-        try:
-            results = await self.postforme.get_results(post_id)
-        except PostForMeError:
-            results = []
-        for item in results:
-            url = item.get("platform_url") or item.get("url") or url
-            status = str(item.get("status") or "").lower()
-            if status in {"failed", "error"}:
-                raise PostForMeError(item.get("error") or "Instagram publish failed", retryable=True)
         if not url:
-            # Provider accepted the post; keep polling later rather than marking published without confirmation.
-            post = await self.postforme.get_post(post_id)
-            url = post.get("url") or post.get("platform_url")
-            status = str(post.get("status") or "").lower()
-            if status not in {"published", "success", "completed", "posted"} and not url:
-                raise PostForMeError("Instagram publish is not confirmed yet", retryable=True)
+            url = await self._confirm_postforme_publish(post_id, platform="Instagram")
         return {"post_id": post_id, "url": url, "request_id": post_id}
 
     async def _confirm_postforme_publish(self, post_id: str, *, platform: str) -> str | None:
@@ -992,19 +1031,33 @@ class AutomationEngine:
             url = item.get("platform_url") or item.get("url") or url
             status = str(item.get("status") or "").lower()
             if status in {"failed", "error"}:
-                raise PostForMeError(item.get("error") or f"{platform} publish failed", retryable=True)
+                raise PostForMeError(
+                    item.get("error") or f"{platform} publish failed",
+                    retryable=True,
+                    confirmed_failed=True,
+                )
         if url:
             return url
         post = await self.postforme.get_post(post_id)
         url = post.get("url") or post.get("platform_url")
         status = str(post.get("status") or "").lower()
+        if status in {"failed", "error"}:
+            raise PostForMeError(
+                post.get("error") or f"{platform} publish failed",
+                retryable=True,
+                confirmed_failed=True,
+            )
         if status not in {"published", "success", "completed", "posted"} and not url:
             raise PostForMeError(f"{platform} publish is not confirmed yet", retryable=True)
         return url
 
-    async def _publish_youtube(self, channel, connection, video, project) -> dict[str, Any]:
+    async def _publish_youtube(self, channel, connection, video, project, job) -> dict[str, Any]:
         if not youtube_connected_via_postforme(connection):
             raise RuntimeError("YouTube is not connected for this channel")
+        existing = self._provider_post_id(job)
+        if existing:
+            url = await self._confirm_postforme_publish(existing, platform="YouTube")
+            return {"post_id": existing, "url": url, "request_id": existing}
         metadata = _as_dict(video["youtube_metadata"])
         title = metadata.get("title") or project["title"]
         description = metadata.get("description") or title
@@ -1016,6 +1069,10 @@ class AutomationEngine:
             media_url = await self.storage.generate_signed_url(project["output_object"], expiration_minutes=120)
         if not media_url:
             raise RuntimeError("A signed video URL is required for YouTube publishing")
+        await self.pool.execute(
+            "UPDATE automation_publish_jobs SET attempts=attempts+1 WHERE id=$1",
+            job["id"],
+        )
         created = await self.postforme.publish_youtube(
             account_id=connection["external_account_id"],
             video_url=media_url,
@@ -1026,6 +1083,7 @@ class AutomationEngine:
             privacy=str(channel["youtube_privacy"] or "public"),
         )
         post_id = str(created.get("id"))
+        await self._remember_provider_post(job["id"], post_id)
         url = created.get("url") or created.get("platform_url")
         if not url:
             url = await self._confirm_postforme_publish(post_id, platform="YouTube")
@@ -1036,6 +1094,8 @@ class AutomationEngine:
         if not job:
             raise KeyError("Publish job not found")
         if job["status"] == "published":
+            return dict(job)
+        if job["status"] == "running":
             return dict(job)
         await self.pool.execute(
             "UPDATE automation_publish_jobs SET status='queued', due_at=now() WHERE id=$1 AND status <> 'published'",
