@@ -50,11 +50,38 @@ def _forbid_3d(text: str) -> None:
             raise SchemaError("Automation is 2D only; 2.5D and 3D directions are rejected")
 
 
+# Unambiguous duration text: a number, optionally followed by a seconds unit.
+_DURATION_TEXT = re.compile(
+    r"^\s*(\d+(?:\.\d+)?)\s*(?:s|sec|secs|second|seconds)?\s*$",
+    re.IGNORECASE,
+)
+
+
+def _duration_number(value: Any) -> float:
+    """Accept a JSON number, numeric string, or '52 seconds'-style text.
+
+    Reject ranges, phrases, null, lists, objects, and booleans. Those are the
+    values that produced `proposed_duration must be an integer` in production
+    when `int()` could not coerce the model reply.
+    """
+    if isinstance(value, bool) or value is None:
+        raise SchemaError("proposed_duration must be an integer")
+    if isinstance(value, int):
+        return float(value)
+    if isinstance(value, float):
+        if value != value or value in (float("inf"), float("-inf")):
+            raise SchemaError("proposed_duration must be an integer")
+        return value
+    if isinstance(value, str):
+        match = _DURATION_TEXT.fullmatch(value)
+        if not match:
+            raise SchemaError("proposed_duration must be an integer")
+        return float(match.group(1))
+    raise SchemaError("proposed_duration must be an integer")
+
+
 def snap_duration(value: Any) -> int:
-    try:
-        duration = int(value)
-    except (TypeError, ValueError) as error:
-        raise SchemaError("proposed_duration must be an integer") from error
+    duration = int(_duration_number(value))
     if duration < 45 or duration > 60:
         raise SchemaError("Duration must be between 45 and 60 seconds")
     return 45 if duration < 53 else 60

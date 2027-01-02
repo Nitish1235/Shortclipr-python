@@ -4,6 +4,14 @@ from ...core.config import LUNA_MODEL
 
 AUTOMATION_MODEL = LUNA_MODEL  # gpt-6-luna
 DEFAULT_INTERVAL_MINUTES = 150
+# Watcher loop waits up to 10s between idle ticks, or 1s after a dispatch.
+WATCHER_TICK_INTERVAL_SECONDS = 10
+# After a fully failed cycle, wait past the watcher tick so next_run_at is not
+# immediately due again. Shorter than the generation cadence so a later cycle
+# can recover without a 150-minute stall.
+FAILED_CYCLE_RETRY_SECONDS = 60
+# Delay a failed generation start before the same queued job is tried again.
+START_RETRY_SECONDS = 60
 BRAND_TAG_TEXT = "Made with ShortClipr.com"
 # The badge stays on screen for the whole video, from the first frame to the last.
 BRAND_TAG_CONTINUOUS = True

@@ -90,12 +90,19 @@ class FakeSchedulerPool:
         self.executed.append((query, args))
         if "next_run_at=$1" in query.replace(" ", "") and args:
             self.row["next_run_at"] = args[0]
-        if "last_run_at=now()" in query.replace(" ", ""):
+        compact = query.replace(" ", "")
+        if "last_success_at=now()" in compact:
             now = datetime.now(timezone.utc)
             interval = int(args[0]) if args else 150
             self.row["last_run_at"] = now
             self.row["last_success_at"] = now
+            self.row["last_error"] = None
             self.row["next_run_at"] = now + timedelta(minutes=interval)
+        elif "last_run_at=now()" in compact and "interval'1second'" in compact:
+            now = datetime.now(timezone.utc)
+            delay = int(args[0]) if args else 60
+            self.row["last_run_at"] = now
+            self.row["next_run_at"] = now + timedelta(seconds=delay)
 
 
 class RefreshOverdueSchedulerTests(unittest.IsolatedAsyncioTestCase):
@@ -168,3 +175,39 @@ class RefreshOverdueSchedulerTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertTrue(result["ran"])
         engine.run_cycle.assert_awaited_once()
+
+    async def test_failed_cycle_is_not_recorded_as_success(self):
+        now = datetime.now(timezone.utc)
+        stale = now - timedelta(minutes=10)
+        pool = FakeSchedulerPool({
+            "id": 1,
+            "interval_minutes": 150,
+            "paused": False,
+            "next_run_at": stale,
+            "last_run_at": stale,
+            "last_success_at": stale,
+            "last_error": "proposed_duration must be an integer",
+        })
+        settings = Settings(JWT_SECRET="unit-test-secret-value-32chars!!")
+        engine = AutomationEngine(pool, settings)
+        engine.ensure_schema_seed = AsyncMock()
+        engine.sync_generation_status = AsyncMock()
+        engine.process_ready_videos = AsyncMock()
+        engine.process_publish_queue = AsyncMock()
+        engine.run_cycle = AsyncMock(return_value={
+            "ran": True,
+            "created": [],
+            "assigned": [],
+            "attempted_channels": 3,
+            "failed_channels": 3,
+        })
+
+        result = await engine.tick()
+
+        self.assertTrue(result["ran"])
+        self.assertFalse(result["ok"])
+        self.assertEqual(pool.row["last_success_at"], stale)
+        self.assertEqual(pool.row["last_error"], "proposed_duration must be an integer")
+        self.assertGreater(pool.row["next_run_at"], now)
+        self.assertLess(pool.row["next_run_at"], now + timedelta(minutes=5))
+        self.assertFalse(any("last_success_at=now()" in query.replace(" ", "") for query, _ in pool.executed))

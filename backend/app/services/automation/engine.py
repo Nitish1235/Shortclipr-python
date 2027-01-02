@@ -19,8 +19,11 @@ from .constants import (
     AUTOMATION_CLIP_TYPE,
     AUTOMATION_NOTIFY_CHANNEL,
     DEFAULT_INTERVAL_MINUTES,
+    FAILED_CYCLE_RETRY_SECONDS,
     HEALTH_SLOT,
     PUBLISH_BACKOFF_SECONDS,
+    START_RETRY_SECONDS,
+    WATCHER_TICK_INTERVAL_SECONDS,
 )
 from .isolation import (
     IsolationError,
@@ -31,7 +34,7 @@ from .isolation import (
 )
 from .luna import LunaClient
 from .postforme import PostForMeClient, PostForMeError
-from .schedule import cycle_is_due, public_scheduler
+from .schedule import cycle_is_due, interval_minutes, public_scheduler
 from .schemas import (
     SchemaError,
     validate_instagram_metadata,
@@ -54,40 +57,64 @@ def _text(value: Any) -> str:
     return str(value or "").strip()
 
 
-def build_project_brief(channel: Any, topic: Any, script: dict[str, Any]) -> str:
-    """Hand the validated Luna script to the existing 2D planner via projects.brief.
+def _row(row: Any, key: str, default: Any = "") -> Any:
+    if row is None:
+        return default
+    if isinstance(row, dict):
+        value = row.get(key, default)
+    else:
+        try:
+            value = row[key]
+        except (KeyError, IndexError, TypeError):
+            return default
+    return default if value is None else value
 
-    The live planner reads project.brief and writes narration from that text.
-    projects.brief is unlimited, so the full script must stay intact.
+
+def _claims_text(topic: Any) -> str:
+    value = _row(topic, "factual_claims", [])
+    if isinstance(value, str) and value:
+        try:
+            parsed = json.loads(value)
+        except json.JSONDecodeError:
+            return _text(value)
+        value = parsed
+    if isinstance(value, list):
+        return "; ".join(_text(item) for item in value if _text(item))
+    return _text(value)
+
+
+def build_project_brief(channel: Any, topic: Any, script: dict[str, Any] | None = None) -> str:
+    """Build a planner brief from the selected topic and channel fields.
+
+    A channel has no user-typed brief, so topic selection still happens first.
+    The existing API worker planner writes the story from this text. `script` is
+    ignored; generation no longer waits on a separate Luna script.
     """
-    scenes = script.get("scenes") if isinstance(script.get("scenes"), list) else []
-    scene_lines = []
-    for index, scene in enumerate(scenes, start=1):
-        if isinstance(scene, dict):
-            scene_lines.append(f"{index}. {_json(scene)}")
-        else:
-            scene_lines.append(f"{index}. {_text(scene)}")
+    del script
+    duration = _row(topic, "proposed_duration", "")
+    audience = _text(_row(topic, "target_audience")) or _text(_row(channel, "audience"))
     sections = [
-        f"TOPIC: {_text(topic['topic'])}",
-        f"HOOK: {_text(topic['hook'])}",
-        f"AUDIENCE: {_text(channel['audience'])}",
-        f"TONE: {_text(channel['tone'])}",
-        f"2D ANIMATION STYLE: {_text(script.get('animation_style'))}",
-        "MODE: 2D animation only. Do not use 2.5D, 3D, or mixed visual modes.",
-        "NARRATION:",
-        _text(script.get("narration")),
-        "SCENE BREAKDOWN:",
-        "\n".join(scene_lines),
-        "VISUAL INSTRUCTIONS:",
-        _text(script.get("visual_instructions")),
-        f"TOPIC VISUAL DIRECTION: {_text(topic['visual_direction'])}",
-        f"CHANNEL VISUAL DIRECTION: {_text(channel['visual_direction'])}",
-        "ANIMATION INSTRUCTIONS:",
-        _text(script.get("animation_instructions")),
-        f"ENDING: {_text(script.get('ending'))}",
-        f"CREATIVE INSTRUCTIONS: {_text(channel['creative_instructions'])}",
+        f"TOPIC: {_text(_row(topic, 'topic'))}",
+        f"ANGLE: {_text(_row(topic, 'content_angle'))}",
+        f"CATEGORY: {_text(_row(topic, 'category'))}",
+        f"AUDIENCE: {audience}",
+        f"CHANNEL AUDIENCE: {_text(_row(channel, 'audience'))}",
+        f"HOOK: {_text(_row(topic, 'hook'))}",
+        f"STORY CONCEPT: {_text(_row(topic, 'story_concept'))}",
+        f"NARRATIVE DIRECTION: {_text(_row(topic, 'narrative_direction'))}",
+        f"TOPIC VISUAL DIRECTION: {_text(_row(topic, 'visual_direction'))}",
+        f"CHANNEL VISUAL DIRECTION: {_text(_row(channel, 'visual_direction'))}",
+        f"LANGUAGE: {_text(_row(channel, 'language')) or 'en'}",
+        f"DURATION: {duration} seconds" if duration != "" else "",
+        "MODE: 2D animation only. Do not use 2.5D, 3D, mixed visual modes, UGC, talking head, live action, or screen recording.",
+        f"CHANNEL: {_text(_row(channel, 'name'))}",
+        f"NICHE: {_text(_row(channel, 'niche'))}",
+        f"TONE: {_text(_row(channel, 'tone'))}",
+        f"PERSONALITY: {_text(_row(channel, 'storytelling_personality'))}",
+        f"CREATIVE INSTRUCTIONS: {_text(_row(channel, 'creative_instructions'))}",
+        f"FACTUAL CLAIMS: {_claims_text(topic)}" if _claims_text(topic) else "",
     ]
-    return "\n".join(section for section in sections if section is not None)
+    return "\n".join(section for section in sections if section)
 
 
 def _as_dict(value: Any) -> dict:
@@ -392,7 +419,24 @@ class AutomationEngine:
             launched = await self.assign_queued_jobs()
             return {"ran": False, "reason": "not_due", "assigned": launched}
         result = await self.run_cycle(force=force)
-        interval = int(scheduler["interval_minutes"] or DEFAULT_INTERVAL_MINUTES)
+        interval = interval_minutes(scheduler["interval_minutes"])
+        created = result.get("created") or []
+        attempted = int(result.get("attempted_channels") or 0)
+        failed_channels = int(result.get("failed_channels") or 0)
+        all_attempts_failed = attempted > 0 and not created and failed_channels >= attempted
+        if all_attempts_failed:
+            # Keep last_error. Do not stamp last_success_at. The watcher ticks
+            # every 1-10s, so leaving next_run_at due would retry immediately.
+            retry_seconds = max(FAILED_CYCLE_RETRY_SECONDS, WATCHER_TICK_INTERVAL_SECONDS + 1)
+            await self.pool.execute(
+                """UPDATE automation_scheduler_state
+                   SET last_run_at=now(),
+                       next_run_at=now() + ($1 * interval '1 second')
+                   WHERE id=1""",
+                retry_seconds,
+            )
+            result["ok"] = False
+            return result
         await self.pool.execute(
             """UPDATE automation_scheduler_state
                SET last_run_at=now(), last_success_at=now(), last_error=NULL,
@@ -400,6 +444,7 @@ class AutomationEngine:
                WHERE id=1""",
             interval,
         )
+        result["ok"] = True
         return result
 
     async def run_cycle(self, *, force: bool = False) -> dict[str, Any]:
@@ -409,6 +454,8 @@ class AutomationEngine:
                ORDER BY slot"""
         )
         created = []
+        attempted_channels = 0
+        failed_channels = 0
         for channel in channels:
             if not force and channel["next_run_at"] and channel["next_run_at"] > datetime.now(timezone.utc):
                 continue
@@ -419,17 +466,25 @@ class AutomationEngine:
             )
             if active:
                 continue
+            attempted_channels += 1
             try:
                 video = await self.create_generation_job(channel)
                 created.append(video)
             except Exception as error:
+                failed_channels += 1
                 logger.exception("automation.topic_or_queue_failed")
                 await self.pool.execute(
                     "UPDATE automation_scheduler_state SET last_error=$1 WHERE id=1",
                     str(error)[:500],
                 )
         assigned = await self.assign_queued_jobs()
-        return {"ran": True, "created": created, "assigned": assigned}
+        return {
+            "ran": True,
+            "created": created,
+            "assigned": assigned,
+            "attempted_channels": attempted_channels,
+            "failed_channels": failed_channels,
+        }
 
     async def create_generation_job(self, channel: asyncpg.Record) -> dict[str, Any]:
         history_rows = await self.pool.fetch(
@@ -483,7 +538,9 @@ class AutomationEngine:
         system = (
             "You select original short-form 2D animation topics. Return JSON only. "
             "Never repeat prior topics. Prefer curiosity, a strong hook, and a fresh angle. "
-            "Duration must be 45-60 seconds. Visuals must be 2D only."
+            "proposed_duration must be a JSON integer from 45 to 60. "
+            "Do not return a range, phrase, null, list, or object. "
+            "Visuals must be 2D only."
         )
         user = _json({
             "channel_id": str(channel["id"]),
@@ -499,6 +556,7 @@ class AutomationEngine:
             "visual_direction": channel["visual_direction"],
             "history": history[:60],
             "health_rule": health_rule,
+            "proposed_duration_rule": "JSON integer 45-60 inclusive, for example 45 or 60",
             "required_fields": [
                 "channel_id", "topic", "category", "content_angle", "target_audience", "hook",
                 "story_concept", "proposed_duration", "narrative_direction", "visual_direction",
@@ -525,7 +583,7 @@ class AutomationEngine:
                FROM automation_generation_jobs j
                JOIN automation_channels c ON c.id=j.channel_id
                JOIN automation_videos v ON v.id=j.video_id
-               WHERE j.status='queued'
+               WHERE j.status='queued' AND j.due_at<=now()
                ORDER BY j.batch_index, c.slot, j.created_at"""
         )
         eligible = [row["slot"] for row in queued]
@@ -534,10 +592,33 @@ class AutomationEngine:
         by_slot = {row["slot"]: row for row in queued}
         for item in planned:
             job = by_slot[item["slot"]]
-            started = await self.start_generation(job, item["worker_slot"])
+            try:
+                started = await self.start_generation(job, item["worker_slot"])
+            except Exception as error:
+                try:
+                    await self._record_start_failure(job, error)
+                except Exception:
+                    logger.exception("automation.start_failure_record_failed")
+                continue
             if started:
                 launched.append(started)
         return launched
+
+    async def _record_start_failure(self, job: asyncpg.Record, error: Exception) -> None:
+        logger.exception(
+            "automation.start_generation_failed",
+            extra={"job_id": str(job["id"]), "video_id": str(job["video_id"]), "error": str(error)[:300]},
+        )
+        await self.pool.execute(
+            """UPDATE automation_generation_jobs
+               SET last_error=$2, due_at=now() + ($3 * interval '1 second')
+               WHERE id=$1 AND status='queued'""",
+            job["id"], str(error)[:500], START_RETRY_SECONDS,
+        )
+        await self.pool.execute(
+            "UPDATE automation_scheduler_state SET last_error=$1 WHERE id=1",
+            str(error)[:500],
+        )
 
     async def start_generation(self, job: asyncpg.Record, worker_slot: int) -> dict[str, Any] | None:
         channel = await self.pool.fetchrow("SELECT * FROM automation_channels WHERE id=$1", job["channel_id"])
@@ -545,8 +626,7 @@ class AutomationEngine:
         video = await self.pool.fetchrow("SELECT * FROM automation_videos WHERE id=$1", job["video_id"])
         if not channel or not topic or not video:
             return None
-        script = await self.write_script(channel, topic)
-        brief = self._brief_from(channel, topic, script)
+        brief = self._brief_from(channel, topic)
         owner_id = await self.owner_user_id()
         duration = int(topic["proposed_duration"])
         credits = estimate_credits(AUTOMATION_CLIP_TYPE, duration, "AI Auto")
@@ -592,8 +672,8 @@ class AutomationEngine:
                 )
                 await connection.execute(
                     """UPDATE automation_videos
-                       SET status='generating', project_id=$2, script_payload=$3::jsonb WHERE id=$1""",
-                    video["id"], project_id, _json(script),
+                       SET status='generating', project_id=$2 WHERE id=$1""",
+                    video["id"], project_id,
                 )
                 await connection.execute(
                     "UPDATE automation_topics SET status='generating' WHERE id=$1", topic["id"]
@@ -631,8 +711,8 @@ class AutomationEngine:
             system, user, lambda payload: validate_script(payload, duration)
         )
 
-    def _brief_from(self, channel: asyncpg.Record, topic: asyncpg.Record, script: dict[str, Any]) -> str:
-        return build_project_brief(channel, topic, script)
+    def _brief_from(self, channel: asyncpg.Record, topic: asyncpg.Record) -> str:
+        return build_project_brief(channel, topic)
 
     async def sync_generation_status(self) -> None:
         rows = await self.pool.fetch(
