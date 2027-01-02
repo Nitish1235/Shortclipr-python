@@ -154,6 +154,17 @@ export const clipTypes: ClipTypeDefinition[] = [
     department: 'learn',
     complexity: 'medium'
   },
+  {
+    name: 'Autonomous Animation Director',
+    tag: 'TOPIC ONLY',
+    description: 'Give a topic. The studio writes the story, voice, staging, camera, and Canvas animation itself.',
+    image: '/clip-types/character-story.jpg',
+    symbol: '◈',
+    category: 'ai_auto',
+    department: 'story',
+    complexity: 'heavy',
+    featured: true
+  },
   // 13 Original 2D Cartoon & Comic Animation Styles
   {
     name: 'Grotesque / Gross-out Cartoon',
@@ -1005,7 +1016,7 @@ export const passingFormatNames = [
 const passingFormatNameSet = new Set<string>(passingFormatNames)
 
 export const selectableClipTypes: ClipTypeDefinition[] = clipTypes.filter(
-  (format) => format.name === 'AI Auto' || passingFormatNameSet.has(format.name)
+  (format) => format.name === 'AI Auto' || format.name === 'Autonomous Animation Director' || passingFormatNameSet.has(format.name)
 )
 
 export interface CaptionStyleDefinition {

@@ -568,6 +568,7 @@ async def run_planning(
             await set_planning_progress(pool, project_id, attempt_id, lease_token, pct)
 
         from ..parallax_studio import is_parallax
+        from ..animation_director import is_director
         if is_parallax(dict(project)):
             from ..parallax_studio.jobs import plan_job
 
@@ -578,6 +579,19 @@ async def run_planning(
                 plan, compiled_film, compiled_scenes, audio_object, timestamps_object = await plan_job(
                     dict(project), artifacts, storage, _synthesize_and_upload_narration,
                     _save_parallax, _update_planning_progress, speech,
+                )
+                ctx["shot_count"] = compiled_film.get("shot_count")
+                ctx["quality_review"] = compiled_film.get("quality_review", {})
+        elif is_director(dict(project)):
+            from ..animation_director.jobs import plan_job as director_plan_job
+
+            async def _save_director(**values: str) -> None:
+                await save_pipeline_artifacts(pool, project_id, attempt_id, lease_token, **values)
+
+            async with timed(logger, "planning.animation_director") as ctx:
+                plan, compiled_film, compiled_scenes, audio_object, timestamps_object = await director_plan_job(
+                    dict(project), artifacts, storage, _synthesize_and_upload_narration,
+                    _save_director, _update_planning_progress, speech,
                 )
                 ctx["shot_count"] = compiled_film.get("shot_count")
                 ctx["quality_review"] = compiled_film.get("quality_review", {})

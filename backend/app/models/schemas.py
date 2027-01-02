@@ -11,6 +11,7 @@ ProjectStatus = Literal["draft", "queued", "planning", "rendering", "complete", 
 ClipType = Literal[
     "AI Auto",
     "Parallax Studio",
+    "Autonomous Animation Director",
     # 13 Comic & Cartoon 2D Animation Styles
     "Grotesque / Gross-out Cartoon",
     "Tex Avery / Wild Take Cartoon",
