@@ -31,7 +31,7 @@ from .isolation import (
 )
 from .luna import LunaClient
 from .postforme import PostForMeClient, PostForMeError
-from .schedule import next_future_run, public_scheduler
+from .schedule import cycle_is_due, public_scheduler
 from .schemas import (
     SchemaError,
     validate_instagram_metadata,
@@ -333,27 +333,14 @@ class AutomationEngine:
                 "UPDATE automation_scheduler_state SET next_run_at=now(), paused=false WHERE id=1"
             )
             return public_scheduler(await self.pool.fetchrow("SELECT * FROM automation_scheduler_state WHERE id=1"))
-        return public_scheduler(await self.refresh_overdue_scheduler())
+        return public_scheduler(await self.pool.fetchrow("SELECT * FROM automation_scheduler_state WHERE id=1"))
 
     async def refresh_overdue_scheduler(self) -> asyncpg.Record | None:
-        """Persist a future next_run_at when the saved schedule is already past."""
-        scheduler = await self.pool.fetchrow("SELECT * FROM automation_scheduler_state WHERE id=1")
-        if not scheduler:
-            return None
-        now = datetime.now(timezone.utc)
-        next_run = scheduler["next_run_at"]
-        if next_run is not None:
-            aware = next_run if next_run.tzinfo else next_run.replace(tzinfo=timezone.utc)
-            if aware > now:
-                return scheduler
-        interval = int(scheduler["interval_minutes"] or DEFAULT_INTERVAL_MINUTES)
-        advanced = next_future_run(next_run, interval, now)
-        await self.pool.execute(
-            """UPDATE automation_scheduler_state
-               SET next_run_at=$1, updated_at=now()
-               WHERE id=1 AND (next_run_at IS NULL OR next_run_at <= now())""",
-            advanced,
-        )
+        """Return the saved schedule without consuming a due cycle.
+
+        The dashboard may display the next future cadence slot, but a due
+        `next_run_at` must stay due until the watcher tick actually runs it.
+        """
         return await self.pool.fetchrow("SELECT * FROM automation_scheduler_state WHERE id=1")
 
     async def available_capacity(self) -> dict[str, int]:
@@ -400,12 +387,8 @@ class AutomationEngine:
             return {"ran": False, "reason": "schema_missing"}
         now = datetime.now(timezone.utc)
         if scheduler["paused"] and not force:
-            await self.refresh_overdue_scheduler()
             return {"ran": False, "reason": "paused"}
-        next_run = scheduler["next_run_at"]
-        if next_run is not None and next_run.tzinfo is None:
-            next_run = next_run.replace(tzinfo=timezone.utc)
-        if not force and next_run and next_run > now:
+        if not force and not cycle_is_due(scheduler, now):
             launched = await self.assign_queued_jobs()
             return {"ran": False, "reason": "not_due", "assigned": launched}
         result = await self.run_cycle(force=force)
