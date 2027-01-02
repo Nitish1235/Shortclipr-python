@@ -152,7 +152,7 @@
     });
 
     // ── 1. UNIFIED 14-LANGUAGE BACKDROP RENDERER ──
-    function backdrop(g, env, t = 0, lang = 'cosmos', opts = {}) {
+    function backdrop(g, env, t = 0, lang = 'editorial', opts = {}) {
         const W = (env && env.W) || 1080;
         const H = (env && env.H) || 1920;
         const time = Number(t) || 0;
@@ -468,7 +468,7 @@
             }
             g.restore();
 
-        } else {
+        } else if (lang === 'cosmos') {
             _lastBackdropLight = false;
             const sky = g.createLinearGradient(0, 0, W * 0.3, H);
             sky.addColorStop(0, pal.bg || '#060818');
@@ -509,6 +509,18 @@
             const vig = g.createRadialGradient(W * 0.5, H * 0.48, W * 0.28, W * 0.5, H * 0.5, H * 0.72);
             vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, 'rgba(3,4,12,0.55)');
             g.fillStyle = vig; g.fillRect(0, 0, W, H);
+        } else {
+            // Unknown or placeholder language: a quiet palette field, never a starfield.
+            const bgTop = pal.bg || '#F4EFE6';
+            const bgBot = pal.bg2 || shadeHex(bgTop, -0.08);
+            _lastBackdropLight = isHexLight(bgTop);
+            const field = g.createLinearGradient(0, 0, 0, H);
+            field.addColorStop(0, bgTop); field.addColorStop(1, bgBot);
+            g.fillStyle = field; g.fillRect(0, 0, W, H);
+            const ground = g.createLinearGradient(0, H * 0.68, 0, H);
+            ground.addColorStop(0, 'rgba(0,0,0,0)');
+            ground.addColorStop(1, _lastBackdropLight ? 'rgba(70,52,36,0.16)' : 'rgba(0,0,0,0.28)');
+            g.fillStyle = ground; g.fillRect(0, H * 0.68, W, H * 0.32);
         }
         g.restore();
     }
